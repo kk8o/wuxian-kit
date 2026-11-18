@@ -189,7 +189,8 @@ def main():
         raise SystemExit(f"{there} is there with other contents: give {a.addon} a new version (or --replace one never "
                          "uploaded)")
     there.write_bytes(data)
-    catalog["addons"] = [e for e in catalog.get("addons", []) if e.get("id") != new["id"]] + [new]
+    addons = [e for e in catalog.get("addons", []) if e.get("id") != new["id"]] + [new]
+    catalog["addons"] = sorted(addons, key=lambda e: e.get("id") != "wuxiankit")   # the framework first, the rest as they were
     catalog["format"], catalog["updated"] = 1, datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     catalog_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     needs = f"无限工坊 {new['min_app']}" + (f", WuxianKit {new['min_kit']}" if new.get("min_kit") else "")
