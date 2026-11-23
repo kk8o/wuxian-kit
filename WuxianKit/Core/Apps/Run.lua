@@ -216,6 +216,20 @@ local function Lacks(ext)
 	return "wait"
 end
 
+-- why a local extension's app waits for a source its own game addon would register: that addon is not loaded (disabled
+-- in the addon list, or not loaded for another reason), as the player reads it; nil when its addons are all loaded or it
+-- has none. Asked only once a source is missing, so the client is asked rarely
+local function AddonWhy(app)
+	local owner = app.decl["local"]
+	local x = owner and ns.LocalEntry(owner.id)
+	for _, folder in ipairs(x and x.addons or {}) do
+		if not C_AddOns.IsAddOnLoaded(folder) then
+			local _, _, _, _, reason = C_AddOns.GetAddOnInfo(folder)
+			return reason == "DISABLED" and W.ADDON_DISABLED:format(ns.Text(folder)) or W.ADDON_NOT_LOADED:format(ns.Text(folder))
+		end
+	end
+end
+
 -- what keeps the app from running now: "wait" (something it needs is not registered yet) or "stop" (an extension it
 -- needs is off, or its check says no), why (for the player), and whether its check said so; nil when nothing does.
 -- A source or a facet whose extension is on its way reads as the one still missing: one reason while it waits.
@@ -234,7 +248,7 @@ local function Verdict(app, light)
 		local name = Split(entry)
 		local src = name and ns.sources[name]
 		local lacks = not src and "wait" or Lacks(src.ext)
-		if lacks == "wait" then return lacks, W.NEEDS_SOURCE:format(ns.Text(name or entry)) end
+		if lacks == "wait" then return lacks, (not src and AddonWhy(app)) or W.NEEDS_SOURCE:format(ns.Text(name or entry)) end
 		if lacks then return lacks, W.NEEDS:format(ns.T(src.ext.title)) end
 	end
 	for _, name in ipairs(d.see) do
