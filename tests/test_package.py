@@ -108,6 +108,7 @@ class Catalog(unittest.TestCase):
             self.assertNotIn("min_kit", kit)
             self.assertNotIn("requires", kit)                          # no Dependencies
             self.assertEqual(kit["floor"], "0.6.0")                    # its .toc's X-WuxianKit-Floor
+            self.assertEqual(kit["version"], "0.10.1")
             self.assertIn("needs 无限工坊 0.10.0 ->", said)
             self.assertTrue((Path(out) / kit["file"]).exists())
 
@@ -115,6 +116,7 @@ class Catalog(unittest.TestCase):
             guides = next(e for e in entries.values() if e["folder"] == "WuxianKit_Guides")
             self.assertEqual((guides["needs"], guides["min_kit"], guides["requires"]),
                              ({"WuxianKit": "0.10.0"}, "0.10.0", ["WuxianKit"]))
+            self.assertEqual(guides["version"], kit["version"])        # the kit's number, its WuxianKit item 0.10.0
             self.assertNotIn("min_app", guides)                       # it names no workshop: an App of any version
             self.assertNotIn("floor", guides)                         # a floor is WuxianKit's own
             self.assertIn("needs WuxianKit 0.10.0 ->", said)

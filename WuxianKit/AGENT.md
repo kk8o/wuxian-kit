@@ -1,7 +1,8 @@
 # WuxianKit
 
 WuxianKit lets you act in the player's game through tools named `wk_<extension>_<name>`, such as `wk_tune_cvar_set`.
-Only extensions the player turned on have tools; they are listed at the end of this page.
+Only extensions the player turned on have tools; they are listed at the end of this page. An extension WuxianKit did
+not load as outdated or too old (`gate` in `wk_kit_extensions`) has no tools until the player updates it.
 
 ## Start here
 
@@ -87,6 +88,9 @@ Prefer it to several single proposals. Example:
 - `wk_kit_options` with `{"extension": "<id>"}` reads the player's options for an extension (read only: only the
   player changes them, in the /wk window or the addon's own window).
 - Turning an extension off declines its proposals that have not run.
+- An extension not loaded as `outdated` (it needs a newer WuxianKit or addon: `unmet`) or `too_old` (made for a
+  WuxianKit below the floor: `built`, `floor`), its `gate` in `wk_kit_extensions`, has no tools until it is updated.
+  Tell the player what to update (the workshop's `status`, `versions.next.text`); only the player updates.
 - Titles and texts you send show as plain text in the game: color, link and texture codes do not work. For a link,
   write a token (see Links in texts).
 

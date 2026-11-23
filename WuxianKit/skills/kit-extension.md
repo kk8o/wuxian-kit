@@ -28,14 +28,21 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
    - a new addon that only makes sense with WuxianKit: `## Dependencies: WuxianKit`, `## X-WuxianKit-Extension: <id>`,
      `## LoadOnDemand: 1` (WuxianKit loads it at login);
    - an existing addon that must keep working without WuxianKit: `## OptionalDeps: WuxianKit`,
-     `## X-WuxianKit-Extension: <id>`, and register only `if WuxianKit then ... end`;
+     `## X-WuxianKit-Extension: <id>`, and register only when `WuxianKit and WuxianKit.Requires and
+     WuxianKit:Requires("<its X-Wuxian-Requires version>")`: the game loads it by itself, so WuxianKit cannot stop
+     it, only reports it outdated;
    - the versions it needs: `## X-Wuxian-Requires: WuxianKit 0.10.0` (comma separated `<name> <version>`; name
      `workshop` or an addon folder). Name the WuxianKit you build against: it is the oldest the extension runs on and
      the one it was made for. WuxianKit does not load an extension whose folder requirement is not met (outdated in
      `/wk`), nor one made for a WuxianKit below its floor (`## X-WuxianKit-Floor` in WuxianKit's .toc; one that names
      no WuxianKit counts as made for 0.7.0): too old in `/wk`. 无限工坊 judges both and names the update that fixes them.
-4. The code: `Kit:Words` with Chinese and English, `Kit:Extension(id, { title = L"TITLE", version = ... })`, then the
-   declarations. Use `L"KEY"` in declarations and `L.KEY` at run time.
+     A WuxianKit older than 0.10.0 does not read the field: the guard at the top of the code (step 4) does.
+4. The code: first `local Kit = WuxianKit` and the guard
+   `if not (Kit and Kit.Requires and Kit:Requires("0.10.0")) then return end`, with the same version as the `.toc`'s
+   `WuxianKit` item; then `Kit:Words` with Chinese and English, `Kit:Extension(id, { title = L"TITLE", version = ... })`,
+   then the declarations. Use `L"KEY"` in declarations and `L.KEY` at run time. Look every game API up in the
+   workshop's API manual (`api_search`, `api_get`, `api_manual`: this client's, checked in the game), not in what you
+   remember of the retail game or of Classic.
    - `snapshot(self, args)`: every Change capability returns what an undo needs (without it the change cannot be
      undone);
    - `settled(self, args, result)`: only for a change the client makes a moment later; it returns true once the game
@@ -73,9 +80,10 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
    <URL>` for another MCP server it uses).
 6. Check: the workshop's `check` on the addon until it reports no errors. Keep each capability's full id
    (`<extension>.<name>`) and each event's full topic within 64 bytes.
-7. Try it in the game. A new addon appears only after a full restart of the game; later changes to its Lua need a UI
-   reload (the workshop's `reload` asks the player). Then:
-   - `wk_docs` with the extension's id lists its tools, sources, facets and events (after the restart or reload);
+7. Try it in the game. A new addon, new files and `.toc` changes (`X-Wuxian-Requires` too) appear only after a full
+   restart; later Lua changes: the workshop's `load` `{"target": "<Addon>"}` (`extension_load` for a local extension's
+   addon), or a UI reload. Then:
+   - `wk_docs` with the extension's id lists its tools, sources, facets and events (after the restart, load or reload);
    - call a Read tool and check the answer;
    - for a source, hear it with a temporary app: `wk_kit_app_open` with `{"app": "peek", "temp": {"title": "Peek",
      "hear": ["<source>:<what>"]}, "minutes": 15}` (`temp` is the temporary app's whole declaration), make the thing
@@ -88,7 +96,8 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
    player is on from a provider; another guide addon becomes one through an adapter in a custom extension, never in
    WuxianKit or in the guide addon. WuxianKit's own `WuxianKit_Guides` (任务指引适配, the RestedXP adapter) is a full
    example:
-   - the `.toc`: `## Dependencies: WuxianKit`, `## OptionalDeps: <the guide addon>`;
+   - the `.toc`: `## Dependencies: WuxianKit`, `## OptionalDeps: <the guide addon>`,
+     `## X-Wuxian-Requires: WuxianKit 0.10.0`;
    - provide it while the extension is on and the guide addon is loaded:
      1. in the extension's `setup` (it is turned on), if the guide addon is loaded:
         `WuxianKit.Route:Provide("<id>", { title, addon, extension, Active, Current, Start, Stop })`;

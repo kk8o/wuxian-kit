@@ -136,7 +136,7 @@ demo:Scope("settings", L"SCOPE")
 
 - `WuxianKit:Copy(text, { title, hint, how, done })`：一个只读的复制框，文字已选中、输入焦点在框里，改了内容就恢复原文并重新选中；最下一行是 `how`（不写就是「Ctrl+C 复制」），玩家按 Ctrl+C 后显示「已复制」并在片刻后收起，调 `done()`；Esc、Enter、关闭按钮关闭。无限的客户端不允许插件写剪贴板（`CopyToClipboard` 受限），要复制给玩家的文字都用它。同一时间只有一个复制框，新的替换旧的。
 - `info.prompt`：只记下扩展的主技能，扩展页不再有按钮。要让玩家交给 AI 的，写成应用（第 10 节）：应用卡片上的「交给 AI」复制启动语，任何接了无限工坊 MCP 的 Agent 都能用。
-- `WuxianKit:Requires(version)`：扩展框架的版本不低于 `version`（`"0.5.0"`）时为真。可选依赖扩展框架的插件用它判断新接口在不在。
+- `WuxianKit:Requires(version)`：扩展框架的版本不低于 `version`（`"0.5.0"`）时为真。可选依赖扩展框架的插件用它判断新接口在不在；扩展代码的第一行用它挡住比 `X-Wuxian-Requires` 更旧的扩展框架（第 8 节）。
 - `WuxianKit:Needs(addon)`：插件 `.toc` 的 `X-Wuxian-Requires` 要的版本（`{ [名称] = "0.7.0" }`，没有时为 nil）和其中现在不满足的（`{ { name, needs, has } }`，都满足时为 nil；第 8 节）。
 
 声明会发出的事件：
@@ -391,16 +391,18 @@ demo:Facet("demo", {
    ```
 
    扩展框架在登录时载入它（玩家停用的除外），没载入时也会列在 `/wk` 里（`X-WuxianKit-Extension` 只管这两件事；游戏里的扩展与本机端是不是同一个扩展，按 id 与名单的 `addons` 认，第 10 节）。玩家不一定装了扩展框架；已有的插件要在没有它时照常工作，就改写
-   `## OptionalDeps: WuxianKit`（不写 `LoadOnDemand`），并只在 `if WuxianKit then ... end` 里注册扩展。
+   `## OptionalDeps: WuxianKit`（不写 `LoadOnDemand`），并只在 `WuxianKit and WuxianKit.Requires and
+   WuxianKit:Requires("<它 X-Wuxian-Requires 的版本>")` 成立时注册扩展：游戏自己载入它，扩展框架拦不住，只报告 `outdated`。
 
-   `X-Wuxian-Requires` 写它要的最低版本（可选）：逗号分开，每项「名称 版本」，名称是 `workshop`（无限工坊）或插件文件夹名（不分大小写），版本是 1 到 3 段数字（`0.7` 即 `0.7.0`），写不对的项忽略。只管版本、不管有没有：在的才比，必须在的写进 `## Dependencies`。扩展框架按它判断：文件夹的要求不满足（`WuxianKit` 比扩展框架自己的版本，别的文件夹比它 `.toc` 的 `Version`；没装的不算不满足；`workshop` 在游戏里不判断）就是 `outdated`，登录时不载入，在 `/wk` 里开也不载入，`/wk` 的扩展页写「需要扩展框架 0.10.0」，插件收纳盒的提示里多一行，不在聊天框里说；`kit.extensions` 与清单的这一行带 `toc`、`needs`、`unmet`。不按需载入（没有 `LoadOnDemand`）的插件游戏自己会载入，扩展框架拦不住，只报告，插件自己用 `WuxianKit:Requires` 降级。打包时 `needs` 写进目录条目，无限工坊安装前按它检查。
+   `X-Wuxian-Requires` 写它要的最低版本（可选）：逗号分开，每项「名称 版本」，名称是 `workshop`（无限工坊）或插件文件夹名（不分大小写），版本是 1 到 3 段数字（`0.7` 即 `0.7.0`），写不对的项忽略。只管版本、不管有没有：在的才比，必须在的写进 `## Dependencies`。扩展框架按它判断：文件夹的要求不满足（`WuxianKit` 比扩展框架自己的版本，别的文件夹比它 `.toc` 的 `Version`；没装的不算不满足；`workshop` 在游戏里不判断）就是 `outdated`，登录时不载入，在 `/wk` 里开也不载入，`/wk` 的扩展页写「需要扩展框架 0.10.0」，插件收纳盒的提示里多一行，不在聊天框里说；`kit.extensions` 与清单的这一行带 `toc`、`needs`、`unmet`。不按需载入（没有 `LoadOnDemand`）的插件游戏自己会载入，扩展框架拦不住，只报告，插件自己用 `WuxianKit:Requires` 降级。0.10.0 以前的扩展框架不读这个字段，挡住它们的是代码第一行的 `WuxianKit:Requires` 判断（第 2 步）。打包时 `needs` 写进目录条目，无限工坊安装前按它检查。
 
    反过来，扩展框架的 `.toc` 写 `## X-WuxianKit-Floor: 0.6.0`（`Kit.FLOOR`）：扩展最低可按哪个扩展框架版本制作，比它更早的扩展在这个版本上不再保证能用。扩展按哪个版本制作，看它 `X-Wuxian-Requires` 里的 `WuxianKit` 一项；没写的按 0.7.0 算（这个字段从 0.10.0 开始有，没写的是 0.7.0 或更早的扩展，取最好的情况）。低于 floor 的扩展是 `too_old`：同样登录时不载入、在 `/wk` 里开也不载入，`/wk` 的扩展页写「扩展版本过旧，需更新」，插件收纳盒的提示里多一行，不在聊天框里说；两种都有时算 `outdated`。只判断扩展插件（`X-WuxianKit-Extension`）；内置扩展与核心不判断。扩展框架有 floor 时，`kit.extensions` 与清单的这一行带 `built`（按哪个版本制作），过旧的还带 `floor`；清单顶层也带 `floor`。打包时 floor 写进扩展框架自己的目录条目。
 
    这两种情况都记在这一行的 `gate`（`"outdated"` 或 `"too_old"`）上，读的一方只看它；`unmet`、`built`、`floor` 说具体缺什么。`state` 只在扩展没载入、本来会是 `off` 时才换成 `outdated` / `too_old`。已经载入的（游戏自己载入的、之前载入过的）照常运行，`state` 保持 `on` / `off`，能力照常列出，`/wk` 里照常显示、开关还在，状态下面多一行提示（「需要扩展框架 0.10.0」或「扩展版本过旧，需更新」）；在插件列表里禁用的（`disabled`）与无法加载的（`missing`）保持原来的 `state`，也可以带 `gate`，`/wk` 里同样多一行提示。插件收纳盒的提示数带 `gate` 的扩展，`disabled`、`missing` 的不数。拒绝开启（`outdated`、`too_old`）时不记下「开」。
-2. 代码：`Kit:Words`、`Kit:Extension`，再声明能力、来源、状态面、事件、类别（见第 3–5 节）。
+2. 代码：先 `local Kit = WuxianKit` 和
+   `if not (Kit and Kit.Requires and Kit:Requires("0.10.0")) then return end`（版本与 `.toc` 里 `WuxianKit` 一项相同），再 `Kit:Words`、`Kit:Extension`，再声明能力、来源、状态面、事件、类别（见第 3–5 节）。
 3. 在插件文件夹放 `AGENT.md`，需要时加 `skills/`。
-4. 检查：用无限工坊的 `check` 检查插件；进游戏后 `/wk` 里应出现它的一页（不装无限工坊时，也可以用 `/run` 调 `WuxianKit:Capabilities()` 看能力是否齐全）；装了无限工坊时，Agent 用 `wk_docs` 查看它的工具、来源、状态面和说明，用临时应用试听它的来源、试看它的状态面。
+4. 检查：用无限工坊的 `check` 检查插件；新插件、新文件和 `.toc` 的改动（包括 `X-Wuxian-Requires`）要完整重启游戏才生效，之后只改 Lua 用无限工坊的 `load`（本机扩展的插件用 `extension_load`）热加载，或重载界面；进游戏后 `/wk` 里应出现它的一页（不装无限工坊时，也可以用 `/run` 调 `WuxianKit:Capabilities()` 看能力是否齐全）；装了无限工坊时，Agent 用 `wk_docs` 查看它的工具、来源、状态面和说明，用临时应用试听它的来源、试看它的状态面。
 5. 发布：可以申请收录进无限工坊网站的扩展目录，玩家就能在 App 的「扩展」页安装。
 6. 插件还要带应用的（交给 AI 的会话），在插件里另建一个文件夹放应用的声明和技能（第 10 节「插件声明」），声明的 `extension` 写自己的扩展；扩展的代码不引用它。只有一个应用的小扩展也可以把声明写在扩展的文件里、技能放进扩展的 `skills/`（不写 `docs`）。
 7. 要把第三方插件接到框架定好的接口上（如任务指引），写一个自定义扩展做适配器（第 13 节「适配器」）：核心和系统扩展不认识第三方插件。
@@ -877,7 +879,7 @@ WuxianKit.Route:Providers() -> { { id, title, addon, active, away } }   -- away�
 
 ```lua
 local Kit = WuxianKit
-if not (Kit and Kit.Route) then return end
+if not (Kit and Kit.Requires and Kit:Requires("0.10.0")) then return end   -- 与 .toc 的 X-Wuxian-Requires 相同
 
 local adapter = {
   title = "MyGuides", addon = "MyGuides",

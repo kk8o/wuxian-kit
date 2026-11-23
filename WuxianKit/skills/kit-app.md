@@ -71,7 +71,8 @@ Make the AI app {{app}}. What it should do: {{goal}}
      brings no app of its own; where the player has the extension 公会聊天 (`guildchat`), its app `guild` is a full
      example: `wk_docs` with `{"skill": "guild-chat"}`.
    - The `.toc`: `App.lua` after the addon's other files; `## Dependencies: WuxianKit`, or `## OptionalDeps: WuxianKit`
-     with the declaration inside `if WuxianKit then ... end`.
+     with the declaration inside `if WuxianKit and WuxianKit.Requires and WuxianKit:Requires("0.10.0") then ... end`;
+     and `## X-Wuxian-Requires: WuxianKit 0.10.0`, the same version (the skill `kit-extension`, step 3).
    - The workshop's `check` on the addon until it reports no errors. A new file needs a full restart of the game.
      Then `wk_kit_apps` lists the app with its start line (`start`), and its card shows 交给 AI.
    - Try it: follow the skill yourself (step 7), and fix the skill where it was unclear.

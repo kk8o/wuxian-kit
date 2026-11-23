@@ -9,7 +9,7 @@
 -- must not read as "connected").
 local addonName, ns = ...
 local Kit = WuxianKit
-if not (Kit and Kit.Requires and Kit:Requires("0.6.0")) then return end
+if not (Kit and Kit.Requires and Kit:Requires("0.10.0")) then return end
 
 local L = Kit:Words {
 	zhCN = { TITLE = "任务指引适配", ON = "%s：已接上", OFF = "%s：未加载", NOT = "%s：%s", SEP = "；" },
