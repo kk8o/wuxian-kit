@@ -42,6 +42,111 @@ function Kit:Requires(version)
 	return true
 end
 
+------------------------------------------------------------------------------------------------------------------------
+-- the versions an addon needs: its .toc's ## X-Wuxian-Requires: workshop 0.10.0, WuxianKit 0.7.0. Comma separated
+-- items "<name> <version>": name is workshop (无限工坊) or an addon folder (any case), version 1 to 3 dot-separated
+-- numbers (missing parts are 0). An item without a version, or one that does not parse, is ignored. Minimums only, judged
+-- when the named thing is there: whether it must be there at all is the game's ## Dependencies. 无限工坊's packer and its
+-- judge read the same field (the same rules, the same test vectors)
+
+-- a version as a requirement: "0.7" -> "0.7.0"; nil unless 1 to 3 dot-separated numbers and nothing else
+local function Wanted(v)
+	if type(v) ~= "string" or not (v:match("^%d+$") or v:match("^%d+%.%d+$") or v:match("^%d+%.%d+%.%d+$")) then
+		return nil
+	end
+	local n = Semver(v)
+	return ("%d.%d.%d"):format(n[1], n[2], n[3])
+end
+
+-- the field's text -> { [name] = "0.7.0" } (the name as written; a name given twice: the later one)
+function ns.ParseRequires(text)
+	local needs = {}
+	if type(text) ~= "string" then return needs end
+	for item in (text .. ","):gmatch("([^,]*),") do
+		local name, version = item:match("^%s*(%S+)%s+(%S+)%s*$")
+		version = Wanted(version)
+		if name and version then needs[name] = version end
+	end
+	return needs
+end
+
+-- whether the version that is there (has) is needs or newer. One that is not a row of numbers (a development build, "?",
+-- none) is not judged: true. Text after the numbers ("0.10.0.dev3", "1.2.1-beta") is ignored
+function ns.VersionMet(needs, has)
+	local want, got = Semver(needs), Semver(has)
+	if not (want and got) then return true end
+	for i = 1, 3 do
+		if got[i] ~= want[i] then return got[i] > want[i] end
+	end
+	return true
+end
+
+-- the folder of the installed addon named `name` in any case, or nil
+local function Folder(name)
+	local want = name:lower()
+	for i = 1, C_AddOns.GetNumAddOns() do
+		local folder = C_AddOns.GetAddOnInfo(i)
+		if type(folder) == "string" and folder:lower() == want then return folder end
+	end
+end
+
+-- WuxianKit:Needs(addon) -> needs, unmet: what the addon's .toc asks for ({ [name] = "0.7.0" }; nil when nothing) and
+-- the folder requirements not met now ({ { name, needs, has } } by name; nil when all are). workshop is not judged in
+-- the game (the kit cannot know 无限工坊's version); WuxianKit is judged by this one's version, another folder by its
+-- .toc's Version; a folder that is not installed counts as met
+function Kit:Needs(addon)
+	if type(addon) ~= "string" or not (C_AddOns and C_AddOns.GetAddOnMetadata) then return nil end
+	local ok, text = pcall(C_AddOns.GetAddOnMetadata, addon, "X-Wuxian-Requires")
+	local needs = ns.ParseRequires(ok and text or nil)
+	if next(needs) == nil then return nil end
+	local unmet = {}
+	for name, version in pairs(needs) do
+		local has
+		if name:lower() == "wuxiankit" then
+			has = Kit.VERSION
+		elseif name ~= "workshop" then
+			local folder = Folder(name)
+			local got, v = false, nil
+			if folder then got, v = pcall(C_AddOns.GetAddOnMetadata, folder, "Version") end
+			has = got and v or nil
+		end
+		if has ~= nil and not ns.VersionMet(version, has) then
+			unmet[#unmet + 1] = { name = name, needs = version, has = ns.Text(has) }
+		end
+	end
+	table.sort(unmet, function(a, b) return a.name < b.name end)
+	return needs, #unmet > 0 and unmet or nil
+end
+
+-- the floor: this addon's ## X-WuxianKit-Floor: 0.6.0, the oldest WuxianKit an extension may have been made for and
+-- still run on this one (the same version syntax as X-Wuxian-Requires); nil when none or it does not parse: nothing is
+-- too old. The other direction of X-Wuxian-Requires: that one catches an extension made for a newer WuxianKit
+Kit.FLOOR = Wanted(C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "X-WuxianKit-Floor"))
+
+-- what an extension that names no WuxianKit was made for: the declarations began with 0.10.0, so 0.7.0 or earlier (the
+-- best case)
+ns.LEGACY = "0.7.0"
+
+-- ns.Built(addon, needs) -> built, old: the WuxianKit an extension addon (## X-WuxianKit-Extension) was made for (its
+-- X-Wuxian-Requires item for WuxianKit, in any case; else LEGACY) and whether that is older than the floor. nil when
+-- the kit has no floor or the addon is no extension addon (the core and the built-in extensions are never too old)
+function ns.Built(addon, needs)
+	if not Kit.FLOOR or type(addon) ~= "string" or addon == addonName then return nil end
+	local ok, id = pcall(C_AddOns.GetAddOnMetadata, addon, "X-WuxianKit-Extension")
+	if not (ok and type(id) == "string" and id ~= "") then return nil end
+	local built = ns.LEGACY
+	for name, version in pairs(needs or {}) do
+		if name:lower() == "wuxiankit" then built = version end
+	end
+	return built, not ns.VersionMet(Kit.FLOOR, built)
+end
+
+-- why a too-old extension is not loaded, for the agent
+function ns.TooOldReason(id, built)
+	return ("%s was made for WuxianKit %s; this WuxianKit %s runs extensions made for %s or later: update %s"):format(
+		id, built, ns.Text(Kit.VERSION), Kit.FLOOR, id)
+end
+
 -- the language of the words: the player's choice (WuxianKitDB.lang: "zhCN" or "enUS"; none = the client's: Chinese on a
 -- Chinese client, else English)
 local LANGS = { zhCN = true, enUS = true }

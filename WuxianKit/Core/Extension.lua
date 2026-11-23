@@ -718,7 +718,11 @@ function ns.FacetList(ext)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
--- the extensions another addon brings: each addon whose .toc says ## X-WuxianKit-Extension: <id>, loaded or not
+-- the extensions another addon brings: each addon whose .toc says ## X-WuxianKit-Extension: <id>, loaded or not; needs
+-- and unmet: what its ## X-Wuxian-Requires asks for and what of it is not met (WuxianKit:Needs). One with unmet is
+-- outdated: the kit does not load it (at login, or turned on); one that loads by itself (no LoadOnDemand) it cannot stop,
+-- and only reports (its row's gate; it stays on). built and old: the WuxianKit it was made for and whether that is below the kit's floor (ns.Built);
+-- one that is old is too old, not loaded either (outdated wins when both)
 
 function ns.Installed()
 	local out = {}
@@ -727,9 +731,11 @@ function ns.Installed()
 		local id = name and C_AddOns.GetAddOnMetadata(name, "X-WuxianKit-Extension")
 		if id and id ~= "" and name ~= addonName then
 			local ok, state = pcall(C_AddOns.GetAddOnEnableState, name, UnitGUID and UnitGUID("player") or nil)  -- the GUID
+			local needs, unmet = Kit:Needs(name)
+			local built, old = ns.Built(name, needs)
 			out[id] = { id = id, addon = name, title = title, notes = notes, loadable = loadable, reason = reason,
 				version = C_AddOns.GetAddOnMetadata(name, "Version"), loaded = C_AddOns.IsAddOnLoaded(name) and true or false,
-				enabled = not ok or (tonumber(state) or 0) > 0 }
+				enabled = not ok or (tonumber(state) or 0) > 0, needs = needs, unmet = unmet, built = built, old = old }
 		end
 	end
 	return out
@@ -747,29 +753,67 @@ local function Author(addon)
 	if ok and type(author) == "string" and author ~= "" then return author end
 end
 
+-- an outdated extension's unmet requirements in the player's words ("需要扩展框架 0.10.0") and in the agent's ("needs
+-- WuxianKit 0.10.0 (has 0.7.0)"), each joined
+function ns.UnmetText(unmet)
+	local out = {}
+	for _, u in ipairs(unmet or {}) do
+		out[#out + 1] = u.name:lower() == "wuxiankit" and L.NEEDS_KIT:format(u.needs)
+			or L.NEEDS_ADDON:format(u.name, u.needs)
+	end
+	return table.concat(out, L.SEP)
+end
+
+function ns.UnmetReason(unmet)
+	local out = {}
+	for _, u in ipairs(unmet or {}) do out[#out + 1] = ("needs %s %s (has %s)"):format(u.name, u.needs, u.has) end
+	return table.concat(out, ", ")
+end
+
+-- an addon extension's row: toc (its .toc's Version, as the client read it at start), needs and unmet; built when the
+-- kit has a floor, and floor when it is below it; gate "outdated" (unmet) or "too_old" (below the floor; outdated wins
+-- when both), the one place to look. Only a row that would be "off" and is not loaded takes the gate as its state: one
+-- that is loaded (it loaded by itself, or before) runs and keeps on / off, and disabled / missing stay as they are
+local function Gate(row, addon, loaded)
+	local ok, toc = pcall(C_AddOns.GetAddOnMetadata, addon, "Version")
+	row.toc = ok and toc or nil
+	row.needs, row.unmet = Kit:Needs(addon)
+	local old
+	row.built, old = ns.Built(addon, row.needs)
+	if old then row.floor = Kit.FLOOR end
+	row.gate = row.unmet and "outdated" or old and "too_old" or nil
+	if row.gate and row.state == "off" and not loaded then row.state = row.gate end
+	return row
+end
+
 -- every extension as the window and kit.extensions show it: the core first, then as they were defined, then the
--- installed ones not loaded; state on / off / disabled (in the game's addon list) / missing (cannot load: reason);
--- official: 无限工坊's own (in this addon: builtin, or one of ns.OFFICIAL from its addon); author: its addon's
+-- installed ones not loaded; state on / off / disabled (in the game's addon list) / missing (cannot load: reason) /
+-- outdated (its X-Wuxian-Requires is not met: unmet) / too_old (made for a WuxianKit below the floor), these two only
+-- when it is not loaded; official: 无限工坊's own (in this addon: builtin, or one of ns.OFFICIAL from its addon); author:
+-- its addon's. An addon's row has toc, and needs, unmet, built, floor and gate when it has them (a defined extension's
+-- files have run: it is loaded, gate or not)
 function ns.ExtensionList()
 	local out, seen = {}, {}
 	local installed = ns.Installed()
 	for _, id in ipairs(order) do
 		local ext = extensions[id]
 		local addon = ext.addon or (installed[id] or {}).addon
-		out[#out + 1] = { id = id, title = ns.T(ext.title), version = ext.version, addon = addon,
+		local row = { id = id, title = ns.T(ext.title), version = ext.version, addon = addon,
 			builtin = ext.builtin or nil,
 			official = (ext.builtin or (addon ~= nil and ns.OFFICIAL[id] == addon)) and true or nil,
 			author = not ext.builtin and Author(addon) or nil, core = id == "kit" or nil,
 			state = ext.active and "on" or "off", capabilities = #ext.capOrder }
+		if addon and not ext.builtin then Gate(row, addon, true) end
+		out[#out + 1] = row
 		seen[id] = true
 	end
 	local rest = {}
 	for id, e in pairs(installed) do
 		if not seen[id] then
 			local state = not e.enabled and "disabled" or ((e.loadable or e.reason == "DEMAND_LOADED") and "off") or "missing"
-			rest[#rest + 1] = { id = id, title = e.title, version = e.version, addon = e.addon, state = state,
+			rest[#rest + 1] = Gate({ id = id, title = e.title, version = e.version, addon = e.addon, state = state,
 				official = ns.OFFICIAL[id] == e.addon or nil, author = Author(e.addon),
-				reason = state == "missing" and e.reason or nil, capabilities = 0 }
+				reason = state == "missing" and e.reason or nil, capabilities = 0 }, e.addon, e.loaded)
 		end
 	end
 	table.sort(rest, function(a, b) return a.id < b.id end)
@@ -778,15 +822,22 @@ function ns.ExtensionList()
 end
 
 -- turns extension `id` on or off and remembers it; another addon's that is not loaded is loaded (it goes on once its
--- files have run). true, or false + why not
+-- files have run), unless it is outdated or too old. true, or false + why not (refused: nothing remembered)
 function ns.Switch(id, on)
 	if id == "kit" then return false, "WuxianKit's core stays on" end
+	local ext = extensions[id]
+	local e
+	if on and not ext then
+		e = ns.Installed()[id]
+		if not e then return false, "not installed" end
+		if e.unmet then return false, ns.UnmetReason(e.unmet) end    -- (not loaded: the window and kit.extensions say why)
+		if e.old then return false, ns.TooOldReason(id, e.built) end
+	end
 	local db = ns.db
 	if db then
 		db.off = type(db.off) == "table" and db.off or {}
 		db.off[id] = (not on) and true or nil
 	end
-	local ext = extensions[id]
 	if not on then
 		if ext and ext.active then
 			ns.Disable(ext)
@@ -801,8 +852,6 @@ function ns.Switch(id, on)
 		end
 		return true
 	end
-	local e = ns.Installed()[id]
-	if not e then return false, "not installed" end
 	local loaded, reason = C_AddOns.LoadAddOn(e.addon)
 	if not loaded then
 		ns.Say(L.EXT_LOAD_FAILED:format(e.title or id, ns.ReasonText(reason)))
@@ -823,6 +872,6 @@ end)
 
 ns.When("login", function()
 	for id, e in pairs(ns.Installed()) do
-		if not e.loaded and e.enabled and ns.IsOn(id) then C_AddOns.LoadAddOn(e.addon) end
+		if not e.loaded and e.enabled and ns.IsOn(id) and not e.unmet and not e.old then C_AddOns.LoadAddOn(e.addon) end
 	end
 end)

@@ -137,6 +137,7 @@ demo:Scope("settings", L"SCOPE")
 - `WuxianKit:Copy(text, { title, hint, how, done })`：一个只读的复制框，文字已选中、输入焦点在框里，改了内容就恢复原文并重新选中；最下一行是 `how`（不写就是「Ctrl+C 复制」），玩家按 Ctrl+C 后显示「已复制」并在片刻后收起，调 `done()`；Esc、Enter、关闭按钮关闭。无限的客户端不允许插件写剪贴板（`CopyToClipboard` 受限），要复制给玩家的文字都用它。同一时间只有一个复制框，新的替换旧的。
 - `info.prompt`：只记下扩展的主技能，扩展页不再有按钮。要让玩家交给 AI 的，写成应用（第 10 节）：应用卡片上的「交给 AI」复制启动语，任何接了无限工坊 MCP 的 Agent 都能用。
 - `WuxianKit:Requires(version)`：扩展框架的版本不低于 `version`（`"0.5.0"`）时为真。可选依赖扩展框架的插件用它判断新接口在不在。
+- `WuxianKit:Needs(addon)`：插件 `.toc` 的 `X-Wuxian-Requires` 要的版本（`{ [名称] = "0.7.0" }`，没有时为 nil）和其中现在不满足的（`{ { name, needs, has } }`，都满足时为 nil；第 8 节）。
 
 声明会发出的事件：
 
@@ -349,7 +350,7 @@ demo:Facet("demo", {
 
 ## 7. Agent 接入
 
-- 清单：`Kit:Manifest()`（Agent 经 `kit.manifest` 读取）：`protocol`、`kit`（版本）、`language`、`revision`，每个扩展的 `id`、`title`、`version`、`addon`、`builtin`、`state`、`docs`，已启用扩展还有 `capabilities`、`events`、`sources`、`facets`（第 5 节）；以及应用的 `apps`（第 10 节）。
+- 清单：`Kit:Manifest()`（Agent 经 `kit.manifest` 读取）：`protocol`、`kit`（版本）、`floor`（扩展最低可按哪个扩展框架版本制作，第 8 节）、`language`、`revision`，每个扩展的 `id`、`title`、`version`、`addon`、`builtin`、`state`、`docs`，扩展插件还有 `toc`、`needs`、`unmet`、`built`、`floor`、`gate`（有时才带，同 `kit.extensions`，第 8 节），已启用扩展还有 `capabilities`、`events`、`sources`、`facets`（第 5 节）；以及应用的 `apps`（第 10 节）。
 - 修订号：扩展启用或停用、能力、来源或状态面变化、应用的声明变化、语言切换时改变；变化后约 0.5 秒发出 `kit.changed`，这半秒内的变化合并为一次。
 - 事件经开发组件交给 Agent：核心的事件（`kit.*`）被挡下时留在队列里（最多 50 条）等有空再发；扩展和应用的事件限速，丢掉的每 5 秒用 `kit.dropped` 报告一次。无限工坊未连接时，开发组件只保留最近的少数事件。
 - 能力的完整 id（`<扩展>.<名称>`）与事件的完整主题都不超过 64 字节（开发组件能传的长度）；超出的在声明或发出时就报错，有没有无限工坊都一样。
@@ -386,10 +387,17 @@ demo:Facet("demo", {
    ## Dependencies: WuxianKit
    ## X-WuxianKit-Extension: demo
    ## LoadOnDemand: 1
+   ## X-Wuxian-Requires: WuxianKit 0.10.0
    ```
 
    扩展框架在登录时载入它（玩家停用的除外），没载入时也会列在 `/wk` 里（`X-WuxianKit-Extension` 只管这两件事；游戏里的扩展与本机端是不是同一个扩展，按 id 与名单的 `addons` 认，第 10 节）。玩家不一定装了扩展框架；已有的插件要在没有它时照常工作，就改写
    `## OptionalDeps: WuxianKit`（不写 `LoadOnDemand`），并只在 `if WuxianKit then ... end` 里注册扩展。
+
+   `X-Wuxian-Requires` 写它要的最低版本（可选）：逗号分开，每项「名称 版本」，名称是 `workshop`（无限工坊）或插件文件夹名（不分大小写），版本是 1 到 3 段数字（`0.7` 即 `0.7.0`），写不对的项忽略。只管版本、不管有没有：在的才比，必须在的写进 `## Dependencies`。扩展框架按它判断：文件夹的要求不满足（`WuxianKit` 比扩展框架自己的版本，别的文件夹比它 `.toc` 的 `Version`；没装的不算不满足；`workshop` 在游戏里不判断）就是 `outdated`，登录时不载入，在 `/wk` 里开也不载入，`/wk` 的扩展页写「需要扩展框架 0.10.0」，插件收纳盒的提示里多一行，不在聊天框里说；`kit.extensions` 与清单的这一行带 `toc`、`needs`、`unmet`。不按需载入（没有 `LoadOnDemand`）的插件游戏自己会载入，扩展框架拦不住，只报告，插件自己用 `WuxianKit:Requires` 降级。打包时 `needs` 写进目录条目，无限工坊安装前按它检查。
+
+   反过来，扩展框架的 `.toc` 写 `## X-WuxianKit-Floor: 0.6.0`（`Kit.FLOOR`）：扩展最低可按哪个扩展框架版本制作，比它更早的扩展在这个版本上不再保证能用。扩展按哪个版本制作，看它 `X-Wuxian-Requires` 里的 `WuxianKit` 一项；没写的按 0.7.0 算（这个字段从 0.10.0 开始有，没写的是 0.7.0 或更早的扩展，取最好的情况）。低于 floor 的扩展是 `too_old`：同样登录时不载入、在 `/wk` 里开也不载入，`/wk` 的扩展页写「扩展版本过旧，需更新」，插件收纳盒的提示里多一行，不在聊天框里说；两种都有时算 `outdated`。只判断扩展插件（`X-WuxianKit-Extension`）；内置扩展与核心不判断。扩展框架有 floor 时，`kit.extensions` 与清单的这一行带 `built`（按哪个版本制作），过旧的还带 `floor`；清单顶层也带 `floor`。打包时 floor 写进扩展框架自己的目录条目。
+
+   这两种情况都记在这一行的 `gate`（`"outdated"` 或 `"too_old"`）上，读的一方只看它；`unmet`、`built`、`floor` 说具体缺什么。`state` 只在扩展没载入、本来会是 `off` 时才换成 `outdated` / `too_old`。已经载入的（游戏自己载入的、之前载入过的）照常运行，`state` 保持 `on` / `off`，能力照常列出，`/wk` 里照常显示、开关还在，状态下面多一行提示（「需要扩展框架 0.10.0」或「扩展版本过旧，需更新」）；在插件列表里禁用的（`disabled`）与无法加载的（`missing`）保持原来的 `state`，也可以带 `gate`，`/wk` 里同样多一行提示。插件收纳盒的提示数带 `gate` 的扩展，`disabled`、`missing` 的不数。拒绝开启（`outdated`、`too_old`）时不记下「开」。
 2. 代码：`Kit:Words`、`Kit:Extension`，再声明能力、来源、状态面、事件、类别（见第 3–5 节）。
 3. 在插件文件夹放 `AGENT.md`，需要时加 `skills/`。
 4. 检查：用无限工坊的 `check` 检查插件；进游戏后 `/wk` 里应出现它的一页（不装无限工坊时，也可以用 `/run` 调 `WuxianKit:Capabilities()` 看能力是否齐全）；装了无限工坊时，Agent 用 `wk_docs` 查看它的工具、来源、状态面和说明，用临时应用试听它的来源、试看它的状态面。
@@ -399,13 +407,14 @@ demo:Facet("demo", {
 
 ## 9. 公共接口与约定
 
-公共表 `WuxianKit`：`Extension`、`Words`、`Call`、`Propose`、`Proposal`、`Proposals`、`Capabilities`、`Capability`、`Manifest`、`Granted`、`On`、`Off`、`Emit`、`Escape`（转义外来文字）、`AgentOnline`、`Window`（打开扩展框架窗口，可指定扩展、本机端或应用，见第 10 节「窗口与命令」）、`Comm`（插件消息）、`Skin`（窗口样式）、`Copy`（复制框）、`OptionsPanel`（在别的窗口里画选项）、`Requires`（版本判断）、`Chat`（聊天扩展给别的插件用的解析：`Read`、`Mentions`、`Message`、`Names`、`On`、`Off`，见 `Extensions/Chat/AGENT.md`）、`Game`（游戏动态，第 11 节）、`Route`（任务指引：`Provide`、`Providers`，第 13 节）、`App`、`AppControl`、`AppSay`、`AppPanel`（应用，第 10 节）、`Value`、`Clean`、`Links`、`Link`、`Linkify`、`Unlink`、`Preload`、`Unit`、`Pattern`、`NewId`、`Me`（第 12 节）、`VERSION`。
+公共表 `WuxianKit`：`Extension`、`Words`、`Call`、`Propose`、`Proposal`、`Proposals`、`Capabilities`、`Capability`、`Manifest`、`Granted`、`On`、`Off`、`Emit`、`Escape`（转义外来文字）、`AgentOnline`、`Window`（打开扩展框架窗口，可指定扩展、本机端或应用，见第 10 节「窗口与命令」）、`Comm`（插件消息）、`Skin`（窗口样式）、`Copy`（复制框）、`OptionsPanel`（在别的窗口里画选项）、`Requires`、`Needs`（版本判断）、`Chat`（聊天扩展给别的插件用的解析：`Read`、`Mentions`、`Message`、`Names`、`On`、`Off`，见 `Extensions/Chat/AGENT.md`）、`Game`（游戏动态，第 11 节）、`Route`（任务指引：`Provide`、`Providers`，第 13 节）、`App`、`AppControl`、`AppSay`、`AppPanel`（应用，第 10 节）、`Value`、`Clean`、`Links`、`Link`、`Linkify`、`Unlink`、`Preload`、`Unit`、`Pattern`、`NewId`、`Me`（第 12 节）、`VERSION`、`FLOOR`（第 8 节）。
 
 - 总线的保留前缀：`kit.*`（核心自己的事件）与 `app.*`（应用的唤醒）只由核心发，公开的 `WuxianKit:Emit`（以及 `ext:Emit`）遇到它们报错，核心经内部的 `ns.EmitCore` 发。这是防误用，不是防攻击：所有插件跑在同一个 Lua 环境里，彼此没有隔离，存心的插件拿得到核心拿得到的一切。无限工坊把 `kit.local.option` 当作玩家自己的更改，靠的是这条约定和玩家对所装插件的信任。
 - 不模拟输入、不读内存、不注入代码。施法、使用物品、选择目标、摆动作条这类受保护操作，插件做不到，用指引类指给玩家。
 - 机密值不读：读到的值是机密值时跳过。
 - 硬边界：玩家关掉无限工坊的热加载后，Agent 只能调用插件公开的能力（不带代码的调用，需要无限工坊 0.9.7 或更高版本）。热加载开着时，Agent 可以执行任意代码，权限只是约定。
 - 代码注释用英文；给玩家看的文字中英两份。
+- 版本号：`0.代.补丁`。第二位是平台的「代」，无限工坊、WoWBridge、扩展框架共用（0.10.x 是一代）；三者之间有不兼容的改动才一起进下一代（0.11.0），补丁位各走各的。跟扩展框架同一仓库发布的官方插件（任务指引适配）用扩展框架的版本号。别的扩展保留自己的版本号，在 `X-Wuxian-Requires` 里写它按哪代制作（`WuxianKit 0.10.0`）。`X-WuxianKit-Floor` 是扩展接口最后一次不兼容改动时的版本（现在是 0.6.0）；进下一代时如果扩展接口有不兼容的改动，就提到这一代的 `.0`。
 
 ### 词汇表：同一个词在不同层的意思
 
@@ -859,7 +868,7 @@ WuxianKit.Route:Providers() -> { { id, title, addon, active, away } }   -- away�
 
 第三方指引插件由自定义扩展接上，不进核心。框架的仓库带一个：`WuxianKit_Guides`（「任务指引适配」，扩展 `guides`），与 `WuxianKit/` 并列、单独发版。
 
-- `.toc`：`## Dependencies: WuxianKit`、`## OptionalDeps: RXPGuides`、`## X-Wuxian-Kit: 0.6.0`（它要的最低 WuxianKit 版本，打包时写进目录条目的 `min_kit`），标题「无限工坊 · 任务指引适配」。
+- `.toc`：`## Dependencies: WuxianKit`、`## OptionalDeps: RXPGuides`、`## X-Wuxian-Requires: WuxianKit 0.10.0`（它按哪代扩展框架制作，也是它要的最低版本，打包时写进目录条目的 `needs`）；版本号跟扩展框架走（第 9 节「版本号」），标题「无限工坊 · 任务指引适配」。
 - `Guides.lua`：扩展启用时，对每个所接插件已载入的适配器调 `Route:Provide`（适配器带 `extension = "guides"`）；晚载入的插件载入后接上；扩展停用时由任务指引撤回，这里什么都不用做。
 - `RestedXP.lua`：RestedXP 的适配器（id `rxp`）。经 RestedXP 的 AceEvent 消息盯当前步，安静 0.3 秒后取步；按 RestedXP 的元素给结构化目标：路点 → `go`，接、交、完成任务 → `accept`、`turnin` 和带任务编号的目标，击杀、收集 → `kill`、`collect`；原文进 `text`。
 - 以后接别的指引插件，各加一个文件。

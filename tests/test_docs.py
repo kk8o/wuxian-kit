@@ -175,7 +175,8 @@ class Docs(unittest.TestCase):
 
     def test_the_version(self):
         toc = (KIT / "WuxianKit.toc").read_text(encoding="utf-8")
-        self.assertIn("## Version: 0.7.0", toc)
+        self.assertIn("## Version: 0.10.0", toc)
+        self.assertIn("## X-Wuxian-Requires: workshop 0.10.0", toc)            # the README says the same
         self.assertIn("Core\\Apps\\Report.lua", toc)
         readme = (KIT.parent / "README.md").read_text(encoding="utf-8")
         self.assertIn("需要无限工坊 0.10.0 或更高版本", readme)

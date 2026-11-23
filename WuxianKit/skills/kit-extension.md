@@ -28,7 +28,12 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
    - a new addon that only makes sense with WuxianKit: `## Dependencies: WuxianKit`, `## X-WuxianKit-Extension: <id>`,
      `## LoadOnDemand: 1` (WuxianKit loads it at login);
    - an existing addon that must keep working without WuxianKit: `## OptionalDeps: WuxianKit`,
-     `## X-WuxianKit-Extension: <id>`, and register only `if WuxianKit then ... end`.
+     `## X-WuxianKit-Extension: <id>`, and register only `if WuxianKit then ... end`;
+   - the versions it needs: `## X-Wuxian-Requires: WuxianKit 0.10.0` (comma separated `<name> <version>`; name
+     `workshop` or an addon folder). Name the WuxianKit you build against: it is the oldest the extension runs on and
+     the one it was made for. WuxianKit does not load an extension whose folder requirement is not met (outdated in
+     `/wk`), nor one made for a WuxianKit below its floor (`## X-WuxianKit-Floor` in WuxianKit's .toc; one that names
+     no WuxianKit counts as made for 0.7.0): too old in `/wk`. 无限工坊 judges both and names the update that fixes them.
 4. The code: `Kit:Words` with Chinese and English, `Kit:Extension(id, { title = L"TITLE", version = ... })`, then the
    declarations. Use `L"KEY"` in declarations and `L.KEY` at run time.
    - `snapshot(self, args)`: every Change capability returns what an undo needs (without it the change cannot be

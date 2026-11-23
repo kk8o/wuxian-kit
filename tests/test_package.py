@@ -1,6 +1,7 @@
 """tools/package.py: what stays out of the zip (by the parts of a file's path inside the addon, never by where the
-checkout lies), and what a catalog entry asks for: min_app (无限工坊, by default the one this WuxianKit is written
-for) and, for another addon of this repo, min_kit (the oldest WuxianKit it works with)."""
+checkout lies), and what a catalog entry asks for, from the addon's .toc only: needs (its X-Wuxian-Requires), min_app
+(needs.workshop), min_kit (another addon's needs.WuxianKit), requires (its Dependencies) and, in WuxianKit's own, floor
+(its X-WuxianKit-Floor). The field's own rules and vectors: test_requires.py."""
 import contextlib
 import importlib.util
 import io
@@ -73,22 +74,20 @@ class Skip(unittest.TestCase):
 
 
 class Needs(unittest.TestCase):
-    def test_the_workshop_this_kit_is_written_for(self):
-        """the default is the workshop the skills ask for (0.7.0 is written for 0.10.0: it opens the local apps and relays their reports), not an older one"""
-        self.assertEqual(package.MIN_APP, "0.10.0")
+    def test_the_tocs_say_it(self):
+        """WuxianKit needs the workshop its skills are written for (0.7 opens the local apps and relays their reports);
+        the guide adapters need a WuxianKit, and the game's Dependencies say it must be there"""
+        kit = package.toc_fields(package.ADDON / "WuxianKit.toc")
+        self.assertEqual(package.asks(kit),
+                         ({"needs": {"workshop": "0.10.0"}, "min_app": "0.10.0", "floor": "0.6.0"}, []))
         skill = (package.ADDON / "skills" / "kit-app.md").read_text(encoding="utf-8")
         self.assertIn("wuxian listen", skill)
-        self.assertIn("--min-app " + package.MIN_APP, package.__doc__)
-
-    def test_the_kit_another_addon_needs(self):
         guides = REPO / "WuxianKit_Guides"
-        version = package.kit_version()
-        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
-        self.assertIsNone(package.min_kit({}))                                    # WuxianKit does not need itself
-        self.assertIsNone(package.min_kit({"X-Wuxian-Kit": "0.5.0"}, package.ADDON, "0.5.0"))
-        self.assertEqual(package.min_kit({}, guides), version)                    # the one it was tried with
-        self.assertEqual(package.min_kit({"X-Wuxian-Kit": "0.5.2"}, guides), "0.5.2")
-        self.assertEqual(package.min_kit({"X-Wuxian-Kit": "0.5.2"}, guides, "0.5.9"), "0.5.9")
+        toc = package.toc_fields(guides / "WuxianKit_Guides.toc")
+        self.assertNotIn("X-Wuxian-Kit", toc)                                       # replaced by X-Wuxian-Requires
+        self.assertEqual(package.asks(toc, guides),
+                         ({"needs": {"WuxianKit": "0.10.0"}, "min_kit": "0.10.0", "requires": ["WuxianKit"]}, []))
+        self.assertNotIn("MIN_APP", vars(package))
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
@@ -105,29 +104,59 @@ class Catalog(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             entries, said = self.run_main(out)
             kit = entries["wuxiankit"]
-            self.assertEqual(kit["min_app"], "0.10.0")                 # nothing given: not an older workshop
+            self.assertEqual((kit["needs"], kit["min_app"]), ({"workshop": "0.10.0"}, "0.10.0"))
             self.assertNotIn("min_kit", kit)
+            self.assertNotIn("requires", kit)                          # no Dependencies
+            self.assertEqual(kit["floor"], "0.6.0")                    # its .toc's X-WuxianKit-Floor
             self.assertIn("needs 无限工坊 0.10.0 ->", said)
             self.assertTrue((Path(out) / kit["file"]).exists())
 
             entries, said = self.run_main(out, "--addon", "WuxianKit_Guides")
             guides = next(e for e in entries.values() if e["folder"] == "WuxianKit_Guides")
-            toc = package.toc_fields(REPO / "WuxianKit_Guides" / "WuxianKit_Guides.toc")
-            self.assertEqual(guides["min_kit"], toc.get("X-Wuxian-Kit") or kit["version"])
-            self.assertEqual(guides["min_app"], "0.10.0")
-            self.assertIn(f"needs 无限工坊 0.10.0, WuxianKit {guides['min_kit']} ->", said)
-            self.assertIn("wuxiankit", entries)                        # the kit's entry stays beside it
+            self.assertEqual((guides["needs"], guides["min_kit"], guides["requires"]),
+                             ({"WuxianKit": "0.10.0"}, "0.10.0", ["WuxianKit"]))
+            self.assertNotIn("min_app", guides)                       # it names no workshop: an App of any version
+            self.assertNotIn("floor", guides)                         # a floor is WuxianKit's own
+            self.assertIn("needs WuxianKit 0.10.0 ->", said)
+            self.assertEqual(list(entries)[0], "wuxiankit")            # the kit's entry stays beside it, first
 
-            entries, _ = self.run_main(out, "--addon", "WuxianKit_Guides", "--min-kit", "0.7.0", "--min-app", "0.9.14")
-            guides = next(e for e in entries.values() if e["folder"] == "WuxianKit_Guides")
-            self.assertEqual((guides["min_kit"], guides["min_app"]), ("0.7.0", "0.9.14"))
-
-    def test_the_kit_does_not_need_itself(self):
+    def test_the_flags_are_gone(self):
+        """what an addon needs is said in its .toc, nowhere else"""
         with tempfile.TemporaryDirectory() as out:
-            with self.assertRaises(SystemExit) as stop:
-                self.run_main(out, "--min-kit", "0.6.0")
-            self.assertIn("--min-kit", str(stop.exception))
+            for flag in ("--min-app", "--min-kit"):
+                with self.assertRaises(SystemExit) as stop:
+                    self.run_main(out, flag, "0.6.0")
+                self.assertIn(f"{flag} is gone", str(stop.exception))
+                self.assertIn("X-Wuxian-Requires", str(stop.exception))
             self.assertFalse((Path(out) / "extensions.json").exists())
+
+    def test_a_bad_item_is_warned_of(self):
+        """an item that does not parse is left out of needs, and said on stderr"""
+        toc = package.toc_fields(package.ADDON / "WuxianKit.toc")
+        toc["X-Wuxian-Requires"] = "workshop 0.10.0, EllesmereUI x.y"
+        err = io.StringIO()
+        with tempfile.TemporaryDirectory() as out, mock.patch.object(package, "toc_fields", return_value=toc), \
+                contextlib.redirect_stderr(err):
+            entries, _ = self.run_main(out)
+        self.assertEqual(entries["wuxiankit"]["needs"], {"workshop": "0.10.0"})
+        self.assertIn("'EllesmereUI x.y' left out", err.getvalue())
+
+    def test_the_floor(self):
+        """WuxianKit's entry carries its .toc's X-WuxianKit-Floor (normalized), none when the .toc has none; one that
+        does not parse is left out and said on stderr"""
+        toc = package.toc_fields(package.ADDON / "WuxianKit.toc")
+        self.assertEqual(toc["X-WuxianKit-Floor"], "0.6.0")
+        for text, want in (("0.8", "0.8.0"), (None, None), ("0.6.x", None)):
+            changed = dict(toc)
+            changed.pop("X-WuxianKit-Floor")
+            if text is not None:
+                changed["X-WuxianKit-Floor"] = text
+            err = io.StringIO()
+            with tempfile.TemporaryDirectory() as out,                     mock.patch.object(package, "toc_fields", return_value=changed), contextlib.redirect_stderr(err):
+                entries, _ = self.run_main(out)
+            self.assertEqual(entries["wuxiankit"].get("floor"), want, text)
+            self.assertEqual("X-WuxianKit-Floor '0.6.x' left out" in err.getvalue(), text == "0.6.x")
+        self.assertEqual(package.asks({"X-WuxianKit-Floor": "0.6.0"}, REPO / "WuxianKit_Guides"), ({}, []))
 
 
 if __name__ == "__main__":

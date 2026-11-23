@@ -332,11 +332,13 @@ end
 
 function Kit:Manifest()
 	local installed = ns.Installed()
-	local m = { protocol = ns.PROTOCOL, kit = Kit.VERSION, language = ns.Lang(), extensions = {} }
+	local m = { protocol = ns.PROTOCOL, kit = Kit.VERSION, floor = Kit.FLOOR, language = ns.Lang(), extensions = {} }
 	for _, e in ipairs(ns.ExtensionList()) do
 		local ext = ns.extensions[e.id]
 		local addon = e.addon or (installed[e.id] or {}).addon
-		local entry = { id = e.id, title = e.title, version = e.version, addon = addon, builtin = e.builtin, state = e.state }
+		local entry = { id = e.id, title = e.title, version = e.version, addon = addon, builtin = e.builtin,
+			state = e.state, toc = e.toc, needs = e.needs, unmet = e.unmet, built = e.built, floor = e.floor, gate = e.gate }
+		-- (toc, needs, unmet, built, floor, gate: an addon's)
 		if addon then entry.docs = ext and ext.docs and ext.docs ~= "" and (addon .. "/" .. ext.docs) or addon end
 		if ext and ext.active then
 			entry.capabilities, entry.events = {}, {}

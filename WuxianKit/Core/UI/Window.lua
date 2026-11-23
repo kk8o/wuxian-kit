@@ -358,14 +358,33 @@ UI.Canvas = { Begin = Begin, Finish = Finish, Put = Put, ButtonRow = ButtonRow, 
 
 local function StateText(e)
 	if e.state == "missing" then return L.STATE.missing:format(ns.ReasonText(e.reason)) end
+	if e.state == "outdated" then return ns.UnmetText(e.unmet) end
 	return L.STATE[e.state] or e.state
 end
 
--- what an extension can do: a line of titles for each kind (a title said once)
-local function Capabilities(ext)
+-- what an outdated or too old extension lacks, as a note under its state when that state is not already it (loaded
+-- anyway: on / off; disabled; missing); nil when it lacks nothing
+local function GateNote(e)
+	if not e.gate or e.state == e.gate then return nil end
+	return e.gate == "outdated" and ns.UnmetText(e.unmet) or L.STATE.too_old
+end
+
+-- the placeholder of an extension that is not on: one too old for what it needs, or for this WuxianKit, cannot go on by
+-- enabling it
+local function NotOnText(e)
+	if e and e.state == "too_old" then return L.CAPS_AFTER_UPDATE end
+	if not (e and e.state == "outdated") then return L.NO_CAPABILITIES end
+	for _, u in ipairs(e.unmet or {}) do
+		if u.name:lower() == "wuxiankit" then return L.CAPS_AFTER_KIT end
+	end
+	return L.CAPS_AFTER_ADDON
+end
+
+-- what an extension can do: a line of titles for each kind (a title said once); e: its row (ns.ExtensionList)
+local function Capabilities(ext, e)
 	if ext and ext.active and #ext.capOrder == 0 then return end   -- on, and nothing an agent can call: no heading
 	Heading(L.CAPABILITIES)
-	if not ext or not ext.active then return Put(0, C.muted, L.NO_CAPABILITIES) end
+	if not ext or not ext.active then return Put(0, C.muted, NotOnText(e)) end
 	local byKind, seen = {}, {}
 	for _, name in ipairs(ext.capOrder) do
 		local c = ext.caps[name]
@@ -614,6 +633,7 @@ local function Page(e)
 	if not e.builtin and e.addon and e.addon ~= e.title then facts[#facts + 1] = e.addon end
 	if e.author then facts[#facts + 1] = L.AUTHOR:format(e.author) end
 	if #facts > 0 then Put(0, C.muted, table.concat(facts, " · ")) end
+	if e.ext and GateNote(e) then Put(0, C.amber, GateNote(e)) end
 	if e.notes then Put(0, C.muted, e.notes) end
 	if e.managed then Put(0, C.muted, A.MANAGED) end        -- on, off, removed: in 无限工坊's App, not here
 	if e.unlisted then Put(0, C.muted, A.UNLISTED) end      -- (nothing there to remove it with: its apps' cards do)
@@ -622,8 +642,11 @@ local function Page(e)
 		for _, id in ipairs(e.adds) do names[#names + 1] = UI.AppTitle(id) end
 		Put(0, C.muted, A.ADDS_TO:format(table.concat(names, L.SEP)))
 	end
-	if e.ext and not e.core and e.state ~= "disabled" and e.state ~= "missing" then
-		PutCheck(0, L.ENABLED, e.state == "on", function(on) ns.Act("switch", e.id, on) end)
+	-- (an outdated or too old one the kit did not load has no switch: it cannot go on; one loaded anyway keeps on / off,
+	-- and its switch)
+	local held = e.state == "outdated" or e.state == "too_old"
+	if e.ext and not e.core and e.state ~= "disabled" and e.state ~= "missing" and not held then
+		PutCheck(0, L.ENABLED, ext ~= nil and ext.active == true, function(on) ns.Act("switch", e.id, on) end)
 	end
 	if e.core then                                          -- the core: the language, the chosen one marked
 		local y = cv.y + 4
@@ -694,7 +717,7 @@ local function Page(e)
 		end
 	end
 	if not e.core then
-		if e.ext then Capabilities(ext) end                 -- (a local extension's are 无限工坊's tools, not the game's)
+		if e.ext then Capabilities(ext, e) end                 -- (a local extension's are 无限工坊's tools, not the game's)
 		return
 	end
 	Heading(L.HISTORY)                                      -- the core: what ran, newest first
@@ -1209,3 +1232,50 @@ end)
 function WuxianKit_Yes() SlashCmdList.WUXIANKIT("yes") end
 function WuxianKit_No() SlashCmdList.WUXIANKIT("no") end
 function WuxianKit_OnCompartment() UI.Toggle() end
+
+-- the addon compartment's tooltip: the title, and a line when an extension is outdated or too old (its gate; loaded or
+-- not, but not one disabled in the addon list or missing), the too old after the outdated (never a chat line). The client hands over (the addon's name, the menu's button); the button is the one
+-- frame among them
+local OUTDATED = "|cffe89a3c%s|r"
+
+function UI.OutdatedLine()
+	local kit, other, old = 0, 0, 0
+	for _, e in ipairs(ns.ExtensionList()) do
+		local counted = e.state ~= "disabled" and e.state ~= "missing"     -- (loaded anyway: counted, on or off)
+		if counted and e.gate == "too_old" then old = old + 1 end
+		if counted and e.gate == "outdated" then
+			local byKit = false
+			for _, u in ipairs(e.unmet or {}) do
+				if u.name:lower() == "wuxiankit" then byKit = true end
+			end
+			if byKit then kit = kit + 1 else other = other + 1 end
+		end
+	end
+	local lines = {}
+	if kit > 0 then lines[#lines + 1] = OUTDATED:format(L.OUTDATED_KIT:format(kit)) end
+	if other > 0 then lines[#lines + 1] = OUTDATED:format(L.OUTDATED_ADDON:format(other)) end
+	if old > 0 then lines[#lines + 1] = OUTDATED:format(L.TOO_OLD:format(old)) end
+	return #lines > 0 and table.concat(lines, "\n") or nil
+end
+
+function WuxianKit_OnCompartmentEnter(...)
+	if not GameTooltip then return end
+	local owner
+	for i = 1, select("#", ...) do
+		local v = select(i, ...)
+		if type(v) == "table" and type(v.GetObjectType) == "function" then owner = v end
+	end
+	if not owner then return end
+	local line = UI.OutdatedLine()
+	GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+	GameTooltip:SetText(L.TITLE .. (line and "\n" .. line or ""))
+	GameTooltip:Show()
+end
+
+function WuxianKit_OnCompartmentLeave(...)
+	if not GameTooltip then return end
+	for i = 1, select("#", ...) do
+		local v = select(i, ...)
+		if type(v) == "table" and GameTooltip:GetOwner() == v then GameTooltip:Hide() end
+	end
+end

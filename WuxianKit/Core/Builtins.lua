@@ -35,7 +35,12 @@ kit:Option("nickname", { title = W"NICKNAME", kind = "text", default = "", hint 
 kit:See("extensions", { title = L"LIST_EXTENSIONS",
 	doc = "the extensions in the game: id, title, version, addon, author, builtin (in WuxianKit itself), official "
 		.. "(无限工坊's own: the built-in ones and those it gives in an addon of their own), state (on, off, disabled in "
-		.. "the game's addon list, missing: cannot load), how many capabilities",
+		.. "the game's addon list, missing: cannot load, outdated: a version its .toc's X-Wuxian-Requires asks for is not "
+		.. "there, so it is not loaded, too_old: made for a WuxianKit older than this one's floor, so it is not loaded), "
+		.. "how many capabilities; an addon's also toc (its .toc's version), needs ({name: version}), unmet ([{name, needs, "
+		.. "has}]), built (the WuxianKit it was made for, when this one has a floor), floor (when it is too old) and gate "
+		.. "(outdated or too_old, on any such row: one the game loaded anyway runs and keeps state on / off, one disabled "
+		.. "or missing keeps that state; only one not loaded has the gate as its state)",
 	run = function() return ns.ExtensionList() end })
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -353,6 +358,14 @@ kit:Setting("extension", { title = L"SWITCH", doc = "whether an extension is on"
 			return ("no extension %s (kit.extensions lists them)"):format(k.extension)
 		end
 	end,
+	validate = function(_, k, on)                       -- one the kit did not load as outdated or too old cannot go on
+		local e = on and not ns.extensions[k.extension] and ns.Installed()[k.extension]
+		if e and e.unmet then
+			return ("%s is outdated and not loaded: %s"):format(k.extension, ns.UnmetReason(e.unmet))
+		elseif e and e.old then
+			return ns.TooOldReason(k.extension, e.built)
+		end
+	end,
 	get = function(_, k)
 		local ext = ns.extensions[k.extension]
 		return ext ~= nil and ext.active == true
@@ -368,9 +381,10 @@ kit:Setting("extension", { title = L"SWITCH", doc = "whether an extension is on"
 	format = function(_, v) return v and L.STATE.on or L.STATE.off end })
 
 kit:See("manifest", { title = L"MANIFEST",
-	doc = "what the agent may use (the Agent access spec): protocol, kit (version), language, revision, extensions [{id, "
-		.. "title, version, addon, builtin, state, docs (the folder under Interface\\AddOns of its AGENT.md and skills/), "
-		.. "capabilities, events, sources [{name, title, doc, values}] (what apps can hear of it), facets [{name, title, "
+	doc = "what the agent may use (the Agent access spec): protocol, kit (version), floor (the oldest WuxianKit an "
+		.. "extension may have been made for), language, revision, extensions [{id, title, version, addon, builtin, state, "
+		.. "toc, needs, unmet, built, floor, gate (as kit.extensions), docs (the folder under "
+		.. "Interface\\AddOns of its AGENT.md and skills/), capabilities, events, sources [{name, title, doc, values}] (what apps can hear of it), facets [{name, title, "
 		.. "doc, fields}] (what apps can see of it)}], the capabilities and events of those that are on, apps [{id, title, "
 		.. "by, addon, topic, hear, see, prompt, start, extension, docs (an addon's app: the folder of its skills/), "
 		.. "temp, link?, driver?}]. For 无限工坊's app",
