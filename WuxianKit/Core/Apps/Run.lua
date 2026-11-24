@@ -217,15 +217,17 @@ local function Lacks(ext)
 end
 
 -- why a local extension's app waits for a source its own game addon would register: that addon is not loaded (disabled
--- in the addon list, or not loaded for another reason), as the player reads it; nil when its addons are all loaded or it
--- has none. Asked only once a source is missing, so the client is asked rarely
+-- in the addon list, not installed, or not loaded for another reason), as the player reads it; nil when its addons are
+-- all loaded or it has none. Asked only once a source is missing, so the client is asked rarely
 local function AddonWhy(app)
 	local owner = app.decl["local"]
 	local x = owner and ns.LocalEntry(owner.id)
 	for _, folder in ipairs(x and x.addons or {}) do
 		if not C_AddOns.IsAddOnLoaded(folder) then
 			local _, _, _, _, reason = C_AddOns.GetAddOnInfo(folder)
-			return reason == "DISABLED" and W.ADDON_DISABLED:format(ns.Text(folder)) or W.ADDON_NOT_LOADED:format(ns.Text(folder))
+			local word = reason == "DISABLED" and W.ADDON_DISABLED or reason == "MISSING" and W.ADDON_MISSING
+				or W.ADDON_NOT_LOADED                     -- (short: the app's card shows the first 60 bytes)
+			return word:format(ns.Text(folder))
 		end
 	end
 end

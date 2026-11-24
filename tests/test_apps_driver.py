@@ -282,7 +282,8 @@ class Card(Base):
 
     def test_waits_for_its_own_game_addon(self):
         """a local extension's app whose source its own game addon registers: while that addon is not loaded, the
-        reason says so (disabled in the addon list: enable it and reload), not only the source's name"""
+        reason says so (disabled in the addon list: enable it and reload; not installed), short enough for the app's
+        card (60 bytes), not only the source's name"""
         s = self.start()
         self.roster(s, more="addons = { 'CcRadio' },")
         self.radio(s)
@@ -290,9 +291,12 @@ class Card(Base):
         s.lua.execute(b"__rx:Source('radio', nil)")                    # the source is not there (its addon is not)
         s.lua.execute(b"__installed[#__installed + 1] = { name = 'CcRadio', meta = {}, loaded = false, disabled = true }")
         self.assertEqual(self.status(s, "cc")["blocked"],
-                         "Its game addon CcRadio is disabled in the addon list: enable it, then reload the UI")
+                         "Addon CcRadio is disabled: enable it, reload the UI")
         s.lua.execute(b"__installed[#__installed].disabled = nil")
-        self.assertEqual(self.status(s, "cc")["blocked"], "Its game addon CcRadio is not loaded")
+        self.assertEqual(self.status(s, "cc")["blocked"], "Addon CcRadio is not loaded")
+        s.lua.execute(b"__installed[#__installed].reason = 'MISSING'")  # (the client's reason for a folder not there)
+        self.assertEqual(self.status(s, "cc")["blocked"], "Addon CcRadio is not installed")
+        s.lua.execute(b"__installed[#__installed].reason = nil")
         s.lua.execute(b"__installed[#__installed].loaded = true")      # loaded, and still no source: the source named
         self.assertEqual(self.status(s, "cc")["blocked"], "Needs the source radio")
 

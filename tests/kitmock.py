@@ -325,7 +325,8 @@ C_AddOns.GetNumAddOns = function() return #__installed end
 C_AddOns.GetAddOnInfo = function(which)
 	local a = addon(which)
 	if not a then return nil end
-	return a.name, a.title or a.name, a.notes or "", not a.disabled, a.disabled and "DISABLED" or "DEMAND_LOADED", "INSECURE"
+	return a.name, a.title or a.name, a.notes or "", not a.disabled, a.reason or a.disabled and "DISABLED" or "DEMAND_LOADED",
+		"INSECURE"
 end
 C_AddOns.GetAddOnMetadata = function(which, field)
 	local a = addon(which)
