@@ -5,14 +5,24 @@
 -- 我的角色. The link's part after # never reaches the site's server, and the site keeps the characters in that browser only.
 -- Nothing is sent from the game.
 --
+-- 解谜进度 (the site's 解谜与彩蛋): for the character logged in, the extension asks the game about the quests and items on its
+-- list (Secrets.lua, made by tools/codex_secrets.py from the site's data/secrets.json): a quest done
+-- (C_QuestLog.IsQuestFlaggedCompleted, hidden flag quests too), an item had (a toy, a mount or a pet learned, or one in the
+-- bags, the bank or worn). What was met once stays met (a key used up was had); what was asked and not met is the last
+-- answer. It asks at login, when a quest is turned in, a toy, mount or pet learned, the bags settle (at most every 2 s),
+-- and when the window opens. A call the client lacks, that errors or answers a secret value counts as not asked.
+--
 -- The code (the site's app/src/mychar.ts reads it):
 --   <character>[,<character>...]!<check>
---   character = class.level.race[.profession-skill...][*g<gear>][*t<talents>][~name[@realm]]   ids: ChrClasses, ChrRaces,
---               SkillLine; name and realm percent-encoded UTF-8
+--   character = class.level.race[.profession-skill...][*g<gear>][*t<talents>][*q<ids>][*r<ids>][*o<ids>][*p<ids>]
+--               [~name[@realm]]   ids: ChrClasses, ChrRaces, SkillLine; name and realm percent-encoded UTF-8
 --   gear      = slot-item[-enchant] joined by "_", by slot: the inventory slot in decimal, the item and its enchant
 --               (SpellItemEnchantment) in base 36; the shirt and the tabard left out
 --   talents   = the nodes of the class's talent tree with points in them, by node: the rank, then the node's distance from the
 --               one before (the first: from 0) in base 36, joined by "_" ("3a": rank 3, 10 on)
+--   q r o p   = 解谜进度: q the quests asked and done, r asked and not done, o the items asked and had, p asked and not had;
+--               ids ascending, the first itself, then each one's distance from the one before, in base 36, joined by "_";
+--               a part with no ids left out, so all four for a character never asked about
 --   check     = two base-36 digits of h, h = (h * 31 + byte) % 1296 over the bytes before "!", from 0
 local Kit = WuxianKit
 local S = Kit.Skin
@@ -25,21 +35,21 @@ local SHOWN = 12                      -- characters listed in the window, the la
 local L = Kit:Words {
 	zhCN = { TITLE = "图鉴", WINDOW = "导出到无限图鉴", OPEN = "导出角色",
 		HELP = "导出角色到无限图鉴（wuxianwow.com）的「我的角色」",
-		HINT = "勾选要导出的角色，按 Ctrl+C 复制下面的链接，在浏览器里打开；也可以粘到图鉴「我的角色」的「导入角色码」。带上的装备、附魔与天赋可在图鉴的战斗模拟器里「用这个角色」。",
+		HINT = "勾选要导出的角色，按 Ctrl+C 复制下面的链接，在浏览器里打开；也可以粘到图鉴「我的角色」的「导入角色码」。带上的装备、附魔与天赋可在图鉴的战斗模拟器里「用这个角色」，解谜进度在图鉴的「解谜与彩蛋」里显示。",
 		PRIVATE = "链接里 # 后面的内容不会发给网站服务器，角色只保存在你的浏览器里。",
 		WITH_NAME = "带上角色名和服务器", NONE = "还没有记录到角色：登录一次角色就会记下。", NONE_PICKED = "至少勾选一个角色。",
 		MORE = "另有 %d 个角色没有列出（只列最近登录的 %d 个）。", FORGET = "移除", CLOSE = "关闭",
-		STATUS = "已记录 %d 个角色。登录过的角色会自动记下（名字、服务器、职业、种族、等级、专业、装备与附魔、天赋），只存在本机。",
-		GEAR = "装备 %d 件", TALENTS = "天赋 %d 点",
+		STATUS = "已记录 %d 个角色。登录过的角色会自动记下（名字、服务器、职业、种族、等级、专业、装备与附魔、天赋、解谜进度），只存在本机。",
+		GEAR = "装备 %d 件", TALENTS = "天赋 %d 点", SECRETS = "解谜 %d / %d",
 		LEVEL = "%d 级" },
 	enUS = { TITLE = "Codex", WINDOW = "Export to Wuxian Codex", OPEN = "Export characters",
 		HELP = "export characters to Wuxian Codex (wuxianwow.com), its 我的角色",
-		HINT = "Tick the characters, press Ctrl+C to copy the link below and open it in a browser; or paste it into the site's My characters, Import code. The gear, enchants and talents go along, for the site's combat simulator.",
+		HINT = "Tick the characters, press Ctrl+C to copy the link below and open it in a browser; or paste it into the site's My characters, Import code. The gear, enchants and talents go along, for the site's combat simulator; the secrets progress shows in the site's Secrets.",
 		PRIVATE = "What follows # in the link never reaches the site's server; the characters stay in your browser only.",
 		WITH_NAME = "Include name and realm", NONE = "No character kept yet: log one in once.", NONE_PICKED = "Tick one character at least.",
 		MORE = "%d more not listed (only the %d logged in last).", FORGET = "Remove", CLOSE = "Close",
-		STATUS = "%d characters kept. Characters that log in are kept (name, realm, class, race, level, professions, gear and enchants, talents), on this computer only.",
-		GEAR = "%d items", TALENTS = "%d talent points",
+		STATUS = "%d characters kept. Characters that log in are kept (name, realm, class, race, level, professions, gear and enchants, talents, secrets progress), on this computer only.",
+		GEAR = "%d items", TALENTS = "%d talent points", SECRETS = "secrets %d / %d",
 		LEVEL = "level %d" },
 }
 
@@ -101,9 +111,94 @@ local function Current()
 	return { name = name, realm = realm, cls = cls, race = race or 0, lv = lv, profs = profs, gear = Gear(), talents = Talents(), seen = time() }
 end
 
+local me                            -- the key of the character logged in, once kept
+
 local function Remember()
 	local c = Current()
-	if c and type(codex.db.chars) == "table" then codex.db.chars[c.realm .. "|" .. c.name] = c end
+	if not (c and type(codex.db.chars) == "table") then return end
+	me = c.realm .. "|" .. c.name
+	local was = codex.db.chars[me]
+	if type(was) == "table" and type(was.secrets) == "table" then c.secrets = was.secrets end
+	codex.db.chars[me] = c
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- 解谜进度: secrets = { q = { [quest] = true }, r = {...}, o = { [item] = true }, p = {...}, stamp, at } on the character
+
+-- what fn answers, or nothing when the client lacks it or it errors
+local function Ask(fn, ...)
+	if type(fn) ~= "function" then return end
+	local r = { pcall(fn, ...) }
+	if not r[1] then return end
+	return unpack(r, 2, table.maxn(r))
+end
+
+-- true: done; false: not done; nil: no answer
+local function QuestDone(id)
+	local done = V((Ask(C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted, id)))
+	if type(done) == "boolean" then return done end
+end
+
+-- true: had (a toy, a mount or a pet learned, or one in the bags, the bank or worn); false: not; nil: no answer;
+-- "later": not had so far, and the client has not loaded the item yet (the mount and pet calls answer nothing till then)
+local function ItemHad(id, last)
+	if V((Ask(PlayerHasToy or (C_ToyBox and C_ToyBox.PlayerHasToy), id))) == true then return true end
+	local mj = C_MountJournal
+	local mount = mj and V((Ask(mj.GetMountFromItem, id)))
+	if type(mount) == "number" and V((select(11, Ask(mj.GetMountInfoByID, mount)))) == true then return true end
+	local pj = C_PetJournal
+	local species = pj and V((select(13, Ask(pj.GetPetInfoByItemID, id))))
+	if type(species) == "number" then
+		local n = V((Ask(pj.GetNumCollectedInfo, species)))
+		if type(n) == "number" and n > 0 then return true end
+	end
+	local count = V((Ask(C_Item and C_Item.GetItemCount, id, true)))
+	if type(count) ~= "number" then return nil end
+	if count > 0 then return true end
+	if not last and V((Ask(C_Item.IsItemDataCachedByID, id))) == false then
+		Ask(C_Item.RequestLoadItemDataByID, id)
+		return "later"
+	end
+	return false
+end
+
+-- asks the game about the list for the character logged in; last: the second pass, for the items loaded since the first
+local function Scan(last)
+	local list, c = codex.secrets, me and type(codex.db.chars) == "table" and codex.db.chars[me]
+	if type(list) ~= "table" or type(c) ~= "table" then return end
+	local s = type(c.secrets) == "table" and c.secrets or {}
+	s.q, s.o = type(s.q) == "table" and s.q or {}, type(s.o) == "table" and s.o or {}
+	local r, p, later = {}, {}, false
+	for _, id in ipairs(list.q or {}) do
+		local done = QuestDone(id)
+		if done then s.q[id] = true elseif done == false and not s.q[id] then r[id] = true end
+	end
+	for _, id in ipairs(list.i or {}) do
+		local had = ItemHad(id, last)
+		if had == true then
+			s.o[id] = true
+		elseif had == "later" then
+			later = true
+			if type(s.p) == "table" and s.p[id] then p[id] = true end     -- as last asked, till the second pass
+		elseif had == false and not s.o[id] then
+			p[id] = true
+		end
+	end
+	s.r, s.p, s.stamp, s.at = r, p, list.stamp, time()
+	c.secrets = s
+	if later then C_Timer.After(2, function() Scan(true) end) end
+end
+codex.Scan = Scan
+
+-- after things have settled: at most one scan every 2 s
+local scanning
+local function ScanSoon()
+	if scanning then return end
+	scanning = true
+	C_Timer.After(2, function()
+		scanning = nil
+		Scan()
+	end)
 end
 
 -- the characters kept, the latest first: { key, char }
@@ -147,6 +242,38 @@ local function TalentCode(talents)
 	end
 	return #parts > 0 and ("*t" .. table.concat(parts, "_")) or ""
 end
+-- a set of ids ({ [id] = true }) as one part of 解谜进度 ("" when it has none), leaving out those in skip
+local function IdsCode(tag, set, skip)
+	local ids = {}
+	for id, on in pairs(type(set) == "table" and set or {}) do
+		if on and type(id) == "number" and not (type(skip) == "table" and skip[id]) then ids[#ids + 1] = id end
+	end
+	table.sort(ids)
+	local parts, last = {}, 0
+	for _, id in ipairs(ids) do
+		parts[#parts + 1] = B36(id - last)
+		last = id
+	end
+	return #parts > 0 and ("*" .. tag .. table.concat(parts, "_")) or ""
+end
+-- the *q *r *o *p parts ("" for a character never asked about)
+local function SecretsCode(s)
+	if type(s) ~= "table" then return "" end
+	return IdsCode("q", s.q) .. IdsCode("r", s.r, s.q) .. IdsCode("o", s.o) .. IdsCode("p", s.p, s.o)
+end
+-- 解谜进度 as counts, as in the code: met (q and o), asked (met, r and p); nil for a character never asked about
+local function Count(set, skip)
+	local n = 0
+	for id, on in pairs(type(set) == "table" and set or {}) do
+		if on and not (type(skip) == "table" and skip[id]) then n = n + 1 end
+	end
+	return n
+end
+local function SecretsCount(s)
+	if type(s) ~= "table" then return nil end
+	local met = Count(s.q) + Count(s.o)
+	return met, met + Count(s.r, s.q) + Count(s.p, s.o)
+end
 
 local function Check(s)
 	local h = 0
@@ -162,7 +289,7 @@ function codex.Code(chars, withName)
 	for _, c in ipairs(chars) do
 		local p = { c.cls, c.lv, c.race or 0 }
 		for _, pr in ipairs(c.profs or {}) do p[#p + 1] = pr[1] .. "-" .. pr[2] end
-		local s = table.concat(p, ".") .. GearCode(c.gear) .. TalentCode(c.talents)
+		local s = table.concat(p, ".") .. GearCode(c.gear) .. TalentCode(c.talents) .. SecretsCode(c.secrets)
 		if withName and c.name then s = s .. "~" .. Pct(c.name) .. (c.realm and ("@" .. Pct(c.realm)) or "") end
 		parts[#parts + 1] = s
 	end
@@ -178,6 +305,8 @@ local function Who(c)
 	local pts = 0
 	for _, t in ipairs(c.talents or {}) do pts = pts + t[2] end
 	if pts > 0 then s = s .. " · " .. L.TALENTS:format(pts) end
+	local met, asked = SecretsCount(c.secrets)
+	if asked and asked > 0 then s = s .. " · " .. L.SECRETS:format(met, asked) end
 	return s
 end
 
@@ -321,6 +450,7 @@ end
 
 local function Open()
 	Remember()
+	Scan()
 	Frame()
 	for k in pairs(off) do off[k] = nil end
 	S.Place(f, "codex", "CENTER", 0, 60)
@@ -330,7 +460,14 @@ local function Open()
 end
 codex.Open = Open
 
-codex:On("PLAYER_ENTERING_WORLD", function() Remember() end)
+codex:On("PLAYER_ENTERING_WORLD", function()
+	Remember()
+	Scan()
+end)
+-- 解谜进度: a quest turned in, a toy, mount or pet learned, the bags settled
+for _, event in ipairs({ "QUEST_TURNED_IN", "NEW_TOY_ADDED", "NEW_MOUNT_ADDED", "NEW_PET_ADDED", "BAG_UPDATE_DELAYED" }) do
+	codex:On(event, ScanSoon)
+end
 codex:On("PLAYER_LEVEL_UP", function() C_Timer.After(1, Remember) end)
 codex:On("SKILL_LINES_CHANGED", function() Remember() end)
 -- gear and talents: after the change has settled (a set swaps several items, a talent change comes in steps)

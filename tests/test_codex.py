@@ -1,8 +1,16 @@
 """图鉴 (Codex) under Lua 5.1 in the mock client: every character that logs in is kept, and /wk codex shows the link for
-wuxianwow.com's 我的角色 (#me=<code>!<check>), with or without the names; the site's app/src/mychar.ts reads the same code."""
+wuxianwow.com's 我的角色 (#me=<code>!<check>), with or without the names; the site's app/src/mychar.ts reads the same code.
+解谜进度: the quests and items of Secrets.lua (tools/codex_secrets.py) asked about, in the code's *q *r *o *p."""
+import importlib.util
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from kitmock import Session, lupa, py
+
+REPO = Path(__file__).resolve().parents[1]
 
 DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
@@ -90,6 +98,156 @@ class Codex(unittest.TestCase):
         s2 = s.reload()
         s2.login()
         self.assertIn("Forever|Wuxian Forever", py(s2.lua.eval(b"WuxianKitDB.ext.codex.chars")))
+
+    # 解谜进度 ----------------------------------------------------------------------------------------------------------
+
+    def test_the_shared_sample(self):
+        """the one code the site's app/src/mychar.ts tests too, byte for byte"""
+        s = self.start()
+        code = s.lua.eval(b"WuxianKit:Extension('codex').Code({ { cls = 1, lv = 60, race = 1, name = 'X', realm = 'Y',"
+                          b" secrets = { q = { [82062] = true }, r = { [92460] = true, [97583] = true },"
+                          b" o = { [281358] = true }, p = { [221315] = true, [276631] = true } } } }, false)")
+        self.assertEqual(code.decode(), "1.60.1*q1rbi*r1zcc_3yb*o613i*p4qrn_16ok!38")
+        self.assertEqual(check("1.60.1*q1rbi*r1zcc_3yb*o613i*p4qrn_16ok"), "38")
+
+    GAME = (b"__done, __bag, __toys, __mounts, __pets, __asked = { [82062] = true }, {}, {}, {}, {}, 0"
+            b" C_QuestLog = { IsQuestFlaggedCompleted = function(id) return __done[id] == true end }"
+            b" PlayerHasToy = function(id) return __toys[id] == true end"
+            b" C_MountJournal = { GetMountFromItem = function(id) return __mounts[id] and id + 1 end,"
+            b"   GetMountInfoByID = function(m) return 'Mount', 1, 1, false, true, 0, false, false, nil, false,"
+            b"     __mounts[m - 1] == 'had', m, false end }"
+            b" C_PetJournal = { GetPetInfoByItemID = function(id) if __pets[id] then"
+            b"     return 'Pet', 1, 1, 1, '', '', false, true, true, false, true, 1, id + 7 end end,"
+            b"   GetNumCollectedInfo = function(sp) return __pets[sp - 7] == 'had' and 1 or 0, 3 end }"
+            b" C_Item.GetItemCount = function(id, bank) __asked = __asked + 1; return bank and __bag[id] or 0 end"
+            b" WuxianKit:Extension('codex').secrets = { stamp = '1.60.1.71139', q = { 82062, 92460, 97583 },"
+            b"   i = { 221315, 276631, 281358, 300001, 300002, 300003, 300004 } }")
+
+    def secrets(self, s):
+        return py(s.lua.eval(b"WuxianKitDB.ext.codex.chars['Forever|Wuxian Forever'].secrets"))
+
+    def test_quests_and_items_asked(self):
+        """a quest done; items had as a toy, a mount, a pet or in the bags (the bank counted); the rest asked and not met"""
+        s = self.start()
+        s.lua.execute(self.GAME + b" __toys[281358] = true __mounts[300001] = 'had' __mounts[300002] = 'not'"
+                                  b" __pets[300003] = 'had' __bag[300004] = 2")
+        s.fire("BAG_UPDATE_DELAYED")
+        s.run(2.5)
+        got = self.secrets(s)
+        self.assertEqual((sorted(got["q"]), sorted(got["r"])), ([82062], [92460, 97583]))
+        self.assertEqual((sorted(got["o"]), sorted(got["p"])), ([281358, 300001, 300003, 300004], [221315, 276631, 300002]))
+        self.assertEqual(got["stamp"], "1.60.1.71139")
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"codex")
+        payload = (ME + f"*q{b36(82062)}*r{b36(92460)}_{b36(97583 - 92460)}*o{b36(281358)}_{b36(300001 - 281358)}_2_1"
+                   f"*p{b36(221315)}_{b36(276631 - 221315)}_{b36(300002 - 276631)}~Wuxian%20Forever@Forever")
+        self.assertEqual(self.link(s), f"https://wuxianwow.com/#me={payload}!{check(payload)}")
+        self.assertIn("secrets 5 / 10", s.lua.eval(b"WuxianKitCodexWindow.rows[1].label:GetText()").decode())
+
+    def test_met_once_stays_met(self):
+        """an item used up or sold was had; a quest asked and done later moves from r to q; kept across a reload"""
+        s = self.start()
+        s.lua.execute(self.GAME + b" __bag[276631] = 1")
+        s.fire("BAG_UPDATE_DELAYED")
+        s.run(2.5)
+        s.lua.execute(b"__bag[276631] = nil __done[92460] = true")
+        s.fire("QUEST_TURNED_IN", 92460, 100, 0)
+        s.run(2.5)
+        got = self.secrets(s)
+        self.assertEqual((sorted(got["q"]), sorted(got["r"]), sorted(got["o"])), ([82062, 92460], [97583], [276631]))
+        self.assertNotIn(276631, got["p"])
+        s2 = s.reload()
+        s2.login()
+        s2.run(1)
+        got = py(s2.lua.eval(b"WuxianKitDB.ext.codex.chars['Forever|Wuxian Forever'].secrets"))
+        # no quest or item API in the new session: nothing asked, nothing met lost
+        self.assertEqual((sorted(got["q"]), sorted(got["o"]), got["r"], got["p"]), ([82062, 92460], [276631], {}, {}))
+
+    def test_the_bags_at_most_every_two_seconds(self):
+        s = self.start()
+        s.lua.execute(self.GAME)
+        for _ in range(5):
+            s.fire("BAG_UPDATE_DELAYED")
+            s.run(0.3)
+        s.run(2)
+        self.assertEqual(s.lua.eval(b"__asked"), 7)                         # one scan: the 7 items once
+        for event in ("NEW_TOY_ADDED", "NEW_MOUNT_ADDED", "NEW_PET_ADDED"):
+            s.fire(event, 1)
+        s.run(2.5)
+        self.assertEqual(s.lua.eval(b"__asked"), 14)
+
+    def test_not_asked(self):
+        """no API, an error or a secret value: not asked, so neither met nor in r / p; an item not loaded yet: asked again
+        2 s later, then not had"""
+        s = self.start()
+        s.lua.execute(self.GAME + b" C_QuestLog.IsQuestFlaggedCompleted = function(id)"
+                                  b"   if id == 92460 then error('no') end return id == 82062 and '<secret>x' or false end"
+                                  b" PlayerHasToy = nil"
+                                  b" C_Item.GetItemCount = function(id) if id ~= 300004 then return 0 end end"
+                                  b" __loaded = {}"
+                                  b" C_Item.IsItemDataCachedByID = function(id) return id ~= 221315 or __loaded[id] == true end"
+                                  b" C_Item.RequestLoadItemDataByID = function(id) __loaded[id] = true end")
+        s.lua.execute(b"WuxianKit:Extension('codex').Scan()")
+        got = self.secrets(s)
+        self.assertEqual((got["q"], sorted(got["r"]), got["o"]), ({}, [97583], {}))
+        self.assertEqual(sorted(got["p"]), [276631, 281358, 300001, 300002, 300003])      # 221315 waits, 300004 unknown
+        s.run(2.5)
+        self.assertEqual(sorted(self.secrets(s)["p"]), [221315, 276631, 281358, 300001, 300002, 300003])
+        self.assertTrue(s.lua.eval(b"__loaded[221315]"))
+
+    def test_never_asked(self):
+        """a character kept by an older version, or a client with nothing to ask: no *q *r *o *p, no count"""
+        s = self.start()
+        s.lua.execute(b"WuxianKitDB.ext.codex.chars['Forever|Alt'] = { name = 'Alt', realm = 'Forever', cls = 1, race = 3,"
+                      b" lv = 60, seen = 1 }")
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"codex")
+        both = ME + "~Wuxian%20Forever@Forever,1.60.3~Alt@Forever"
+        self.assertEqual(self.link(s), f"https://wuxianwow.com/#me={both}!{check(both)}")
+        self.assertNotIn("secrets", s.lua.eval(b"WuxianKitCodexWindow.rows[1].label:GetText()").decode())
+
+
+def generator():
+    spec = importlib.util.spec_from_file_location("codex_secrets", REPO / "tools" / "codex_secrets.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class SecretsList(unittest.TestCase):
+    """tools/codex_secrets.py: Secrets.lua from the site's data/secrets.json (its track_ids)"""
+
+    def test_from_track_ids(self):
+        tool = generator()
+        data = {"build": "1.60.1.71139", "entries": [],
+                "track_ids": {"q": [92460, 82062, 82062], "i": list(range(300011, 299999, -1))}}
+        text = tool.render(data)
+        self.assertTrue(text.startswith("-- 生成，勿手改"))
+        self.assertIn('\tstamp = "1.60.1.71139",\n\tq = { 82062, 92460 },\n', text)
+        self.assertIn("\ti = {\n\t\t300000, 300001, 300002, 300003, 300004, 300005, 300006, 300007, 300008, 300009,\n"
+                      "\t\t300010, 300011,\n\t},\n", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "secrets.json", Path(tmp) / "Secrets.lua"
+            src.write_text(json.dumps(data), encoding="utf-8")
+            with mock.patch("sys.argv", ["codex_secrets.py", str(src), "--out", str(out)]), mock.patch("sys.stdout"):
+                self.assertEqual(tool.main(), 0)
+            self.assertEqual(out.read_bytes(), text.encode("utf-8"))
+            src.write_text(json.dumps({"build": "1.60.1.71139", "entries": []}), encoding="utf-8")
+            with mock.patch("sys.argv", ["codex_secrets.py", str(src), "--out", str(out)]), mock.patch("sys.stderr"):
+                self.assertEqual(tool.main(), 1)                             # older than 第二批: no track_ids
+        for bad in ({"q": [1], "i": ["2"]}, {"q": [0], "i": []}, {"q": [True], "i": []}, {"q": [1]}):
+            with self.assertRaises(ValueError):
+                tool.render({"build": "x", "track_ids": bad})
+
+    @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+    def test_the_list_in_the_addon(self):
+        """the Secrets.lua that ships: loaded after Codex.lua, its ids ascending"""
+        s = Session(self)
+        s.login()
+        got = py(s.lua.eval(b"WuxianKit:Extension('codex').secrets"))
+        self.assertRegex(got["stamp"], r"^\d+\.\d+\.\d+\.\d+$")
+        for kind in ("q", "i"):
+            self.assertEqual(got[kind], sorted(set(got[kind])))
+            self.assertTrue(all(isinstance(x, int) and x > 0 for x in got[kind]))
+        self.assertEqual(s.errors(), [])
 
 
 if __name__ == "__main__":
