@@ -25,7 +25,7 @@
 | 游戏动态 | 来源 `game`：战斗、光环、成长、任务、旅行、公会；状态面 `today`：今天的进度 |
 | 任务指引 | 来源与状态面 `route`：玩家现在要做的一步，按标准形状给出；内置提供者「游戏自带」读任务追踪，第三方指引插件经适配器接入 |
 | 角色信息 | 角色、位置、背包、任务、专业、声望、货币、队伍；状态面 `group` |
-| 图鉴 | 记下登录过的角色与解谜进度；`/wk codex` 导出链接，导入无限图鉴的「我的角色」 |
+| 图鉴 | 记下登录过的角色、解谜进度、副本任务（做过的与任务日志）、接任务人与位置；`/wk codex` 导出链接，导入无限图鉴的「我的角色」 |
 | 界面指引 | 高亮界面元素、显示说明、标记地图、分步讲解 |
 | 数据 | 在本机保存记录 |
 | 远程 | 向队友和公会成员发送调校类提案；默认不接收其他玩家的提案 |
@@ -66,6 +66,7 @@ tests/                     在 Lua 5.1（lupa）模拟的客户端里测试
 tools/install.py           装进游戏
 tools/package.py           打包成 zip，并把条目写进扩展目录 extensions.json
 tools/codex_secrets.py     从无限图鉴的 data/secrets.json 生成图鉴扩展的解谜清单 Secrets.lua
+tools/codex_quests.py      从无限图鉴的 data/inst_quests.json 生成图鉴扩展的副本任务清单 Quests.lua
 ```
 
 ## 测试与打包
@@ -80,6 +81,7 @@ python -m unittest discover -s tests -t tests
 - `python tools/install.py [--game <游戏目录>]`：装进游戏，替换整个插件文件夹。新增或移动了文件要完整重启游戏，只改 .lua 时重载即可。
 - `python tools/package.py [--out <目录>] [--notes-zh "…"] [--notes-en "…"]`：生成 `WuxianKit-<版本>.zip`，并把条目写进该目录的 `extensions.json`（默认 `dist/`）。条目取自 .toc 和测试客户端里的清单。版本号只在 .toc 里改；发布过的版本不再更换文件。
 - `python tools/codex_secrets.py <data/secrets.json>`：图鉴扩展的解谜清单（`Extensions/Codex/Secrets.lua`），取无限图鉴产物的 `track_ids`。发版前重新生成；图鉴之后加的条目，下一版才查得到。
+- `python tools/codex_quests.py <data/inst_quests.json>`：图鉴扩展的副本任务清单（`Extensions/Codex/Quests.lua`），取无限图鉴产物的 `track_ids.q`（副本任务与它们的前置），同样发版前重新生成。
 
 ## 约定
 
@@ -108,7 +110,7 @@ WuxianKit is an extension framework for World of Warcraft: Wuxian addons that wo
 
 WuxianKit is optional: Wuxian Workshop does not install it.
 
-Built-in extensions: Tune (the game's settings, found by their names in the Settings panel; key bindings, macros, Edit Mode layouts, talent loadouts, equipment sets, bag sorting, addons on or off, profiles), Chat (sending, and the source `chat`), Game events (the source `game`, the facet `today`), Quest guide (the source and facet `route`: the step the player is on, from the game's own quest tracking or from a guide addon through an adapter), Character info (and the facet `group`), Codex (the characters and their secrets progress, for wuxianwow.com), UI guide, Data, and Remote (tune proposals between players; accepting them is off by default). The core registers the facet `me`. The kit brings no app of its own: apps (sessions handed to an AI) come with extensions, such as the separately released Guild chat. A custom extension in its own addon, Quest guide adapters (`WuxianKit_Guides`), plugs RestedXP into the quest guide.
+Built-in extensions: Tune (the game's settings, found by their names in the Settings panel; key bindings, macros, Edit Mode layouts, talent loadouts, equipment sets, bag sorting, addons on or off, profiles), Chat (sending, and the source `chat`), Game events (the source `game`, the facet `today`), Quest guide (the source and facet `route`: the step the player is on, from the game's own quest tracking or from a guide addon through an adapter), Character info (and the facet `group`), Codex (the characters, their secrets progress and instance quests, and who gave a quest and where, for wuxianwow.com), UI guide, Data, and Remote (tune proposals between players; accepting them is off by default). The core registers the facet `me`. The kit brings no app of its own: apps (sessions handed to an AI) come with extensions, such as the separately released Guild chat. A custom extension in its own addon, Quest guide adapters (`WuxianKit_Guides`), plugs RestedXP into the quest guide.
 
 It needs Wuxian Workshop 0.10.0 or later. Install it from the Extensions page of the Wuxian Workshop app, or unzip the download from the [extension catalog](https://wuxianwow.com/workshop/extensions) into `Interface\AddOns` and restart the game. `/wk` opens its window.
 

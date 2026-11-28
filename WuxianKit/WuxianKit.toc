@@ -59,5 +59,6 @@ Extensions\Game\Guild.lua
 Extensions\Game\Today.lua
 Extensions\Codex\Codex.lua
 Extensions\Codex\Secrets.lua
+Extensions\Codex\Quests.lua
 Extensions\Route\Route.lua
 Extensions\Route\Native.lua

@@ -12,17 +12,30 @@
 -- answer. It asks at login, when a quest is turned in, a toy, mount or pet learned, the bags settle (at most every 2 s),
 -- and when the window opens. A call the client lacks, that errors or answers a secret value counts as not asked.
 --
+-- 副本任务 (the site's instance pages, 接任务: its docs/inst-quests.md): with the 解谜 list, the extension asks about the
+-- instance quests of Quests.lua (tools/codex_quests.py, from the site's data/inst_quests.json): a quest done stays done;
+-- and it reads the quest log (every quest in it). It asks at the same moments, and when a quest is accepted or removed.
+-- 接任务人: when the game shows a quest's text (QUEST_DETAIL) or a quest is accepted (QUEST_ACCEPTED), the extension keeps
+-- who gave it and where, in codex.db.givers[quest] = { npc or obj (from the quest giver's GUID), item (the item that
+-- starts it), name, map, x, y (outside: the player's map, 0-100), inst (inside an instance: its map; no position there),
+-- seen, build }; the latest wins, 2,000 at most (the oldest go). Not in the code: the site's tools/ingame_givers.py reads
+-- them from the saved variables of the site owner's game.
+--
 -- The code (the site's app/src/mychar.ts reads it):
 --   <character>[,<character>...]!<check>
 --   character = class.level.race[.profession-skill...][*g<gear>][*t<talents>][*q<ids>][*r<ids>][*o<ids>][*p<ids>]
---               [~name[@realm]]   ids: ChrClasses, ChrRaces, SkillLine; name and realm percent-encoded UTF-8
+--               [*l<ids>][~name[@realm]]   ids: ChrClasses, ChrRaces, SkillLine; name and realm percent-encoded UTF-8
 --   gear      = slot-item[-enchant] joined by "_", by slot: the inventory slot in decimal, the item and its enchant
 --               (SpellItemEnchantment) in base 36; the shirt and the tabard left out
 --   talents   = the nodes of the class's talent tree with points in them, by node: the rank, then the node's distance from the
 --               one before (the first: from 0) in base 36, joined by "_" ("3a": rank 3, 10 on)
 --   q r o p   = 解谜进度: q the quests asked and done, r asked and not done, o the items asked and had, p asked and not had;
 --               ids ascending, the first itself, then each one's distance from the one before, in base 36, joined by "_";
---               a part with no ids left out, so all four for a character never asked about
+--               a part with no ids left out, so all four for a character never asked about; q also holds the
+--               副本任务 done (those not done are not written: the site takes an instance quest not in q as not done
+--               when the code has *l)
+--   l         = 副本任务: the quests in the quest log, written as q is; always there (empty: "*l") once the log was read
+--               with a 副本任务 list, absent for a character never asked about
 --   check     = two base-36 digits of h, h = (h * 31 + byte) % 1296 over the bytes before "!", from 0
 local Kit = WuxianKit
 local S = Kit.Skin
@@ -35,25 +48,25 @@ local SHOWN = 12                      -- characters listed in the window, the la
 local L = Kit:Words {
 	zhCN = { TITLE = "图鉴", WINDOW = "导出到无限图鉴", OPEN = "导出角色",
 		HELP = "导出角色到无限图鉴（wuxianwow.com）的「我的角色」",
-		HINT = "勾选要导出的角色，按 Ctrl+C 复制下面的链接，在浏览器里打开；也可以粘到图鉴「我的角色」的「导入角色码」。带上的装备、附魔与天赋可在图鉴的战斗模拟器里「用这个角色」，解谜进度在图鉴的「解谜与彩蛋」里显示。",
+		HINT = "勾选要导出的角色，按 Ctrl+C 复制下面的链接，在浏览器里打开；也可以粘到图鉴「我的角色」的「导入角色码」。带上的装备、附魔与天赋可在图鉴的战斗模拟器里「用这个角色」，解谜进度在图鉴的「解谜与彩蛋」里显示，做过和已接的副本任务在副本页的「接任务」里标出。",
 		PRIVATE = "链接里 # 后面的内容不会发给网站服务器，角色只保存在你的浏览器里。",
 		WITH_NAME = "带上角色名和服务器", NONE = "还没有记录到角色：登录一次角色就会记下。", NONE_PICKED = "至少勾选一个角色。",
 		MORE = "另有 %d 个角色没有列出（只列最近登录的 %d 个）。", FORGET = "移除", CLOSE = "关闭",
-		STATUS = "已记录 %d 个角色。登录过的角色会自动记下（名字、服务器、职业、种族、等级、专业、装备与附魔、天赋、解谜进度），只存在本机。",
-		GEAR = "装备 %d 件", TALENTS = "天赋 %d 点", SECRETS = "解谜 %d / %d",
+		STATUS = "已记录 %d 个角色。登录过的角色会自动记下（名字、服务器、职业、种族、等级、专业、装备与附魔、天赋、解谜进度、副本任务），接任务时记下接任务人与位置，只存在本机。",
+		GEAR = "装备 %d 件", TALENTS = "天赋 %d 点", SECRETS = "解谜 %d / %d", INSTQ = "副本任务 已接 %d",
 		LEVEL = "%d 级" },
 	enUS = { TITLE = "Codex", WINDOW = "Export to Wuxian Codex", OPEN = "Export characters",
 		HELP = "export characters to Wuxian Codex (wuxianwow.com), its 我的角色",
-		HINT = "Tick the characters, press Ctrl+C to copy the link below and open it in a browser; or paste it into the site's My characters, Import code. The gear, enchants and talents go along, for the site's combat simulator; the secrets progress shows in the site's Secrets.",
+		HINT = "Tick the characters, press Ctrl+C to copy the link below and open it in a browser; or paste it into the site's My characters, Import code. The gear, enchants and talents go along, for the site's combat simulator; the secrets progress shows in the site's Secrets, the instance quests done and taken on the instance pages.",
 		PRIVATE = "What follows # in the link never reaches the site's server; the characters stay in your browser only.",
 		WITH_NAME = "Include name and realm", NONE = "No character kept yet: log one in once.", NONE_PICKED = "Tick one character at least.",
 		MORE = "%d more not listed (only the %d logged in last).", FORGET = "Remove", CLOSE = "Close",
-		STATUS = "%d characters kept. Characters that log in are kept (name, realm, class, race, level, professions, gear and enchants, talents, secrets progress), on this computer only.",
-		GEAR = "%d items", TALENTS = "%d talent points", SECRETS = "secrets %d / %d",
+		STATUS = "%d characters kept. Characters that log in are kept (name, realm, class, race, level, professions, gear and enchants, talents, secrets progress, instance quests), and who gave a quest and where when it is taken, on this computer only.",
+		GEAR = "%d items", TALENTS = "%d talent points", SECRETS = "secrets %d / %d", INSTQ = "instance quests taken %d",
 		LEVEL = "level %d" },
 }
 
-local codex = Kit:Extension("codex", { title = L"TITLE", version = Kit.VERSION, defaults = { chars = {}, withName = true } })
+local codex = Kit:Extension("codex", { title = L"TITLE", version = Kit.VERSION, defaults = { chars = {}, withName = true, givers = {} } })
 
 local function V(v)
 	if issecret(v) then return nil end
@@ -119,6 +132,7 @@ local function Remember()
 	me = c.realm .. "|" .. c.name
 	local was = codex.db.chars[me]
 	if type(was) == "table" and type(was.secrets) == "table" then c.secrets = was.secrets end
+	if type(was) == "table" and type(was.instq) == "table" then c.instq = was.instq end
 	codex.db.chars[me] = c
 end
 
@@ -162,10 +176,42 @@ local function ItemHad(id, last)
 	return false
 end
 
+-- the quests in the quest log ({ [quest] = true }; the headers and the hidden ones left out), or nil when the client
+-- does not tell
+local function QuestLog()
+	local log = C_QuestLog
+	local n = log and V((Ask(log.GetNumQuestLogEntries)))
+	if type(n) ~= "number" then return nil end
+	local out = {}
+	for i = 1, n do
+		local info = V((Ask(log.GetInfo, i)))
+		local id = type(info) == "table" and not V(info.isHeader) and not V(info.isHidden) and V(info.questID)
+		if type(id) == "number" and id > 0 then out[id] = true end
+	end
+	return out
+end
+
+-- 副本任务: instq = { q = { [quest] = true } done, l = { [quest] = true } the quest log, stamp, at } on the character
+local function ScanInstance(c)
+	local list = codex.quests
+	if type(list) ~= "table" or type(list.q) ~= "table" then return end
+	local iq = type(c.instq) == "table" and c.instq or {}
+	iq.q = type(iq.q) == "table" and iq.q or {}
+	for _, id in ipairs(list.q) do
+		if QuestDone(id) then iq.q[id] = true end
+	end
+	local log = QuestLog()
+	if log then iq.l = log end                                     -- the log not told: as last read
+	iq.stamp, iq.at = list.stamp, time()
+	c.instq = iq
+end
+
 -- asks the game about the list for the character logged in; last: the second pass, for the items loaded since the first
 local function Scan(last)
 	local list, c = codex.secrets, me and type(codex.db.chars) == "table" and codex.db.chars[me]
-	if type(list) ~= "table" or type(c) ~= "table" then return end
+	if type(c) ~= "table" then return end
+	if not last then ScanInstance(c) end
+	if type(list) ~= "table" then return end
 	local s = type(c.secrets) == "table" and c.secrets or {}
 	s.q, s.o = type(s.q) == "table" and s.q or {}, type(s.o) == "table" and s.o or {}
 	local r, p, later = {}, {}, false
@@ -256,10 +302,32 @@ local function IdsCode(tag, set, skip)
 	end
 	return #parts > 0 and ("*" .. tag .. table.concat(parts, "_")) or ""
 end
--- the *q *r *o *p parts ("" for a character never asked about)
-local function SecretsCode(s)
-	if type(s) ~= "table" then return "" end
-	return IdsCode("q", s.q) .. IdsCode("r", s.r, s.q) .. IdsCode("o", s.o) .. IdsCode("p", s.p, s.o)
+-- the *q *r *o *p parts, then *l ("" for a character never asked about): q the 解谜 quests and the 副本任务 done
+local function SecretsCode(s, iq)
+	local hasS, hasI = type(s) == "table", type(iq) == "table"
+	if not (hasS or hasI) then return "" end
+	s = hasS and s or {}
+	local q = {}
+	for _, set in ipairs({ s.q, hasI and iq.q or nil }) do
+		for id, on in pairs(type(set) == "table" and set or {}) do
+			if on then q[id] = true end
+		end
+	end
+	local out = IdsCode("q", q) .. IdsCode("r", s.r, q) .. IdsCode("o", s.o) .. IdsCode("p", s.p, s.o)
+	if hasI and type(iq.l) == "table" then
+		local l = IdsCode("l", iq.l)
+		out = out .. (l ~= "" and l or "*l")
+	end
+	return out
+end
+-- 副本任务 in the quest log now: those of the list (nil for a character never asked about)
+local function TakenCount(iq)
+	if type(iq) ~= "table" or type(iq.l) ~= "table" then return nil end
+	local n = 0
+	for _, id in ipairs(type(codex.quests) == "table" and type(codex.quests.q) == "table" and codex.quests.q or {}) do
+		if iq.l[id] then n = n + 1 end
+	end
+	return n
 end
 -- 解谜进度 as counts, as in the code: met (q and o), asked (met, r and p); nil for a character never asked about
 local function Count(set, skip)
@@ -289,7 +357,7 @@ function codex.Code(chars, withName)
 	for _, c in ipairs(chars) do
 		local p = { c.cls, c.lv, c.race or 0 }
 		for _, pr in ipairs(c.profs or {}) do p[#p + 1] = pr[1] .. "-" .. pr[2] end
-		local s = table.concat(p, ".") .. GearCode(c.gear) .. TalentCode(c.talents) .. SecretsCode(c.secrets)
+		local s = table.concat(p, ".") .. GearCode(c.gear) .. TalentCode(c.talents) .. SecretsCode(c.secrets, c.instq)
 		if withName and c.name then s = s .. "~" .. Pct(c.name) .. (c.realm and ("@" .. Pct(c.realm)) or "") end
 		parts[#parts + 1] = s
 	end
@@ -307,8 +375,111 @@ local function Who(c)
 	if pts > 0 then s = s .. " · " .. L.TALENTS:format(pts) end
 	local met, asked = SecretsCount(c.secrets)
 	if asked and asked > 0 then s = s .. " · " .. L.SECRETS:format(met, asked) end
+	local taken = TakenCount(c.instq)
+	if taken and taken > 0 then s = s .. " · " .. L.INSTQ:format(taken) end
 	return s
 end
+
+------------------------------------------------------------------------------------------------------------------------
+-- 接任务人: codex.db.givers[quest] = { npc | obj, item, name, map, x, y | inst, seen, build }
+
+local GIVERS = 2000                   -- kept at most; the oldest go first
+
+-- the quest giver: { npc | obj, name }; false for a player (a quest shared); nil when the client does not tell
+local function GiverOf(unit)
+	local guid = V((Ask(UnitGUID, unit)))
+	if type(guid) ~= "string" then return nil end
+	local kind = guid:match("^(%a+)%-")
+	if kind == "Player" then return false end
+	local id = tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
+	if not id then return nil end
+	local out = { name = Kit:Clean(V((Ask(UnitName, unit)))) }
+	if kind == "Creature" or kind == "Vehicle" then out.npc = id elseif kind == "GameObject" then out.obj = id else return nil end
+	return out
+end
+
+-- where the player is: inside an instance { inst }, else { map, x, y } (x, y 0-100, a tenth)
+local function Where()
+	local inside, kind = Ask(IsInInstance)
+	if V(inside) and V(kind) ~= "none" then
+		local inst = V((select(8, Ask(GetInstanceInfo))))
+		return { inst = type(inst) == "number" and inst or nil }
+	end
+	local map = C_Map and V((Ask(C_Map.GetBestMapForUnit, "player")))
+	if type(map) ~= "number" then return {} end
+	local out = { map = map }
+	local pos = V((Ask(C_Map.GetPlayerMapPosition, map, "player")))
+	if type(pos) == "table" and type(pos.GetXY) == "function" then
+		local x, y = Ask(pos.GetXY, pos)
+		x, y = V(x), V(y)
+		if type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then
+			out.x, out.y = math.floor(x * 1000 + 0.5) / 10, math.floor(y * 1000 + 0.5) / 10
+		end
+	end
+	return out
+end
+
+local function Build()
+	local version, build = Ask(GetBuildInfo)
+	version, build = V(version), V(build)
+	if type(version) == "string" and build then return version .. "." .. tostring(build) end
+end
+
+-- the record for a quest the game shows or accepts now (unit: who the quest frame talks to), or nil when it says
+-- nothing (a quest a player shared, or no giver, item or instance known)
+local function Giver(unit, item)
+	local who = GiverOf(unit)
+	item = V(item)
+	local fromItem = type(item) == "number" and item > 0
+	if who == false and not fromItem then return nil end           -- a player shared it
+	local rec = Where()
+	for k, v in pairs(who or {}) do rec[k] = v end
+	if fromItem then rec.item = item end
+	if not (rec.npc or rec.obj or rec.item or rec.inst) then return nil end
+	rec.seen, rec.build = time(), Build()
+	return rec
+end
+
+local function Keep(quest, rec)
+	if type(codex.db.givers) ~= "table" then codex.db.givers = {} end
+	local g = codex.db.givers
+	local new = g[quest] == nil
+	g[quest] = rec
+	if not new then return end
+	local n, oldest, at = 0, nil, math.huge
+	for id, r in pairs(g) do
+		n = n + 1
+		local seen = type(r) == "table" and tonumber(r.seen) or 0
+		if seen < at or (seen == at and id < oldest) then oldest, at = id, seen end
+	end
+	if n > GIVERS and oldest then g[oldest] = nil end
+end
+
+local showing                         -- the quest the game shows now: { quest, rec }
+
+local function Detail(item)
+	local quest = V((Ask(GetQuestID)))
+	if type(quest) ~= "number" or quest <= 0 then showing = nil return end
+	local rec = Giver("questnpc", item) or (not item and Giver("npc"))
+	showing = { quest = quest, rec = rec }
+	if rec then Keep(quest, rec) end
+end
+codex.Detail = Detail
+
+local function Accepted(quest)
+	quest = V(quest)
+	if type(quest) ~= "number" or quest <= 0 then return end
+	local rec
+	if showing and showing.quest == quest then
+		rec = showing.rec
+		if rec then rec.seen = time() end
+	else
+		rec = Giver("questnpc")
+	end
+	showing = nil
+	if rec then Keep(quest, rec) end
+end
+codex.Accepted = Accepted
 
 ------------------------------------------------------------------------------------------------------------------------
 -- the window
@@ -464,10 +635,14 @@ codex:On("PLAYER_ENTERING_WORLD", function()
 	Remember()
 	Scan()
 end)
--- 解谜进度: a quest turned in, a toy, mount or pet learned, the bags settled
-for _, event in ipairs({ "QUEST_TURNED_IN", "NEW_TOY_ADDED", "NEW_MOUNT_ADDED", "NEW_PET_ADDED", "BAG_UPDATE_DELAYED" }) do
+-- 解谜进度 and 副本任务: a quest turned in, accepted or removed (abandoned), a toy, mount or pet learned, the bags settled
+for _, event in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "NEW_TOY_ADDED", "NEW_MOUNT_ADDED",
+	"NEW_PET_ADDED", "BAG_UPDATE_DELAYED" }) do
 	codex:On(event, ScanSoon)
 end
+-- 接任务人
+codex:On("QUEST_DETAIL", function(_, _, item) Detail(item) end)
+codex:On("QUEST_ACCEPTED", function(_, _, quest) Accepted(quest) end)
 codex:On("PLAYER_LEVEL_UP", function() C_Timer.After(1, Remember) end)
 codex:On("SKILL_LINES_CHANGED", function() Remember() end)
 -- gear and talents: after the change has settled (a set swaps several items, a talent change comes in steps)
