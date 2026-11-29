@@ -363,6 +363,311 @@ class InstanceQuests(unittest.TestCase):
         self.assertIn(100002, self.givers(s))
 
 
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class Npcs(unittest.TestCase):
+    """NPC: the NPCs the player deals with kept in codex.db.npcs[npc] (name, title, level, place, the quests it gives and
+    takes, its shop), for the site's tools/ingame_givers.py; a line in the player's own chat for what is new"""
+
+    # one NPC talked to: __unit (guid, name, level, sub: the tooltip's second line), a gossip (__avail, __active), a shop
+    # (__shop: { link, price, stack, avail, cost = { { link, n } }, tip = { lines } }), the subzone __sub
+    GAME = """
+        __unit = { guid = 'Creature-0-1465-0-2105-226000-000043F59F', name = '达拉·白颚', level = 61, sub = '<军需官>' }
+        __avail, __active, __sub, __qid, __shop, __repairs = {}, {}, '邪血伤痕', 0, {}, true
+        local guid, name, level = UnitGUID, UnitName, UnitLevel
+        local function npc(u) return (u == 'npc' or u == 'questnpc') and __unit end
+        function UnitGUID(u) if npc(u) then return __unit.guid end return guid(u) end
+        function UnitName(u) if npc(u) then return __unit.name end return name(u) end
+        function UnitLevel(u) if npc(u) then return __unit.level end return level(u) end
+        function CheckInteractDistance(u, n) return npc(u) and n == 3 or false end
+        function GetSubZoneText() return __sub end
+        function GetQuestID() return __qid end
+        function GetBuildInfo() return '1.60.1', '71139', 'Nov 20 2026', 120005 end
+        LEVEL, FACTION_ALLIANCE, FACTION_HORDE, PVP = 'Level', 'Alliance', 'Horde', 'PvP'
+        FACTION_STANDING_LABEL3, FACTION_STANDING_LABEL6 = '不友好', '尊敬'
+        table.insert(__factions, { name = '树皮地洞', factionID = 2747, reaction = 3, currentStanding = -2570 })
+        C_GossipInfo = { GetAvailableQuests = function() return __avail end, GetActiveQuests = function() return __active end }
+        C_TooltipInfo = {
+          GetUnit = function(u)
+            if not npc(u) then return nil end
+            return { lines = { { leftText = __unit.name }, { leftText = __unit.sub or 'Level 61 Humanoid' },
+              { leftText = 'Level 61 Humanoid' } } }
+          end,
+          GetMerchantItem = function(i)
+            local lines = {}
+            for _, t in ipairs(__shop[i] and __shop[i].tip or {}) do lines[#lines + 1] = { leftText = t } end
+            return { lines = lines }
+          end,
+        }
+        function GetMerchantNumItems() return #__shop end
+        function GetMerchantItemLink(i) return __shop[i] and __shop[i].link end
+        C_MerchantFrame = { GetItemInfo = function(i)
+          local it = __shop[i]
+          return it and { name = 'x', price = it.price, stackCount = it.stack, numAvailable = it.avail or -1,
+            isPurchasable = true, hasExtendedCost = it.cost ~= nil }
+        end }
+        function GetMerchantItemCostInfo(i) return #(__shop[i] and __shop[i].cost or {}) end
+        function GetMerchantItemCostItem(i, j)
+          local c = __shop[i].cost[j]
+          return 'texture', c[2], c[1], c[3]
+        end
+        function CanMerchantRepair() return __repairs end
+    """.encode("utf-8")
+
+    SHOP = """
+        __shop = {
+          { link = '|cffffffff|Hitem:2901::::::::60:::::::|h[矿工锄]|h|r', price = 10, stack = 1 },
+          { link = '|Hitem:300100::::::::60:::::::|h[A]|h', price = 0, stack = 1,
+            cost = { { '|cff0070dd|Hitem:263439::::::::60:::::::|h[徽记]|h|r', 5 } } },
+          { link = '|Hitem:300101::::::::60:::::::|h[B]|h', price = 0, stack = 1,
+            cost = { { '|cff00ff00|Hcurrency:1792:0|h[荣誉]|h|r', 250, '荣誉' } } },
+          { link = '|Hitem:300102::::::::60:::::::|h[C]|h', price = 5000, stack = 5, avail = 3,
+            tip = { 'C', '需要 树皮地洞 - 尊敬', '卖价：1银' } },
+        }
+    """.encode("utf-8")
+
+    ID = 226000
+
+    def start(self, locale="enUS"):
+        s = Session(self, locale=locale)
+        s.login()
+        s.run(1)
+        s.lua.execute(self.GAME)
+        s.lua.execute(b"function print() error('print: forwarded beyond the chat frame') end")
+        self.addCleanup(lambda: self.assertEqual(s.errors(), []))
+        self.addCleanup(lambda: self.assertEqual(py(s.g("__sent")), {}))             # nothing sent to any channel
+        return s
+
+    def npcs(self, s):
+        return py(s.lua.eval(b"WuxianKitDB.ext.codex.npcs"))
+
+    def npc(self, s, id=ID):
+        return self.npcs(s).get(id)
+
+    def test_a_gossip(self):
+        """its gossip: the quests it gives and takes, its place, title, level and reach; met again, the quests add up"""
+        s = self.start(locale="zhCN")
+        s.lua.execute(b"__avail = { { title = 'A', questID = 92609 }, { title = 'B', questID = 92610 } }"
+                      b" __active = { { title = 'C', questID = 94782, isComplete = true } }")
+        s.fire("GOSSIP_SHOW")
+        n = self.npc(s)
+        self.assertEqual({k: n[k] for k in ("name", "sub", "level", "map", "x", "y", "area", "zone", "near", "build")},
+                         {"name": "达拉·白颚", "sub": "军需官", "level": 61, "map": 2521, "x": 41.85, "y": 62.28,
+                          "area": "邪血伤痕", "zone": "Zephyr Isle", "near": True, "build": "1.60.1.71139"})
+        self.assertNotIn("inst", n)
+        self.assertEqual((sorted(n["starts"]), sorted(n["ends"])), ([92609, 92610], [94782]))
+        self.assertEqual(set(n["starts"].values()) | set(n["ends"].values()), {n["seen"]})
+        self.assertIn("记下 达拉·白颚（接 2、交 1）", s.chat())
+        lines = len(s.lines)
+        s.run(5)
+        s.fire("GOSSIP_SHOW")                                                # nothing new: nothing told
+        self.assertEqual(len(s.lines), lines)
+        self.assertGreater(self.npc(s)["seen"], n["seen"])
+        # met again: no title now, a level not told as a number, no subzone; a new quest added, the old ones kept
+        s.lua.execute(b"__unit.sub = nil __unit.level = -1 __sub = '' __avail = { { questID = 92611 } } __active = {}")
+        s.fire("GOSSIP_SHOW")
+        n2 = self.npc(s)
+        for k in ("sub", "level", "area"):
+            self.assertNotIn(k, n2)
+        self.assertEqual((sorted(n2["starts"]), sorted(n2["ends"])), ([92609, 92610, 92611], [94782]))
+        self.assertGreater(n2["starts"][92611], n["starts"][92609])
+        self.assertIn("记下 达拉·白颚（接 3、交 1）", s.chat())
+        # what the client does not tell (a secret level, no tooltip) is kept as it was
+        s.lua.execute(b"__unit.level = '<secret>61' C_TooltipInfo.GetUnit = function() error('no') end")
+        s.lua.execute(b"WuxianKitDB.ext.codex.npcs[226000].level, WuxianKitDB.ext.codex.npcs[226000].sub = 60, 'X'")
+        s.fire("GOSSIP_SHOW")
+        n3 = self.npc(s)
+        self.assertEqual((n3["level"], n3["sub"]), (60, "X"))
+
+    def test_the_title_line(self):
+        """the tooltip's second line is the title only when it is not the level, faction or PvP line"""
+        s = self.start()
+        for sub, want in (("Level 61 Humanoid", None), ("Horde", None), ("PvP", None), ("Innkeeper", "Innkeeper")):
+            s.lua.execute(f"WuxianKitDB.ext.codex.npcs = {{}} __unit.sub = {sub!r}".encode())
+            s.fire("GOSSIP_SHOW")
+            self.assertEqual(self.npc(s).get("sub"), want, sub)
+
+    def test_quest_frames(self):
+        """a quest's text: it gives the quest; its progress and its reward: it takes it; the greeting lists both"""
+        s = self.start()
+        s.lua.execute(b"__qid = 92609")
+        s.fire("QUEST_DETAIL")
+        self.assertEqual((list(self.npc(s)["starts"]), self.npc(s).get("ends")), ([92609], None))
+        self.assertIn("kept 达拉·白颚 (gives 1)", s.chat())
+        s.lua.execute(b"__qid = 94782")
+        s.fire("QUEST_PROGRESS")
+        s.lua.execute(b"__qid = 94783")
+        s.fire("QUEST_COMPLETE")
+        self.assertEqual(sorted(self.npc(s)["ends"]), [94782, 94783])
+        self.assertIn("kept 达拉·白颚 (gives 1, takes 2)", s.chat())
+        # the greeting (several quests): the available by GetAvailableQuestInfo's questID, the active by
+        # GetActiveQuestID, else by its title in the quest log
+        s.lua.execute(b"function GetNumAvailableQuests() return 2 end"
+                      b" function GetAvailableQuestInfo(i) return false, 0, false, false, ({ 92620, nil })[i] end"
+                      b" function GetNumActiveQuests() return 2 end"
+                      b" function GetActiveQuestID(i) if i == 1 then return 94790 end end"
+                      b" function GetActiveTitle(i) return ({ 'X', 'A Letter' })[i] end")
+        s.fire("QUEST_GREETING")
+        n = self.npc(s)
+        self.assertEqual((sorted(n["starts"]), sorted(n["ends"])), ([92609, 92620], [3002, 94782, 94783, 94790]))
+        # the giver of the quest shown is still kept as before
+        self.assertEqual(py(s.lua.eval(b"WuxianKitDB.ext.codex.givers"))[92609]["npc"], self.ID)
+
+    def test_a_shop(self):
+        """its shop: money, items, a currency, a limited one, a reputation asked; repairs; the player's standing"""
+        s = self.start(locale="zhCN")
+        s.lua.execute(self.SHOP)
+        s.fire("MERCHANT_SHOW")
+        self.assertIsNone(self.npc(s).get("shop"))                         # read 0.3 s later
+        s.run(0.5)
+        shop = self.npc(s)["shop"]
+        self.assertTrue(shop["repairs"])
+        self.assertEqual(shop["items"], [
+            {"item": 2901, "copper": 10, "stack": 1},
+            {"item": 300100, "copper": 0, "stack": 1, "cost": [{"item": 263439, "n": 5}]},
+            {"item": 300101, "copper": 0, "stack": 1, "cost": [{"currency": 1792, "n": 250}]},
+            {"item": 300102, "copper": 5000, "stack": 5, "limited": 3, "rep": {"faction": "树皮地洞", "standing": "尊敬"}},
+        ])
+        self.assertEqual(shop["standing"], {"faction": 2747, "name": "树皮地洞", "standing": "不友好", "value": -2570})
+        self.assertEqual(self.npc(s)["near"], True)
+        self.assertEqual(s.chat().count("记下 达拉·白颚（商店 4 件）"), 1)
+        # bought one of the limited: read again (throttled), kept, not told
+        lines = len(s.lines)
+        s.lua.execute(b"__shop[4].avail = 2")
+        for _ in range(4):
+            s.fire("MERCHANT_UPDATE")
+        s.run(0.5)
+        self.assertEqual(self.npc(s)["shop"]["items"][3]["limited"], 2)
+        self.assertEqual(len(s.lines), lines)
+        s.fire("MERCHANT_CLOSED")
+        # opened again, the same: not told; another list: the whole shop replaced, told
+        s.fire("MERCHANT_SHOW")
+        s.run(0.5)
+        self.assertEqual(len(s.lines), lines)
+        s.fire("MERCHANT_CLOSED")
+        s.lua.execute("__shop = { { link = '|Hitem:159:::|h[水]|h', price = 25, stack = 5 } } __repairs = false".encode())
+        s.fire("MERCHANT_SHOW")
+        s.run(0.5)
+        shop = self.npc(s)["shop"]
+        self.assertEqual(shop["items"], [{"item": 159, "copper": 25, "stack": 5}])
+        self.assertNotIn("repairs", shop)
+        self.assertNotIn("standing", shop)
+        self.assertIn("记下 达拉·白颚（商店 1 件）", s.chat())
+        # closed before the read: nothing read
+        s.fire("MERCHANT_CLOSED")
+        s.lua.execute(b"__shop = {}")
+        s.fire("MERCHANT_SHOW")
+        s.fire("MERCHANT_CLOSED")
+        s.run(0.5)
+        self.assertEqual(len(self.npc(s)["shop"]["items"]), 1)
+
+    def test_a_shop_not_loaded_yet(self):
+        """an item with no link yet: read again a second later; told once, when whole"""
+        s = self.start()
+        s.lua.execute(self.SHOP + b" __link2 = __shop[2].link __shop[2].link = nil")
+        s.fire("MERCHANT_SHOW")
+        s.run(0.5)
+        self.assertEqual([i["item"] for i in self.npc(s)["shop"]["items"]], [2901, 300101, 300102])  # for now
+        self.assertNotIn("shop", s.chat())
+        s.lua.execute(b"__shop[2].link = __link2")
+        s.run(1.2)
+        self.assertEqual([i["item"] for i in self.npc(s)["shop"]["items"]], [2901, 300100, 300101, 300102])
+        self.assertEqual(s.chat().count("(shop 4 items)"), 1)
+
+    def test_the_older_merchant_call(self):
+        """no C_MerchantFrame.GetItemInfo: GetMerchantItemInfo"""
+        s = self.start()
+        s.lua.execute(b"C_MerchantFrame = nil __shop = { { link = '|Hitem:2901:::|h[x]|h' } }"
+                      b" function GetMerchantItemInfo(i) return 'x', 1, 12, 1, 4, true, true, false end")
+        s.fire("MERCHANT_SHOW")
+        s.run(0.5)
+        self.assertEqual(self.npc(s)["shop"]["items"], [{"item": 2901, "copper": 12, "stack": 1, "limited": 4}])
+
+    def test_the_clients_reputation_line(self):
+        """the reputation line as the client words it (ITEM_REQ_REPUTATION); a faction not listed: its name only"""
+        s = self.start()
+        s.lua.execute(b"ITEM_REQ_REPUTATION, FACTION_STANDING_LABEL6 = 'Requires %s - %s', 'Honored'"
+                      b" __shop = { { link = '|Hitem:2901:::|h[x]|h', price = 1, stack = 1,"
+                      b"   tip = { 'x', 'Requires Timbermaw Hold - Honored' } } }")
+        s.fire("MERCHANT_SHOW")
+        s.run(0.5)
+        shop = self.npc(s)["shop"]
+        self.assertEqual(shop["items"][0]["rep"], {"faction": "Timbermaw Hold", "standing": "Honored"})
+        self.assertEqual(shop["standing"], {"name": "Timbermaw Hold"})
+
+    def test_inside_an_instance(self):
+        s = self.start()
+        s.lua.execute(b"function IsInInstance() return true, 'party' end"
+                      b" function GetInstanceInfo() return 'BRD', 'party', 1, '', 5, 0, false, 230 end")
+        s.fire("GOSSIP_SHOW")
+        n = self.npc(s)
+        self.assertEqual(n["inst"], 230)
+        for k in ("map", "x", "y"):
+            self.assertNotIn(k, n)
+        s.lua.execute(b"function IsInInstance() return false, 'none' end")              # met again outside
+        s.fire("GOSSIP_SHOW")
+        n = self.npc(s)
+        self.assertEqual((n["map"], n["x"]), (2521, 41.85))
+        self.assertNotIn("inst", n)
+
+    def test_not_kept(self):
+        """a player, a game object, no GUID, a secret GUID, in combat: nothing kept, nothing told"""
+        s = self.start()
+        s.lua.execute(self.SHOP)
+        for guid in ("Player-1-00000002", "GameObject-0-1465-0-2105-175207-0000", "<secret>guid"):
+            s.lua.execute(f"__unit.guid = {guid!r} __qid = 4123".encode())
+            for event in ("GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_COMPLETE", "MERCHANT_SHOW"):
+                s.fire(event)
+            s.run(0.5)
+        s.lua.execute(b"__unit = nil")
+        s.fire("GOSSIP_SHOW")
+        s.lua.execute(b"__unit = { guid = 'Creature-0-1465-0-2105-226000-000043F59F', name = 'X' }")
+        s.g("__combat")(True)
+        s.fire("GOSSIP_SHOW")
+        s.fire("MERCHANT_SHOW")
+        s.run(0.5)
+        self.assertEqual(self.npcs(s), {})
+        self.assertNotIn("kept", s.chat())
+        # opened before the fight, read after it
+        s.g("__combat")(False)
+        s.fire("MERCHANT_SHOW")
+        s.g("__combat")(True)
+        s.run(0.5)
+        self.assertNotIn("shop", self.npc(s))
+        s.g("__combat")(False)
+        s.run(1.2)
+        self.assertEqual(len(self.npc(s)["shop"]["items"]), 4)
+
+    def test_two_thousand_at_most(self):
+        s = self.start()
+        s.lua.execute(b"local all = WuxianKitDB.ext.codex.npcs for i = 1, 2000 do all[i] = { name = 'n', seen = i } end")
+        s.fire("GOSSIP_SHOW")
+        n = self.npcs(s)
+        self.assertEqual(len(n), 2000)
+        self.assertIn(self.ID, n)
+        self.assertNotIn(1, n)                                               # the oldest went
+        s.fire("GOSSIP_SHOW")                                                # the same NPC again: nothing more goes
+        self.assertIn(2, self.npcs(s))
+
+    def test_the_note_turned_off(self):
+        """the option npcNote (codex.db.npcNote): off, nothing told (still kept); kept across a reload"""
+        s = self.start()
+        self.assertIs(s.lua.eval(b"WuxianKit:Extension('codex'):Get('npcNote')"), True)
+        s.ns[b"SetOption"](s.ns[b"extensions"][b"codex"], b"npcNote", False)
+        self.assertIs(s.lua.eval(b"WuxianKitDB.ext.codex.npcNote"), False)
+        s.lua.execute(self.SHOP + b" __avail = { { questID = 92609 } }")
+        s.fire("GOSSIP_SHOW")
+        s.fire("MERCHANT_SHOW")
+        s.run(0.5)
+        self.assertEqual((list(self.npc(s)["starts"]), len(self.npc(s)["shop"]["items"])), ([92609], 4))
+        self.assertNotIn("kept", s.chat())
+        s2 = s.reload()
+        s2.login()
+        self.assertIs(s2.lua.eval(b"WuxianKit:Extension('codex'):Get('npcNote')"), False)
+        self.assertIn(self.ID, py(s2.lua.eval(b"WuxianKitDB.ext.codex.npcs")))
+        self.assertEqual(s2.errors(), [])
+
+
 def generator():
     spec = importlib.util.spec_from_file_location("codex_secrets", REPO / "tools" / "codex_secrets.py")
     mod = importlib.util.module_from_spec(spec)

@@ -20,6 +20,18 @@
 -- starts it), name, map, x, y (outside: the player's map, 0-100), inst (inside an instance: its map; no position there),
 -- seen, build }; the latest wins, 2,000 at most (the oldest go). Not in the code: the site's tools/ingame_givers.py reads
 -- them from the saved variables of the site owner's game.
+-- NPC: when the player deals with an NPC (a creature or a vehicle: its gossip, its quest greeting, a quest's text,
+-- progress or reward, its shop; not in combat), the extension keeps it in codex.db.npcs[npc] = { name, sub (its title:
+-- the tooltip's second line when that is not the level, faction or PvP line), level, map, x, y (outside: the player's
+-- map, 0-100, two decimals), inst (inside an instance: its map; no position there), area, zone (the subzone and the
+-- zone), near (in reach: CheckInteractDistance 3), starts = { [quest] = seen } (the quests it gives: its gossip and
+-- greeting, a quest's text), ends = { [quest] = seen } (those it takes: its gossip and greeting, a quest's progress and
+-- reward), shop = { seen, repairs, items = { { item, copper, stack, limited (numAvailable when limited), cost = { { item
+-- | currency, n } ... }, rep = { faction, standing } (the reputation an item asks for, read off its tooltip) } ... } in
+-- the shop's order, standing = { faction, name, standing, value } (the player's with that faction) }, seen, build }. Met
+-- again: the quests add up, the rest is the latest read, the shop the last one read whole; 2,000 at most (the oldest
+-- go). What is new (an NPC, a quest, a shop's list) is told in the player's own chat; the option codex.db.npcNote turns
+-- that off. Not in the code either: the site's tools/ingame_givers.py reads them.
 --
 -- The code (the site's app/src/mychar.ts reads it):
 --   <character>[,<character>...]!<check>
@@ -52,21 +64,28 @@ local L = Kit:Words {
 		PRIVATE = "链接里 # 后面的内容不会发给网站服务器，角色只保存在你的浏览器里。",
 		WITH_NAME = "带上角色名和服务器", NONE = "还没有记录到角色：登录一次角色就会记下。", NONE_PICKED = "至少勾选一个角色。",
 		MORE = "另有 %d 个角色没有列出（只列最近登录的 %d 个）。", FORGET = "移除", CLOSE = "关闭",
-		STATUS = "已记录 %d 个角色。登录过的角色会自动记下（名字、服务器、职业、种族、等级、专业、装备与附魔、天赋、解谜进度、副本任务），接任务时记下接任务人与位置，只存在本机。",
+		STATUS = "已记录 %d 个角色。登录过的角色会自动记下（名字、服务器、职业、种族、等级、专业、装备与附魔、天赋、解谜进度、副本任务），接任务时记下接任务人与位置，打过交道的 NPC 记下位置、任务与商店货单（已记 %d 个），只存在本机。",
 		GEAR = "装备 %d 件", TALENTS = "天赋 %d 点", SECRETS = "解谜 %d / %d", INSTQ = "副本任务 已接 %d",
-		LEVEL = "%d 级" },
+		LEVEL = "%d 级",
+		NPC_NOTE = "记下 NPC 时提示", NPC_NOTE_HINT = "在自己的聊天框里提示新记下的 NPC、任务与商店货单，只有自己看得见。",
+		NOTED = "记下 %s", NOTED_WITH = "记下 %s（%s）", JOIN = "、",
+		STARTS = "接 %d", ENDS = "交 %d", SHOP = "商店 %d 件" },
 	enUS = { TITLE = "Codex", WINDOW = "Export to Wuxian Codex", OPEN = "Export characters",
 		HELP = "export characters to Wuxian Codex (wuxianwow.com), its 我的角色",
 		HINT = "Tick the characters, press Ctrl+C to copy the link below and open it in a browser; or paste it into the site's My characters, Import code. The gear, enchants and talents go along, for the site's combat simulator; the secrets progress shows in the site's Secrets, the instance quests done and taken on the instance pages.",
 		PRIVATE = "What follows # in the link never reaches the site's server; the characters stay in your browser only.",
 		WITH_NAME = "Include name and realm", NONE = "No character kept yet: log one in once.", NONE_PICKED = "Tick one character at least.",
 		MORE = "%d more not listed (only the %d logged in last).", FORGET = "Remove", CLOSE = "Close",
-		STATUS = "%d characters kept. Characters that log in are kept (name, realm, class, race, level, professions, gear and enchants, talents, secrets progress, instance quests), and who gave a quest and where when it is taken, on this computer only.",
+		STATUS = "%d characters kept. Characters that log in are kept (name, realm, class, race, level, professions, gear and enchants, talents, secrets progress, instance quests), who gave a quest and where when it is taken, and the NPCs dealt with, their place, quests and shop (%d kept), on this computer only.",
 		GEAR = "%d items", TALENTS = "%d talent points", SECRETS = "secrets %d / %d", INSTQ = "instance quests taken %d",
-		LEVEL = "level %d" },
+		LEVEL = "level %d",
+		NPC_NOTE = "Tell when an NPC is kept", NPC_NOTE_HINT = "A line in your own chat for each NPC, quest and shop list newly kept; only you see it.",
+		NOTED = "kept %s", NOTED_WITH = "kept %s (%s)", JOIN = ", ",
+		STARTS = "gives %d", ENDS = "takes %d", SHOP = "shop %d items" },
 }
 
-local codex = Kit:Extension("codex", { title = L"TITLE", version = Kit.VERSION, defaults = { chars = {}, withName = true, givers = {} } })
+local codex = Kit:Extension("codex", { title = L"TITLE", version = Kit.VERSION, defaults = { chars = {}, withName = true, givers = {},
+	npcs = {}, npcNote = true } })
 
 local function V(v)
 	if issecret(v) then return nil end
@@ -398,8 +417,10 @@ local function GiverOf(unit)
 	return out
 end
 
--- where the player is: inside an instance { inst }, else { map, x, y } (x, y 0-100, a tenth)
-local function Where()
+-- where the player is: inside an instance { inst }, else { map, x, y } (x, y 0-100, in steps of 1 / scale: a tenth when
+-- not given)
+local function Where(scale)
+	scale = scale or 10
 	local inside, kind = Ask(IsInInstance)
 	if V(inside) and V(kind) ~= "none" then
 		local inst = V((select(8, Ask(GetInstanceInfo))))
@@ -413,7 +434,7 @@ local function Where()
 		local x, y = Ask(pos.GetXY, pos)
 		x, y = V(x), V(y)
 		if type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then
-			out.x, out.y = math.floor(x * 1000 + 0.5) / 10, math.floor(y * 1000 + 0.5) / 10
+			out.x, out.y = math.floor(x * 100 * scale + 0.5) / scale, math.floor(y * 100 * scale + 0.5) / scale
 		end
 	end
 	return out
@@ -480,6 +501,348 @@ local function Accepted(quest)
 	if rec then Keep(quest, rec) end
 end
 codex.Accepted = Accepted
+
+------------------------------------------------------------------------------------------------------------------------
+-- NPC: codex.db.npcs[npc] = { name, sub, level, map, x, y | inst, area, zone, near, starts, ends, shop, seen, build }
+
+local NPCS = 2000                     -- kept at most; the oldest go first
+local LATEST = { "name", "sub", "level", "area", "zone", "near" }     -- false in what was read: known to be none
+
+local function Fighting()
+	return V((Ask(InCombatLockdown))) == true
+end
+
+-- the NPC one of the units is (the first whose GUID is told): unit, id; nothing for a player, a game object or none
+local function NpcOf(...)
+	for i = 1, select("#", ...) do
+		local unit = select(i, ...)
+		local who = GiverOf(unit)
+		if who == false or (who and not who.npc) then return end
+		if who then return unit, who.npc, who.name end
+	end
+end
+
+-- its title: the tooltip's second line, unless that is the level line, the faction's or PvP; false: none; nil: not told
+local function Title(unit)
+	local tip = C_TooltipInfo and V((Ask(C_TooltipInfo.GetUnit, unit)))
+	if type(tip) ~= "table" or type(tip.lines) ~= "table" then return nil end
+	local line = tip.lines[2]
+	if type(line) ~= "table" then return false end
+	if issecret(line.leftText) then return nil end
+	local text = Kit:Clean(line.leftText)
+	if not text then return false end
+	local level = type(LEVEL) == "string" and LEVEL ~= "" and LEVEL or "等级"
+	if text:find(level, 1, true) then return false end
+	for _, other in ipairs({ FACTION_ALLIANCE or "联盟", FACTION_HORDE or "部落", PVP or "PvP" }) do
+		if text == other then return false end
+	end
+	return text:match("^<(.+)>$") or text
+end
+
+-- what the game tells of the NPC now (false: told none, nil: not told)
+local function Look(unit, name)
+	local lv = V((Ask(UnitLevel, unit)))
+	local look = Where(100)
+	look.name, look.sub = name, Title(unit)
+	if type(lv) == "number" then look.level = lv > 0 and lv or false end
+	local area, zone = V((Ask(GetSubZoneText))), V((Ask(GetZoneText)))
+	if type(area) == "string" then look.area = Kit:Clean(area) or false end
+	if type(zone) == "string" then look.zone = Kit:Clean(zone) or false end
+	local near = V((Ask(CheckInteractDistance, unit, 3)))
+	if near ~= nil then look.near = near and true or false end
+	return look
+end
+
+-- the NPC's record, met now: the latest read on the old one (made when new; the oldest goes past NPCS); rec, new
+local function Meet(id, look)
+	if type(codex.db.npcs) ~= "table" then codex.db.npcs = {} end
+	local all = codex.db.npcs
+	local r, new = all[id], false
+	if type(r) ~= "table" then
+		r, new = {}, true
+		all[id] = r
+	end
+	for _, k in ipairs(LATEST) do
+		if look[k] ~= nil then r[k] = look[k] or nil end
+	end
+	if look.map or look.inst then r.map, r.x, r.y, r.inst = look.map, look.x, look.y, look.inst end
+	r.seen, r.build = time(), Build() or r.build
+	if new then
+		local n, oldest, at = 0, nil, math.huge
+		for k, x in pairs(all) do
+			n = n + 1
+			local seen = type(x) == "table" and tonumber(x.seen) or 0
+			if k ~= id and (seen < at or (seen == at and k < oldest)) then oldest, at = k, seen end
+		end
+		if n > NPCS and oldest then all[oldest] = nil end
+	end
+	return r, new
+end
+
+-- quests into r.starts or r.ends (a set: { [quest] = seen }); how many were not there yet
+local function AddQuests(r, key, ids)
+	local set, added = type(r[key]) == "table" and r[key] or {}, 0
+	for _, id in ipairs(ids) do
+		if set[id] == nil then added = added + 1 end
+		set[id] = time()
+	end
+	if next(set) then r[key] = set end
+	return added
+end
+
+local function Size(set)
+	local n = 0
+	for _ in pairs(type(set) == "table" and set or {}) do n = n + 1 end
+	return n
+end
+
+-- a line in the player's own chat (never a chat channel), unless codex.db.npcNote is off
+local function Note(r, id, shop)
+	if codex.db.npcNote == false then return end
+	local parts = {}
+	local starts, ends = Size(r.starts), Size(r.ends)
+	if starts > 0 then parts[#parts + 1] = L.STARTS:format(starts) end
+	if ends > 0 then parts[#parts + 1] = L.ENDS:format(ends) end
+	if shop then parts[#parts + 1] = L.SHOP:format(#shop.items) end
+	local name = r.name or ("#" .. id)
+	codex:Tell(#parts > 0 and L.NOTED_WITH:format(name, table.concat(parts, L.JOIN)) or L.NOTED:format(name))
+end
+
+-- the quest ids in a list of quest infos ({ questID } each)
+local function Ids(list)
+	local out = {}
+	for _, q in ipairs(type(list) == "table" and list or {}) do
+		local id = type(q) == "table" and V(q.questID)
+		if type(id) == "number" and id > 0 then out[#out + 1] = id end
+	end
+	return out
+end
+
+-- the NPC talked to (one of units) gives starts and takes ends; kept, and told when something is new
+local function Talk(units, starts, ends)
+	if Fighting() then return end
+	local unit, id, name = NpcOf(unpack(units))
+	if not id then return end
+	local r, new = Meet(id, Look(unit, name))
+	local added = AddQuests(r, "starts", starts or {}) + AddQuests(r, "ends", ends or {})
+	if new or added > 0 then Note(r, id) end
+	return r
+end
+
+local function Gossip()
+	local g = C_GossipInfo
+	if not g then return end
+	Talk({ "npc" }, Ids(V((Ask(g.GetAvailableQuests)))), Ids(V((Ask(g.GetActiveQuests)))))
+end
+codex.Gossip = Gossip
+
+-- the quest log's quest of a title (an active quest the greeting names only by its title)
+local function LogQuest(title)
+	local log = C_QuestLog
+	local n = log and V((Ask(log.GetNumQuestLogEntries)))
+	if type(title) ~= "string" or type(n) ~= "number" then return nil end
+	for i = 1, n do
+		local info = V((Ask(log.GetInfo, i)))
+		if type(info) == "table" and not V(info.isHeader) and V(info.title) == title then return V(info.questID) end
+	end
+end
+
+local function Greeting()
+	local starts, ends = {}, {}
+	for i = 1, tonumber(V((Ask(GetNumAvailableQuests)))) or 0 do
+		local id = V((select(5, Ask(GetAvailableQuestInfo, i))))
+		if type(id) == "number" and id > 0 then starts[#starts + 1] = id end
+	end
+	for i = 1, tonumber(V((Ask(GetNumActiveQuests)))) or 0 do
+		local id = V((Ask(GetActiveQuestID, i)))
+		if type(id) ~= "number" or id <= 0 then id = LogQuest(V((Ask(GetActiveTitle, i)))) end
+		if type(id) == "number" and id > 0 then ends[#ends + 1] = id end
+	end
+	Talk({ "questnpc", "npc" }, starts, ends)
+end
+codex.Greeting = Greeting
+
+-- a quest's text (gives), its progress or its reward (takes)
+local function QuestTalk(key)
+	local quest = V((Ask(GetQuestID)))
+	if type(quest) ~= "number" or quest <= 0 then return end
+	Talk({ "questnpc", "npc" }, key == "starts" and { quest } or nil, key == "ends" and { quest } or nil)
+end
+
+-- the shop -------------------------------------------------------------------------------------------------------------
+
+-- the reputation patterns ("需要 树皮地洞 - 尊敬"): the client's own (ITEM_REQ_REPUTATION), then the Chinese one
+local function RepPatterns()
+	local out = {}
+	if type(ITEM_REQ_REPUTATION) == "string" and select(2, ITEM_REQ_REPUTATION:gsub("%%s", "")) == 2 then
+		local p = ITEM_REQ_REPUTATION:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%%%s", "(.-)")
+		out[#out + 1] = "^" .. p .. "$"
+	end
+	out[#out + 1] = "需要(.-) %- (.+)"
+	return out
+end
+
+-- the standing names (FACTION_STANDING_LABEL1..8, and the female ones): { [name] = reaction }
+local function Standings()
+	local out = {}
+	for i = 1, 8 do
+		for _, k in ipairs({ "FACTION_STANDING_LABEL" .. i, "FACTION_STANDING_LABEL" .. i .. "_FEMALE" }) do
+			local s = _G[k]
+			if type(s) == "string" and s ~= "" then out[s] = i end
+		end
+	end
+	return out
+end
+
+local function Trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+
+-- the reputation the shop's item i asks for: { faction, standing } off its tooltip, or nil
+local function Rep(i)
+	local tip = C_TooltipInfo and V((Ask(C_TooltipInfo.GetMerchantItem, i)))
+	if type(tip) ~= "table" or type(tip.lines) ~= "table" then return nil end
+	local patterns, standings = RepPatterns(), Standings()
+	for _, line in ipairs(tip.lines) do
+		local text = type(line) == "table" and Kit:Clean(line.leftText)
+		for _, p in ipairs(text and patterns or {}) do
+			local faction, standing = text:match(p)
+			if faction then
+				faction, standing = Trim(faction), Trim(standing)
+				if faction ~= "" and standings[standing] then return { faction = faction, standing = standing } end
+			end
+		end
+	end
+end
+
+-- what item i costs besides money: { { item | currency, n } ... }, or nil
+local function Cost(i)
+	local n = V((Ask(GetMerchantItemCostInfo, i)))
+	if type(n) ~= "number" or n <= 0 then return nil end
+	local out = {}
+	for j = 1, n do
+		local _, value, link = Ask(GetMerchantItemCostItem, i, j)
+		value, link = V(value), V(link)
+		if type(value) == "number" and type(link) == "string" then
+			local cur, item = tonumber(link:match("currency:(%d+)") or ""), tonumber(link:match("item:(%d+)") or "")
+			if cur then out[#out + 1] = { currency = cur, n = value } elseif item then out[#out + 1] = { item = item, n = value } end
+		end
+	end
+	return #out > 0 and out or nil
+end
+
+-- the player's standing with a faction (by its name, among the factions listed): { faction, name, standing, value }
+local function Standing(name)
+	local rep = C_Reputation
+	local n = rep and V((Ask(rep.GetNumFactions)))
+	for i = 1, type(n) == "number" and n or 0 do
+		local d = V((Ask(rep.GetFactionDataByIndex, i)))
+		if type(d) == "table" and V(d.name) == name then
+			local reaction, value = V(d.reaction), V(d.currentStanding)
+			local label = type(reaction) == "number" and _G["FACTION_STANDING_LABEL" .. reaction]
+			return { faction = V(d.factionID), name = name, standing = type(label) == "string" and label or nil,
+				value = type(value) == "number" and value or nil }
+		end
+	end
+	return { name = name }
+end
+
+-- the shop open now: { seen, repairs, items, standing }, and whether every item was told (an item not loaded yet has no
+-- link); nil when the client does not tell
+local function Shop()
+	local n = V((Ask(GetMerchantNumItems)))
+	if type(n) ~= "number" then return nil end
+	local mf = C_MerchantFrame
+	local newer = mf and type(mf.GetItemInfo) == "function"
+	local items, whole, rep = {}, true, nil
+	for i = 1, n do
+		local link = V((Ask(GetMerchantItemLink, i)))
+		local item = type(link) == "string" and tonumber(link:match("item:(%d+)") or "")
+		local price, stack, avail
+		if newer then
+			local info = V((Ask(mf.GetItemInfo, i)))
+			if type(info) == "table" then price, stack, avail = V(info.price), V(info.stackCount), V(info.numAvailable) end
+		else
+			local _, _, p, s, a = Ask(GetMerchantItemInfo, i)
+			price, stack, avail = V(p), V(s), V(a)
+		end
+		if item and item > 0 then
+			local row = { item = item, copper = type(price) == "number" and price or nil,
+				stack = type(stack) == "number" and stack or nil, cost = Cost(i), rep = Rep(i) }
+			if type(avail) == "number" and avail >= 0 then row.limited = avail end
+			rep = rep or row.rep
+			items[#items + 1] = row
+		else
+			whole = false
+		end
+	end
+	local shop = { seen = time(), items = items, repairs = V((Ask(CanMerchantRepair))) and true or nil }
+	if rep then shop.standing = Standing(rep.faction) end
+	return shop, whole
+end
+codex.Shop = Shop
+
+-- a shop's list as text, to tell a change (what is left the same when the player buys: how many a limited one has left)
+local function ShopKey(shop)
+	if type(shop) ~= "table" then return "" end
+	local parts = { shop.repairs and "r" or "-" }
+	for _, it in ipairs(type(shop.items) == "table" and shop.items or {}) do
+		local p = { tostring(it.item), tostring(it.copper), tostring(it.stack), it.limited and "l" or "-" }
+		for _, c in ipairs(type(it.cost) == "table" and it.cost or {}) do
+			p[#p + 1] = (c.item and ("i" .. tostring(c.item)) or ("c" .. tostring(c.currency))) .. "x" .. tostring(c.n)
+		end
+		if type(it.rep) == "table" then p[#p + 1] = tostring(it.rep.faction) .. "=" .. tostring(it.rep.standing) end
+		parts[#parts + 1] = table.concat(p, ",")
+	end
+	return table.concat(parts, ";")
+end
+
+local merchant                        -- the shop open now: { id, tries, reading }
+
+-- reads the shop open now into its NPC's record (one not whole is kept only for an NPC with no shop yet, or at the last
+-- try; tried again a second later); told when the list is new or changed
+local TRIES = 4
+local function ReadShop()
+	local m = merchant
+	if not m then return end
+	m.reading = nil
+	if Fighting() then                                             -- after the fight, if it is still open
+		m.reading = true
+		C_Timer.After(1, ReadShop)
+		return
+	end
+	local _, id = NpcOf("npc")
+	local r = id == m.id and type(codex.db.npcs) == "table" and codex.db.npcs[id]
+	if type(r) ~= "table" then return end
+	local shop, whole = Shop()
+	if not shop then return end
+	m.tries = m.tries + 1
+	local last = m.tries >= TRIES
+	if not (whole or last) then
+		m.reading = true
+		C_Timer.After(1, ReadShop)
+		if r.shop then return end
+	end
+	local changed = ShopKey(r.shop) ~= ShopKey(shop)
+	r.shop = shop
+	if changed and (whole or last) then Note(r, id, shop) end
+end
+codex.ReadShop = ReadShop
+
+local function MerchantShow()
+	merchant = nil
+	if Fighting() then return end
+	local unit, id, name = NpcOf("npc")
+	if not id then return end
+	Meet(id, Look(unit, name))
+	merchant = { id = id, tries = 0, reading = true }
+	C_Timer.After(0.3, ReadShop)
+end
+
+local function MerchantUpdate()
+	if merchant and not merchant.reading then
+		merchant.reading = true
+		C_Timer.After(0.3, ReadShop)
+	end
+end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- the window
@@ -643,6 +1006,18 @@ end
 -- 接任务人
 codex:On("QUEST_DETAIL", function(_, _, item) Detail(item) end)
 codex:On("QUEST_ACCEPTED", function(_, _, quest) Accepted(quest) end)
+-- NPC: its gossip, its quest greeting, a quest's text, progress and reward, its shop
+codex:On("GOSSIP_SHOW", function() Gossip() end)
+codex:On("QUEST_GREETING", function() Greeting() end)
+codex:On("QUEST_DETAIL", function() QuestTalk("starts") end)
+codex:On("QUEST_PROGRESS", function() QuestTalk("ends") end)
+codex:On("QUEST_COMPLETE", function() QuestTalk("ends") end)
+codex:On("MERCHANT_SHOW", function() MerchantShow() end)
+codex:On("MERCHANT_UPDATE", function() MerchantUpdate() end)
+codex:On("MERCHANT_CLOSED", function() merchant = nil end)
+codex:Option("npcNote", { title = L"NPC_NOTE", hint = L"NPC_NOTE_HINT", default = true,
+	get = function() if type(codex.db) == "table" then return codex.db.npcNote end end,
+	set = function(on) if type(codex.db) == "table" then codex.db.npcNote = on and true or false end end })
 codex:On("PLAYER_LEVEL_UP", function() C_Timer.After(1, Remember) end)
 codex:On("SKILL_LINES_CHANGED", function() Remember() end)
 -- gear and talents: after the change has settled (a set swaps several items, a talent change comes in steps)
@@ -657,6 +1032,6 @@ local function Later()
 end
 codex:On("PLAYER_EQUIPMENT_CHANGED", Later)
 codex:On("TRAIT_CONFIG_UPDATED", Later)
-codex:Status(function(self) return L.STATUS:format(#Kept()) end)
+codex:Status(function(self) return L.STATUS:format(#Kept(), Size(codex.db.npcs)) end)
 codex:Button(L"OPEN", function() Open() end)
 codex:Command("codex", function() Open() end, L"HELP")
