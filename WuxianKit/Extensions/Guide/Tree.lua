@@ -1,17 +1,20 @@
 -- 界面树 (UI tree), part of 界面指引: what the UI shows now, as data. WuxianKit.UITree reads the open windows (the game's
--- panels, the bags, a drop-down menu, whatever the player clicked) into nodes: each a frame with its type, key, text,
--- role, state (checked, selected, enabled, blocked), its place in window pixels (top-left origin) and, where an adapter
--- knows the panel, the data behind it (Adapters.lua: the item of a bag slot, the auction of a row, a letter).
+-- panels, the bags, a drop-down menu, whatever the player clicked) into nodes: each a frame with its type, key, path,
+-- text, role, state (checked, selected, enabled, blocked), its place in window pixels (top-left origin) and, where an
+-- adapter knows the panel, the data behind it (Adapters.lua: the item of a bag slot, the auction of a row, a letter).
+-- T:Node gives every fact of one frame (where a click lands, what is seen of it, what it answers to); T:At what a pixel
+-- of the screen falls on.
 -- It only reads: it writes nothing on the game's frames (ids live in tables of its own) and reads no secret value (a
--- secret text or place makes the node `secret`).
+-- secret text or place makes the node `secret`); a password box's text is never read.
 --
 -- Two ways to use it:
---   on demand   T:Snapshot / T:Find read the windows at that moment: no timer, no cost while nobody asks. The agent's
---               guide.tree and guide.find are these.
+--   on demand   T:Snapshot / T:Find / T:Node / T:At read the windows at that moment: no timer, no cost while nobody
+--               asks, and no reading on demand disturbs what the watching compares. The agent's guide.tree, guide.find,
+--               guide.node and guide.at are these.
 --   watching    T:Watch: mouse presses, releases and a ticker (option `poll`) re-read the open windows, changes are
 --               gathered per operation (a mouse press starts one) and told: T:Subscribe(fn) in the game, the event
---               guide.ui to the agent. On while the option `watch` is on, the inspector shows, or an agent asked for a
---               while (guide.tree with `watch`).
+--               guide.ui to the agent, a `nodes` item in the numbered stream (Changes.lua). On while the option `watch`
+--               is on, the inspector shows, or an agent asked for a while (guide.tree with `watch`).
 --
 -- What the client does that shaped it (all seen in the game, 1.60.1.71139):
 --   * A list button or a menu item is rebuilt or gone once clicked: at GLOBAL_MOUSE_UP GetMouseFoci() is empty for
@@ -28,10 +31,10 @@
 --     in one counts as an operation but does not make it the current window. A unit's health and power are secret
 --     even out of combat (the player's maximum is not); its name, level, class and GUID are not.
 --   * A shown frame can lie wholly outside the screen (the main action bar's page number and arrows, 26 pixels left
---     of the edge): such a node is `offscreen`, given only with `full`, and never found.
+--     of the edge): such a node is `offscreen`, given only with `full` or include `offscreen`, and never found.
 --   * A unit frame's parts (the target's, once the player has a target) answer IsMouseEnabled and the like with a
 --     secret boolean, in the open world too: testing one raises. Every yes / no of a frame goes through Yes(): what
---     cannot be read counts as no.
+--     cannot be read counts as no; a fact of T:Node that cannot be read is left out and the node is `secret`.
 --   * The icon that lights up over an NPC when the player comes near is no frame: the client draws it in the world
 --     (no nameplate is there), and only for what the character faces. The game names what it marks as the unit
 --     "softinteract" (name, GUID) and tells which icon it shows through SetUnitCursorTexture: "Cursor_Pickup_32" lit
@@ -39,30 +42,41 @@
 --     either changes (it fires with the same GUID twice when only the grey turns lit). A thing of the world (a
 --     mailbox) gets no icon, it is only drawn brighter; UnitExists("softinteract") is false for it, yet UnitName,
 --     UnitGUID ("GameObject-...") and the cursor ("Cursor_Mail_32") answer. T:Interact.
+--   * The game has no way to read which mouse buttons a button answers to (no GetRegisteredClicks): RegisterForClicks
+--     is hooked once loaded (hooksecurefunc on the buttons' method table), what was registered before is the adapters'
+--     to tell (node.clicks).
 local Kit = WuxianKit
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TREE = "界面树", FIND = "查找界面元素", OPT_WATCH = "持续跟踪界面", OPT_POLL = "检查间隔", SECONDS = "秒",
+	zhCN = { TREE = "界面树", FIND = "查找界面元素", NODE = "界面元素详情", AT = "按坐标查找界面元素",
+		OPT_WATCH = "持续跟踪界面", OPT_POLL = "检查间隔", SECONDS = "秒",
 		OPT_WATCH_HINT = "打开的窗口有变化时通知 Agent 和别的插件。关闭时只在被问到时读取。" },
-	enUS = { TREE = "UI tree", FIND = "Find UI elements", OPT_WATCH = "Keep watching the UI", OPT_POLL = "Check every",
-		SECONDS = "s", OPT_WATCH_HINT = "Tells the agent and other addons when an open window changes. Off: the UI is "
-			.. "read only when asked." },
+	enUS = { TREE = "UI tree", FIND = "Find UI elements", NODE = "UI element details", AT = "UI element at a point",
+		OPT_WATCH = "Keep watching the UI", OPT_POLL = "Check every", SECONDS = "s",
+		OPT_WATCH_HINT = "Tells the agent and other addons when an open window changes. Off: the UI is read only when "
+			.. "asked." },
 }
 
-local T = { VERSION = 1, adapters = {} }
+local T = { VERSION = 2, adapters = {} }
 Kit.UITree = T
 
 local isS = issecretvalue or function() return false end
-local floor, min, max = math.floor, math.min, math.max
+local floor, ceil, min, max, abs = math.floor, math.ceil, math.min, math.max, math.abs
 local ROLE = { Button = "button", CheckButton = "check", EditBox = "edit", Slider = "slider" }
 local STRATA = { WORLD = 0, BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7,
 	TOOLTIP = 8 }
 local MAX_NODES, MAX_DEPTH = 800, 14
+local MAX_TARGETS, MAX_KIDS, MAX_TRIES = 6000, 100, 60
+-- the scripts T:Node tells a frame has: what makes it answer a click, a press, the pointer, a drag, the wheel, a key
+local SCRIPTS = { "OnClick", "OnMouseDown", "OnMouseUp", "OnEnter", "OnDragStart", "OnReceiveDrag", "OnMouseWheel",
+	"OnEnterPressed", "OnEscapePressed" }
+local IDENT = "^[%a_][%w_]*$"
 
 local ids = setmetatable({}, { __mode = "k" })       -- frame -> its id, for as long as the frame lives
 local byId = setmetatable({}, { __mode = "v" })      -- id -> frame
 local skip = setmetatable({}, { __mode = "k" })      -- frames left out of every tree (the guide's own)
+local clicks = setmetatable({}, { __mode = "k" })    -- button -> the mouse buttons it registered for, once loaded
 local nextId, physW, physH = 0, 1024, 768
 
 -- a frame's yes / no, which the game may keep secret: unreadable counts as no
@@ -70,6 +84,17 @@ local function Yes(v) return not isS(v) and v and true or false end
 
 local function Live(f) return f and not f:IsForbidden() and Yes(f:IsShown()) end
 T.Live = Live
+
+-- a method's answers, or nothing when the frame has no such method or it fails (a fact asked of any frame: the client
+-- raises on some types, the mock lacks some methods)
+local function After(ok, ...) if ok then return ... end end
+local function Ask(f, m, ...)
+	local fn = f[m]
+	if type(fn) ~= "function" then return end
+	return After(pcall(fn, f, ...))
+end
+
+local function IsFrame(o) return type(o) == "table" and type(o.GetObjectType) == "function" and type(o.IsForbidden) == "function" end
 
 local function IdOf(f)
 	local id = ids[f]
@@ -95,26 +120,108 @@ local Clean = T.Clean
 
 function T.Coin(m) return floor(m / 10000) .. "g " .. (floor(m / 100) % 100) .. "s " .. (m % 100) .. "c" end
 
--- a frame's key under its parent: its global name, else the field of the parent that holds it, else "#<n>"
-local function KeyOf(f, parent, i)
+------------------------------------------------------------------------------------------------------------------------
+-- names and paths
+
+-- a frame's own global name, or nil (none, or unreadable)
+local function NameOf(f)
 	local n = f:GetName()
-	if n then return n end
-	if parent then
-		for k, v in pairs(parent) do
-			if type(k) == "string" and not isS(v) and v == f then return k end
+	if n and not isS(n) then return n end
+end
+
+-- the fields of a parent that hold frames: frame -> the field's name. The first in name order wins, so the same frame
+-- gets the same field every time (pairs has no order); only names a path can carry (an identifier) count
+local function FieldMap(parent)
+	local map = {}
+	for k, v in pairs(parent) do
+		if type(k) == "string" and not isS(v) and type(v) == "table" and k:match(IDENT) then
+			local was = map[v]
+			if not was or k < was then map[v] = k end
 		end
 	end
-	return "#" .. (i or 0)
+	return map
+end
+
+-- which child of its parent a frame is (from 1), or 0
+local function IndexOf(f, parent)
+	local kids = { parent:GetChildren() }
+	for i = 1, #kids do
+		if kids[i] == f then return i end
+	end
+	return 0
+end
+
+-- a frame's key under its parent: its global name, else the field of the parent that holds it, else "#<n>"
+local function KeyOf(f, parent, i)
+	local n = NameOf(f)
+	if n then return n end
+	local field = parent and FieldMap(parent)[f]
+	if field then return field end
+	return "#" .. (i or (parent and IndexOf(f, parent)) or 0)
 end
 T.KeyOf = KeyOf
+
+-- T:Path(frame): a path that finds the frame again: its global name; else its parent's path and ".<field>" (the
+-- parent's field holding it), else "[<n>]" (which child, from 1). It starts at the nearest named ancestor; nil when
+-- there is none (a menu's items) or the way up is forbidden
+function T:Path(f)
+	if not IsFrame(f) then return end
+	local parts = {}
+	for _ = 1, 60 do
+		if f:IsForbidden() then return end
+		local name = NameOf(f)
+		if name then
+			parts[#parts + 1] = name
+			local out = {}
+			for i = #parts, 1, -1 do out[#out + 1] = parts[i] end
+			return table.concat(out)
+		end
+		local p = f:GetParent()
+		if not p or p:IsForbidden() then return end
+		local field = FieldMap(p)[f]
+		parts[#parts + 1] = field and ("." .. field) or ("[" .. IndexOf(f, p) .. "]")
+		f = p
+	end
+end
+
+-- T:Resolve(path): the frame a path (T:Path), a node's "ui:<id>" or a global name points at now; nil when none
+function T:Resolve(path)
+	if IsFrame(path) then return path end
+	if type(path) ~= "string" or path == "" then return end
+	local id = path:match("^ui:(%d+)$")
+	if id then return T:Frame(id) end
+	local obj = _G[path]
+	if IsFrame(obj) then return obj end
+	local head, rest = path:match("^([^%.%[]+)(.*)$")
+	obj = head and _G[head]
+	local pos = 1
+	while IsFrame(obj) and pos <= #rest do
+		if obj:IsForbidden() then return end
+		local field, e = rest:match("^%.([%a_][%w_]*)()", pos)
+		if field then
+			obj, pos = obj[field], e
+		else
+			local n, e2 = rest:match("^%[(%d+)%]()", pos)
+			n = tonumber(n)
+			if not n or n < 1 then return end
+			obj, pos = (select(n, obj:GetChildren())), e2
+		end
+	end
+	if IsFrame(obj) and pos > #rest then return obj end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- reading frames
 
 -- one pass over a frame's regions: its text (its own GetText, else up to three font strings it shows, joined), whether
 -- it is a check box or a radio and checked (a CheckButton says so; a menu item draws ...ticksquare / ...tickradial and,
 -- when on, ...checkmark / ...radialtick), whether it is selected (it shows a texture named ...select...). ty: its type
--- (a check box is told by its type: other frames may carry a GetChecked of their own)
+-- (a check box is told by its type: other frames may carry a GetChecked of their own). A password box's text is not
+-- read: what the player types there is theirs
 local function Scan(f, ty)
 	local text, secret, role, checked, selected
-	if f.GetText then
+	local password = ty == "EditBox" and Yes(Ask(f, "IsPassword"))
+	if f.GetText and not password then
 		local t = f:GetText()
 		if isS(t) then secret = true elseif t and t ~= "" then text = Clean(t) end
 	end
@@ -124,7 +231,7 @@ local function Scan(f, ty)
 		role = "check"
 		if not isS(c) then checked = c and true or false end
 	end
-	local own, nfs = text ~= nil, 0
+	local own, nfs = text ~= nil or password, 0
 	local regs = { f:GetRegions() }
 	for i = 1, #regs do
 		local r = regs[i]
@@ -165,41 +272,78 @@ local function RectOf(f)
 	local s = f:GetEffectiveScale() * physH / 768
 	return floor(l * s + 0.5), floor(physH - (b + h) * s + 0.5), floor(w * s + 0.5), floor(h * s + 0.5)
 end
+-- T.Rect(frame): its place in pixels of the game window, top-left origin: x, y, w, h (nil when unknown or secret)
+function T.Rect(f)
+	physW, physH = GetPhysicalScreenSize()
+	return RectOf(f)
+end
 
-local function Walk(f, parent, i, depth, out)
-	if #out >= MAX_NODES or depth > MAX_DEPTH then return end
-	if f:IsForbidden() or skip[f] or not Yes(f:IsShown()) then return end
+-- strata and level as one number: a frame with a greater one is drawn above (and takes the mouse first)
+local function ZOf(f)
+	local strata, level = f:GetFrameStrata(), f:GetFrameLevel()
+	return (not isS(strata) and STRATA[strata] or 3) * 100000 + (not isS(level) and level or 0)
+end
+
+-- one frame as a node. field: the parent's field holding it (or nil); path: its path (nil: none)
+local function Base(f, parent, i, depth, field, path)
 	local ty = f:GetObjectType()
-	if ty == "ScrollingMessageFrame" then return end      -- chat and the combat log: what other players say is no UI
 	local text, st, role, checked, selected = Scan(f, ty)
 	local x, y, w, h, sr = RectOf(f)
-	local strata, level = f:GetFrameStrata(), f:GetFrameLevel()
-	local n = { id = IdOf(f), depth = depth, type = ty, key = KeyOf(f, parent, i), text = text, role = role or ROLE[ty],
-		checked = checked, selected = selected, x = x, y = y, w = w, h = h, secret = (st or sr) and true or nil, frame = f,
-		z = (not isS(strata) and STRATA[strata] or 3) * 100000 + (not isS(level) and level or 0),
-		mouse = Yes(f:IsMouseEnabled()) or nil }
+	local n = { id = IdOf(f), depth = depth, type = ty, key = NameOf(f) or field or ("#" .. (i or 0)), path = path,
+		text = text, role = role or ROLE[ty], checked = checked, selected = selected, x = x, y = y, w = w, h = h,
+		secret = (st or sr) and true or nil, frame = f, z = ZOf(f), mouse = Yes(f:IsMouseEnabled()) or nil }
 	-- wholly outside the screen (the main action bar keeps its page arrows left of the edge): there, but not to be seen
 	if x and (x + w <= 0 or y + h <= 0 or x >= physW or y >= physH) then n.off = true end
 	if f.IsEnabled then
 		local enabled = f:IsEnabled()
 		if not isS(enabled) and not enabled then n.disabled = true end
 	end
-	out[#out + 1] = n
-	local kids = { f:GetChildren() }
-	for j = 1, #kids do Walk(kids[j], f, j, depth + 1, out) end
+	return n
 end
 
--- T:Adapter(name, fn): a panel's adapter. fn(node, frame) may set node.text and node.data from what the game knows
--- behind an icon, and answers "row" (the node is one line of a list: its children fold into it), "empty" (an empty
--- slot: counted, not listed) or nil. Adapters run in the order they were added, the first that answers wins.
-function T:Adapter(name, fn)
-	for i, a in ipairs(self.adapters) do
+local function Walk(f, parent, i, depth, out, field, path)
+	if #out >= MAX_NODES or depth > MAX_DEPTH then return end
+	if f:IsForbidden() or skip[f] or not Yes(f:IsShown()) then return end
+	if f:GetObjectType() == "ScrollingMessageFrame" then return end   -- chat and the combat log: what other players say is no UI
+	out[#out + 1] = Base(f, parent, i, depth, field, path)
+	local kids = { f:GetChildren() }
+	if #kids == 0 then return end
+	local fields = FieldMap(f)
+	for j = 1, #kids do
+		local k = kids[j]
+		local fk = fields[k]
+		local kp = NameOf(k) or (path and (fk and (path .. "." .. fk) or (path .. "[" .. j .. "]")))
+		Walk(k, f, j, depth + 1, out, fk, kp)
+	end
+end
+
+-- T:Adapter(name, fn, opts): a panel's adapter. fn(node, frame) may set node.label (what it calls the thing; node.text
+-- stays what the screen shows), node.data (game ids and raw values) and node.clicks, and answers "row" (the node is one
+-- line of a list: its children fold into it), "empty" (an empty slot: counted, listed only when asked) or nil.
+-- Adapters are asked in the order they were added, the first that answers wins; opts.before = another adapter's name
+-- puts this one just before it. Adding a name again replaces it (in its place, unless `before` moves it)
+function T:Adapter(name, fn, opts)
+	local list, entry = self.adapters, { name = name, fn = fn }
+	local before = type(opts) == "table" and opts.before or nil
+	for i, a in ipairs(list) do
 		if a.name == name then
-			self.adapters[i] = { name = name, fn = fn }
-			return
+			if not before then
+				list[i] = entry
+				return
+			end
+			table.remove(list, i)
+			break
 		end
 	end
-	self.adapters[#self.adapters + 1] = { name = name, fn = fn }
+	if before then
+		for i, a in ipairs(list) do
+			if a.name == before then
+				table.insert(list, i, entry)
+				return
+			end
+		end
+	end
+	list[#list + 1] = entry
 end
 
 local MONEY = { GoldDisplay = true, SilverDisplay = true, CopperDisplay = true }
@@ -218,7 +362,7 @@ local function Enrich(nodes)
 		for _, a in ipairs(T.adapters) do
 			local ok, what = pcall(a.fn, n, n.frame)
 			if ok and what then
-				if what == "row" then n.row, n.role = true, "row" elseif what == "empty" then n.empty = true end
+				if what == "row" then n.row, n.role = true, "row" elseif what == "empty" then n.empty, n.role = true, "row" end
 				Fold(nodes, i)
 				break
 			end
@@ -290,22 +434,32 @@ local function Occlude(nodes)
 end
 
 local function Sig(n)
-	return n.type .. "|" .. (n.text or "") .. "|" .. tostring(n.checked) .. (n.selected and "|S" or "")
-		.. (n.blocked and "|B" or "") .. (n.disabled and "|D|" or "|")
+	return n.type .. "|" .. (n.text or "") .. "|" .. (n.label or "") .. "|" .. tostring(n.checked)
+		.. (n.selected and "|S" or "") .. (n.blocked and "|B" or "") .. (n.disabled and "|D|" or "|")
 		.. (n.x and (n.x .. "," .. n.y .. "," .. n.w .. "," .. n.h) or "?")
+end
+
+-- one root read now, compared with nothing: { root, name, nodes }. What is read on demand goes through here, so asking
+-- never takes a change away from the watching (T:Read keeps that comparison)
+local function Gather(root)
+	physW, physH = GetPhysicalScreenSize()
+	local nodes = {}
+	local parent = root:GetParent()
+	local field = parent and FieldMap(parent)[root]
+	Walk(root, parent, parent and IndexOf(root, parent) or 0, 0, nodes, field, T:Path(root))
+	Enrich(nodes)
+	Occlude(nodes)
+	return { root = root, name = T:Name(root), nodes = nodes }
 end
 
 local prev = {}                              -- root id -> { node id -> its signature } of the last read
 
 -- T:Read(root): one root now: { root, name, nodes, ms, first, added, changed, removed } (added and changed are node
--- lists, against the read before; first: there was none)
+-- lists, against the read before; first: there was none). The watching's reader: each call moves the comparison on
 function T:Read(root)
 	local t0 = debugprofilestop and debugprofilestop() or 0
-	physW, physH = GetPhysicalScreenSize()
-	local nodes = {}
-	Walk(root, root:GetParent(), 0, 0, nodes)
-	Enrich(nodes)
-	Occlude(nodes)
+	local v = Gather(root)
+	local nodes = v.nodes
 	local rid = IdOf(root)
 	local was, cur = prev[rid], {}
 	local added, changed, removed, gone = {}, {}, 0, {}
@@ -325,8 +479,9 @@ function T:Read(root)
 		end
 	end
 	prev[rid] = cur
-	return { root = root, name = T:Name(root), nodes = nodes, first = was == nil, added = added, changed = changed,
-		removed = removed, gone = gone, ms = (debugprofilestop and debugprofilestop() or 0) - t0 }
+	v.first, v.added, v.changed, v.removed, v.gone = was == nil, added, changed, removed, gone
+	v.ms = (debugprofilestop and debugprofilestop() or 0) - t0
+	return v
 end
 
 function T:Forget(root) prev[IdOf(root)] = nil end
@@ -351,11 +506,13 @@ local function WindowLike(c)
 	return (Yes(c:IsMouseEnabled()) or select("#", c:GetChildren()) >= 4) and true or false
 end
 
--- a window by the game's own account: a panel it lays out or closes with Escape, a bag, or one with a close button
+-- a window by the game's own account: a panel it lays out or closes with Escape, a bag, one with a close button, or
+-- one an extension registered (T:Window, State.lua)
 local function Registered(c)
-	local name = c:GetName()
+	local name = NameOf(c)
 	if not name then return false end
 	if UIPanelWindows and UIPanelWindows[name] then return true end
+	if T.registry and T.registry[name] then return true end
 	if name:match("^ContainerFrame%d") then return true end
 	if c.CloseButton or _G[name .. "CloseButton"] then return true end
 	for _, special in ipairs(UISpecialFrames or {}) do
@@ -416,8 +573,10 @@ function T:Menu()
 	end
 end
 
-local W = { on = false, wins = {}, tops = {}, views = {}, acc = {}, ops = 0, subs = {}, pending = {} }
-T.watch = W                                   -- the watcher's state, for the inspector
+-- the watcher's state, for the inspector. marks: root -> the seq after which it last opened or changed (guide.tree's
+-- since)
+local W = { on = false, wins = {}, tops = {}, views = {}, acc = {}, ops = 0, subs = {}, pending = {}, marks = {} }
+T.watch = W
 
 -- the HUD: what is always on the screen and is no window (the action bars, the stance bar, the bags' bar, the unit
 -- frames), by the global name of its frame. T:Pin(name) adds one; T:Pinned() gives those showing now, in the order
@@ -472,40 +631,91 @@ function T:Windows()
 	return out
 end
 
+-- what State.lua knows of a window (T.WindowInfo): { interaction?, area?, esc, tabs? } or nil
+local function InfoOf(c)
+	if type(T.WindowInfo) ~= "function" then return end
+	local ok, info = pcall(T.WindowInfo, c)
+	if ok and type(info) == "table" then return info end
+end
+
 ------------------------------------------------------------------------------------------------------------------------
 -- as data for an agent
 
--- one node as plain data: { ref, type, role?, key, text?, rect?, checked?, selected?, disabled?, blocked?, secret?, data? }
+-- a node's data as told: an empty slot's says so (data.empty = true)
+local function DataOf(n)
+	if not n.empty then return n.data end
+	local d = {}
+	for k, v in pairs(n.data or {}) do d[k] = v end
+	d.empty = true
+	return d
+end
+
+-- one node as plain data: { ref, path?, type, role?, key, text?, label?, rect?, checked?, selected?, disabled?, blocked?,
+-- secret?, offscreen?, data? }
 local function Export(n)
-	local e = { ref = "ui:" .. n.id, type = n.type, role = n.role, key = n.key, text = n.text, checked = n.checked,
-		selected = n.selected, disabled = n.disabled, blocked = n.blocked, secret = n.secret, offscreen = n.off,
-		data = n.data }
+	local e = { ref = "ui:" .. n.id, path = n.path, type = n.type, role = n.role, key = n.key, text = n.text,
+		label = n.label, checked = n.checked, selected = n.selected, disabled = n.disabled, blocked = n.blocked,
+		secret = n.secret, offscreen = n.off, data = DataOf(n) }
 	if n.x then e.rect = { n.x, n.y, n.w, n.h } end
 	return e
 end
 T.Export = Export
 
--- whether a node is worth telling by default: a control (not an unnamed, textless one), a row, or a text of its own
-local function Telling(n)
-	if n.inRow or n.empty or n.off then return false end
+-- whether a node is worth telling by default: a control (not an unnamed, textless one), a row, or a text of its own.
+-- inc: what guide.tree's include adds (empty slots, nodes off the screen)
+local function Telling(n, inc)
+	if n.inRow then return false end
+	if n.empty then return inc and inc.empty or false end
+	if n.off and not (inc and inc.offscreen) then return false end
 	if n.row then return true end
-	if n.role then return n.text ~= nil or n.role == "edit" or n.key:sub(1, 1) ~= "#" end
-	return n.text ~= nil
+	local said = n.text ~= nil or n.label ~= nil
+	if n.role then return said or n.role == "edit" or n.key:sub(1, 1) ~= "#" end
+	return said
 end
 T.Telling = Telling
 
-local function ExportView(v, full, limit)
+-- a list of names as a set (guide.tree's fields and include take lists)
+local function Set(list)
+	if type(list) == "string" then return { [list] = true } end
+	if type(list) ~= "table" then return end
+	local s = {}
+	for k, v in pairs(list) do
+		if type(v) == "string" then s[v] = true elseif v == true and type(k) == "string" then s[k] = true end
+	end
+	return s
+end
+
+-- a view as data. o: { full, limit, brief, fields (a set), depth, inc (a set) }
+local function ExportView(v, o)
 	local nodes, rows, empty, more = {}, 0, 0, 0
 	for _, n in ipairs(v.nodes) do
 		if n.empty then empty = empty + 1 end
 		if n.row then rows = rows + 1 end
-		if full or Telling(n) then
-			if #nodes < limit then nodes[#nodes + 1] = Export(n) else more = more + 1 end
+		if not o.brief and (not o.depth or n.depth <= o.depth) and (o.full or Telling(n, o.inc)) then
+			if #nodes < o.limit then
+				local e = Export(n)
+				if o.fields then
+					local kept = { ref = e.ref }
+					for k in pairs(o.fields) do kept[k] = e[k] end
+					e = kept
+				end
+				nodes[#nodes + 1] = e
+			else
+				more = more + 1
+			end
 		end
 	end
 	local x, y, w, h = RectOf(v.root)
-	return { name = v.name, ref = "ui:" .. IdOf(v.root), rect = x and { x, y, w, h } or nil, count = #v.nodes, rows = rows,
-		empty = empty > 0 and empty or nil, more = more > 0 and more or nil, nodes = nodes }
+	local out = { name = v.name, ref = "ui:" .. IdOf(v.root), rect = x and { x, y, w, h } or nil, count = #v.nodes,
+		rows = rows, empty = empty > 0 and empty or nil, more = more > 0 and more or nil }
+	if not o.brief then out.nodes = nodes end
+	local info = InfoOf(v.root)
+	if info then
+		for k, val in pairs(info) do
+			if out[k] == nil then out[k] = val end
+		end
+	end
+	return out
 end
 
 -- T:Interact(): what in the world the game marks for interacting now (the icon over an NPC the character faces, a
@@ -555,42 +765,90 @@ function T:Interact()
 	return out
 end
 
--- T:Snapshot{ window?, full?, limit?, hud? }: the open windows now as plain data:
--- { v, screen = { w, h, unit }, interact?, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } },
---   hud? = { the same, one per pinned frame showing } }
+-- a state slot of State.lua (T:Soft, T:Interaction), false when there is none or it cannot be asked
+local function Slot(m)
+	if type(T[m]) ~= "function" then return false end
+	local ok, v = pcall(T[m], T)
+	if ok and v ~= nil then return v end
+	return false
+end
+
+-- T:Snapshot{ window?, full?, limit?, hud?, brief?, fields?, depth?, include?, since? }: the open windows now as plain
+-- data: { v, seq, screen = { w, h, unit }, soft, interaction, interact?, menu?, windows = { { name, ref, rect, count, rows,
+-- empty?, more?, nodes, ...T.WindowInfo } }, hud? = { the same, one per pinned frame showing } }
 -- window: only the one of that name (a pinned frame's too); full: every node, not only the telling ones; limit: nodes
--- per window (80, to 400); hud = false: leave the HUD out
+-- per window (80, to 400); hud = false: leave the HUD out; brief: windows without nodes; fields: a node keeps only
+-- these (and ref); depth: nodes that deep at most (the window is 0); include: "empty" lists empty slots, "offscreen"
+-- what lies outside the screen; since (while watching): only the windows opened or changed after that seq
 function T:Snapshot(o)
 	o = o or {}
-	local limit = max(1, min(tonumber(o.limit) or 80, 400))
+	local opt = { full = o.full, brief = o.brief, limit = max(1, min(tonumber(o.limit) or 80, 400)), fields = Set(o.fields),
+		depth = tonumber(o.depth), inc = Set(o.include) }
+	local since = W.on and tonumber(o.since) or nil
+	local function fresh(c)
+		if not since then return true end
+		local m = W.marks[c]
+		return m ~= nil and m > since
+	end
 	local pw, ph = GetPhysicalScreenSize()
-	local out = { v = T.VERSION, screen = { w = pw, h = ph, unit = ph / 768 * UIParent:GetEffectiveScale() }, windows = {} }
+	local out = { v = T.VERSION, seq = T.seq or 0, screen = { w = pw, h = ph, unit = ph / 768 * UIParent:GetEffectiveScale() },
+		soft = Slot("Soft"), interaction = Slot("Interaction"), player = Slot("Player"), windows = {} }
 	local menu = T:Menu()
 	if not o.window then out.interact = T:Interact() end
-	if menu and not o.window then out.menu = ExportView(T:Read(menu), o.full, limit) end
+	if menu and not o.window and fresh(menu) then out.menu = ExportView(Gather(menu), opt) end
 	local wins = T:Windows()
 	for i = #wins, 1, -1 do                    -- the newest first
 		local c = wins[i]
-		if c ~= menu and (not o.window or T:Name(c) == o.window) then
-			out.windows[#out.windows + 1] = ExportView(T:Read(c), o.full, limit)
+		if c ~= menu and (not o.window or T:Name(c) == o.window) and fresh(c) then
+			out.windows[#out.windows + 1] = ExportView(Gather(c), opt)
 		end
 	end
 	if o.hud ~= false then
 		for _, c in ipairs(T:Pinned()) do
-			if not o.window or T:Name(c) == o.window then
+			if (not o.window or T:Name(c) == o.window) and fresh(c) then
 				out.hud = out.hud or {}
-				out.hud[#out.hud + 1] = ExportView(T:Read(c), o.full, limit)
+				out.hud[#out.hud + 1] = ExportView(Gather(c), opt)
 			end
 		end
 	end
 	return out
 end
 
--- T:Find{ text?, role?, window? }: the nodes now whose text holds `text` (no case), of that role, in that window; at
--- most 20, each as Export gives it plus `window`; an exact text comes first
+-- whether frame a lies inside frame f (f itself is not)
+local function Within(a, f)
+	local p = a:GetParent()
+	for _ = 1, 60 do
+		if not p then return false end
+		if p == f then return true end
+		if p:IsForbidden() then return false end
+		p = p:GetParent()
+	end
+	return false
+end
+
+-- whether every field of want equals the one of data
+local function DataHas(data, want)
+	if type(data) ~= "table" then return false end
+	for k, v in pairs(want) do
+		if data[k] ~= v then return false end
+	end
+	return true
+end
+
+-- T:Find{ text?, role?, type?, path?, data?, interaction?, window? }: the nodes now whose text or label holds `text`
+-- (no case), of that role and type, inside the frame at `path` (not that frame), whose data has those fields equal, in a
+-- window of that interaction (T.WindowInfo), in that window; at most 20, each as Export gives it plus `window`; an
+-- exact text comes first. An empty slot is found only by its data
 function T:Find(q)
 	q = q or {}
-	local want = q.text and q.text:lower()
+	local want = type(q.text) == "string" and q.text:lower() or nil
+	local data = type(q.data) == "table" and q.data or nil
+	local under
+	if q.path then
+		under = T:Resolve(q.path)
+		if not under then return {} end
+	end
+	if not (want or q.role or q.type or under or data or q.interaction) then return {} end
 	local exact, rest = {}, {}
 	local roots = T:Pinned()                   -- searched last: the menu and the windows, newest first, come before
 	for _, c in ipairs(T:Windows()) do roots[#roots + 1] = c end
@@ -599,13 +857,19 @@ function T:Find(q)
 	for i = #roots, 1, -1 do
 		local c = roots[i]
 		local name = c == menu and "menu" or T:Name(c)
-		if not q.window or name == q.window then
-			for _, n in ipairs(T:Read(c).nodes) do
-				if not n.inRow and not n.empty and not n.off and (not q.role or n.role == q.role)
-					and (not want or (n.text and n.text:lower():find(want, 1, true))) and (want or q.role) then
+		local info = q.interaction and InfoOf(c)
+		if (not q.window or name == q.window) and (not q.interaction or (info and info.interaction == q.interaction))
+			and (not under or c == under or Within(under, c) or Within(c, under)) then
+			for _, n in ipairs(Gather(c).nodes) do
+				local text, label = n.text and n.text:lower(), n.label and n.label:lower()
+				if not n.inRow and not n.off and (not n.empty or data) and (not q.role or n.role == q.role)
+					and (not q.type or n.type == q.type)
+					and (not want or (text and text:find(want, 1, true)) or (label and label:find(want, 1, true)))
+					and (not under or Within(n.frame, under))
+					and (not data or DataHas(DataOf(n), data)) then
 					local e = Export(n)
 					e.window = name
-					if want and n.text:lower() == want then exact[#exact + 1] = e else rest[#rest + 1] = e end
+					if want and (text == want or label == want) then exact[#exact + 1] = e else rest[#rest + 1] = e end
 				end
 			end
 		end
@@ -613,6 +877,332 @@ function T:Find(q)
 	for _, e in ipairs(rest) do exact[#exact + 1] = e end
 	for i = #exact, 21, -1 do exact[i] = nil end
 	return exact
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- one node's facts, and what a pixel falls on
+
+-- the part two rectangles { x, y, w, h } share, or nil
+local function Inter(a, b)
+	local x, y = max(a[1], b[1]), max(a[2], b[2])
+	local w, h = min(a[1] + a[3], b[1] + b[3]) - x, min(a[2] + a[4], b[2] + b[4]) - y
+	if w <= 0 or h <= 0 then return end
+	return { x, y, w, h }
+end
+
+-- whether a frame cuts off what is drawn of its children outside it: a scroll frame always does, others when set to
+local function Clips(f)
+	if f:GetObjectType() == "ScrollFrame" then return true end
+	return Yes(Ask(f, "DoesClipChildren"))
+end
+
+-- where a frame takes the mouse, in pixels: its place less its hit insets
+local function HitRect(f, x, y, w, h)
+	local l, r, t, b = Ask(f, "GetHitRectInsets")
+	if type(l) ~= "number" or isS(l) or isS(r) or isS(t) or isS(b) then return { x, y, w, h } end
+	local s = f:GetEffectiveScale() * physH / 768
+	return { x + l * s, y + t * s, w - (l + (r or 0)) * s, h - (t + (b or 0)) * s }
+end
+
+-- every frame on the screen that takes the mouse, with the part of it the mouse can reach (cut by the screen and the
+-- frames that clip it) and its z; read once per question. The roots: UIParent's frames (a frame outside the windows
+-- still takes a click), the open menu and `extra`
+local function Targets(ctx, extra)
+	if ctx.targets then return ctx.targets end
+	local out, budget, seen = {}, MAX_TARGETS, {}
+	local function walk(f, clip)
+		if budget <= 0 or f:IsForbidden() or skip[f] or not Yes(f:IsShown()) then return end
+		budget = budget - 1
+		local x, y, w, h = RectOf(f)
+		local inner = clip
+		if x then
+			if Yes(f:IsMouseEnabled()) then
+				local r = Inter(clip, HitRect(f, x, y, w, h))
+				if r then out[#out + 1] = { f = f, r = r, z = ZOf(f), o = #out + 1 } end
+			end
+			if Clips(f) then inner = Inter(clip, { x, y, w, h }) end
+		end
+		if not inner or f:GetObjectType() == "ScrollingMessageFrame" then return end
+		local kids = { f:GetChildren() }
+		for i = 1, #kids do walk(kids[i], inner) end
+	end
+	local screen = { 0, 0, physW, physH }
+	local roots = Tops()
+	roots[#roots + 1] = T:Menu()
+	roots[#roots + 1] = extra
+	for _, c in ipairs(roots) do
+		if not seen[c] then
+			seen[c] = true
+			walk(c, screen)
+		end
+	end
+	ctx.targets = out
+	return out
+end
+
+-- the frame that takes a click at pixel (x, y): of those that take the mouse there, the one drawn on top (the greater
+-- z; at the same z the one read later, a child over its parent)
+local function Top(targets, x, y)
+	local best
+	for _, c in ipairs(targets) do
+		local r = c.r
+		if x >= r[1] and x < r[1] + r[3] and y >= r[2] and y < r[2] + r[4]
+			and (not best or c.z > best.z or (c.z == best.z and c.o > best.o)) then
+			best = c
+		end
+	end
+	return best and best.f
+end
+
+-- the points of a rectangle tried for a click, as fractions of it: the middle first, then outward
+local FRACS = {}
+for _, fx in ipairs({ 0.5, 0.25, 0.75, 0.1, 0.9 }) do
+	for _, fy in ipairs({ 0.5, 0.25, 0.75, 0.1, 0.9 }) do FRACS[#FRACS + 1] = { fx, fy } end
+end
+table.sort(FRACS, function(a, b)
+	local da, db = abs(a[1] - 0.5) + abs(a[2] - 0.5), abs(b[1] - 0.5) + abs(b[2] - 0.5)
+	if da ~= db then return da < db end
+	if a[2] ~= b[2] then return a[2] < b[2] end
+	return a[1] < b[1]
+end)
+
+local function Pixel(r, fx, fy)
+	local x = min(max(floor(r[1] + r[3] * fx), ceil(r[1])), ceil(r[1] + r[3]) - 1)
+	local y = min(max(floor(r[2] + r[4] * fy), ceil(r[2])), ceil(r[2] + r[4]) - 1)
+	return x, y
+end
+
+-- the frames inside f (a set), to tell quickly whether a click lands in it
+local function Inside(f)
+	local set, n = {}, 0
+	local function walk(p)
+		local kids = { p:GetChildren() }
+		for i = 1, #kids do
+			local k = kids[i]
+			if n < MAX_TARGETS and not set[k] then
+				set[k], n = true, n + 1
+				if not k:IsForbidden() then walk(k) end
+			end
+		end
+	end
+	walk(f)
+	return set
+end
+
+-- a point where a click lands on f or something inside it: tried in the visible part of f (when it takes the mouse) and
+-- of what takes the mouse inside it, the middle first. hit ({ x, y }) or nil; blocked: the first point tried was
+-- covered (what lies over the middle), or every one was
+local function Hit(f, ctx)
+	local targets = Targets(ctx, T:Root(f))
+	local inside = Inside(f)
+	local areas = {}
+	for _, c in ipairs(targets) do
+		if c.f == f then table.insert(areas, 1, c.r) elseif inside[c.f] then areas[#areas + 1] = c.r end
+	end
+	if #areas == 0 then return end                     -- nothing of it takes the mouse: a click goes through
+	local tries = 0
+	for _, r in ipairs(areas) do
+		for _, p in ipairs(FRACS) do
+			local x, y = Pixel(r, p[1], p[2])
+			local top = Top(targets, x, y)
+			if top == f or (top and inside[top]) then return { x, y }, tries > 0 end
+			tries = tries + 1
+			if tries >= MAX_TRIES then return nil, true end
+		end
+	end
+	return nil, true
+end
+
+-- the part of f that can be seen: its place cut by the frames above it that clip (a scroll frame) and by the screen
+local function ClipOf(f, x, y, w, h)
+	local r = Inter({ x, y, w, h }, { 0, 0, physW, physH })
+	local p = f:GetParent()
+	for _ = 1, 60 do
+		if not r or not p or p:IsForbidden() then break end
+		if Clips(p) then
+			local px, py, pw, ph = RectOf(p)
+			if px then r = Inter(r, { px, py, pw, ph }) end
+		end
+		p = p:GetParent()
+	end
+	return r
+end
+
+-- a frame as a node: the one its window's read gives (with what the adapters put on it, a row's text, what lies over
+-- it), or, for a frame no window shows, one of its own
+local function NodeOf(f, ctx)
+	if Yes(Ask(f, "IsVisible")) and not skip[f] then
+		local root = T:Root(f)
+		if root then
+			local map = ctx.reads[root]
+			if not map then
+				map = {}
+				for _, n in ipairs(Gather(root).nodes) do map[n.frame] = n end
+				ctx.reads[root] = map
+			end
+			if map[f] then return map[f] end
+		end
+	end
+	physW, physH = GetPhysicalScreenSize()
+	local parent = f:GetParent()
+	local n = Base(f, parent, parent and IndexOf(f, parent) or 0, 0, parent and FieldMap(parent)[f], T:Path(f))
+	Enrich({ n })
+	return n
+end
+
+local function Facts(f, ctx, depth)
+	local n = NodeOf(f, ctx)
+	local e = Export(n)
+	local hidden = false                       -- a fact the game keeps secret: left out, the node is `secret`
+	local function B(v)
+		if v == nil then return end
+		if isS(v) then
+			hidden = true
+			return
+		end
+		return v and true or false
+	end
+	local function N(v)
+		if isS(v) then
+			hidden = true
+			return
+		end
+		if type(v) == "number" then return v end
+	end
+	e.name = NameOf(f)
+	local parent = f:GetParent()
+	if parent then e.parent = T:Path(parent) end
+	e.children = select("#", f:GetChildren())
+	e.shown, e.visible = B(Ask(f, "IsShown")), B(Ask(f, "IsVisible"))
+	e.z = n.z
+	local scale = N(Ask(f, "GetEffectiveScale"))
+	if scale then e.scale = floor(scale * 1000 + 0.5) / 1000 end
+	e.blocked = nil
+	if n.x then
+		local clip = e.visible and ClipOf(f, n.x, n.y, n.w, n.h)
+		e.clip = clip or false
+		if clip then
+			local hit, blocked = Hit(f, ctx)
+			e.hit, e.blocked = hit, blocked or nil
+		end
+	end
+	e.mouse = { enabled = B(Ask(f, "IsMouseEnabled")), click = B(Ask(f, "IsMouseClickEnabled")),
+		wheel = B(Ask(f, "IsMouseWheelEnabled")) }
+	e.protected = B(Ask(f, "IsProtected"))
+	local scripts = {}
+	for _, s in ipairs(SCRIPTS) do
+		local fn = Ask(f, "GetScript", s)
+		if fn ~= nil and not isS(fn) then scripts[#scripts + 1] = s end
+	end
+	e.scripts = scripts
+	local keys = clicks[f] or n.clicks
+	if type(keys) == "table" then
+		local list = {}
+		for i, k in ipairs(keys) do list[i] = k end
+		e.clicks = list
+	end
+	if n.type == "EditBox" then
+		local password = B(Ask(f, "IsPassword")) or false
+		local ed = { focus = B(Ask(f, "HasFocus")) or false, max = N(Ask(f, "GetMaxLetters")),
+			numeric = B(Ask(f, "IsNumeric")) or false, multiline = B(Ask(f, "IsMultiLine")) or false, password = password }
+		if not password then
+			local t = Ask(f, "GetText")
+			if isS(t) then hidden = true elseif type(t) == "string" then ed.value = t end
+		end
+		e.edit = ed
+	elseif n.type == "Slider" then
+		local lo, hi = Ask(f, "GetMinMaxValues")
+		e.slider = { value = N(Ask(f, "GetValue")), min = N(lo), max = N(hi), step = N(Ask(f, "GetValueStep")) }
+	elseif n.type == "ScrollFrame" then
+		e.scroll = { offset = N(Ask(f, "GetVerticalScroll")), range = N(Ask(f, "GetVerticalScrollRange")) }
+	end
+	local tip = f.tooltipText
+	if isS(tip) then
+		hidden = true
+	elseif type(tip) == "string" and tip ~= "" then
+		e.tip = Clean(tip)
+	end
+	if hidden then e.secret = true end
+	if depth > 0 then
+		local kids, list = { f:GetChildren() }, {}
+		for i = 1, #kids do
+			local k = kids[i]
+			if ctx.kids < MAX_KIDS and not k:IsForbidden() and not skip[k] and k:GetObjectType() ~= "ScrollingMessageFrame" then
+				ctx.kids = ctx.kids + 1
+				list[#list + 1] = Facts(k, ctx, depth - 1)
+			end
+		end
+		e.kids = list
+	end
+	return e
+end
+
+local function Context()
+	physW, physH = GetPhysicalScreenSize()
+	return { reads = {}, kids = 0 }
+end
+
+-- T:Node(target, { depth? }): every fact of one frame (target: a path, "ui:<id>", a global name or the frame). Its
+-- node as guide.tree gives it, and name?, parent? (a path), children (how many), shown, visible, z, scale, clip? (the
+-- part that can be seen, false: none), hit? ([x, y]: a click there lands on it or inside it), blocked? (its middle is
+-- covered), mouse { enabled, click, wheel }, protected, scripts, clicks?, edit?, slider?, scroll?, tip?; depth 0-3:
+-- its children's facts in `kids`. nil and why when there is no such frame
+function T:Node(target, o)
+	local f = T:Resolve(target)
+	if not f then return nil, "no frame" end
+	if f:IsForbidden() then return nil, "forbidden" end
+	local depth = max(0, min(floor(tonumber(type(o) == "table" and o.depth or 0) or 0), 3))
+	return Facts(f, Context(), depth)
+end
+
+-- T:At(x, y): what a click at that pixel of the game window lands on, if it is in a window, the menu or the HUD:
+-- { node (as T:Node gives it), window (its name, "menu") }; false when it lands elsewhere or on nothing
+function T:At(x, y)
+	x, y = tonumber(x), tonumber(y)
+	if not x or not y then return false end
+	local ctx = Context()
+	local f = Top(Targets(ctx), x, y)
+	if not f then return false end
+	local menu, name = T:Menu(), nil
+	if menu and (f == menu or Within(f, menu)) then
+		name = "menu"
+	else
+		local root = T:Root(f)
+		if not root then return false end
+		if IsPinned(root) then
+			name = T:Name(root)
+		else
+			for _, c in ipairs(T:Windows()) do
+				if c == root then name = T:Name(root) end
+			end
+		end
+	end
+	if not name then return false end
+	return { node = Facts(f, ctx, 0), window = name }
+end
+
+-- the mouse buttons a button registers for, heard from now on (the game cannot be asked). The buttons' method table is
+-- shared by every button, so one hook hears them all; a check button may have a table of its own
+do
+	local seen = {}
+	for _, kind in ipairs({ "Button", "CheckButton" }) do
+		local ok, b = pcall(CreateFrame, kind)
+		local mt = ok and b and getmetatable(b)
+		local methods = mt and mt.__index
+		if type(methods) == "table" and not seen[methods] and type(methods.RegisterForClicks) == "function"
+			and hooksecurefunc then
+			seen[methods] = true
+			hooksecurefunc(methods, "RegisterForClicks", function(f, ...)
+				local keys = {}
+				for i = 1, select("#", ...) do
+					local k = select(i, ...)
+					if type(k) == "string" and not isS(k) then keys[#keys + 1] = k end
+				end
+				clicks[f] = keys
+			end)
+		end
+		if ok and b and b.Hide then b:Hide() end
+	end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -624,13 +1214,17 @@ end
 
 -- T:Subscribe(fn): fn(kind, info) while watching: "open" / "close" { window, name }, "menu" { open },
 -- "change" { window, name, view } (a root read anew and different), "op" { n, clicked } (a mouse press began one),
--- "interact" (what T:Interact gives, {} when nothing is marked any more)
+-- "interact" (what T:Interact gives, {} when nothing is marked any more). New code hears T:On (Changes.lua)
 function T:Subscribe(fn) W.subs[#W.subs + 1] = fn end
 
 local function Emit(kind, name, counts)
 	guide:Emit("ui", { kind = kind, window = name, op = W.ops, added = counts and counts[1] or nil,
 		removed = counts and counts[2] or nil, changed = counts and counts[3] or nil })
 end
+
+-- a root opened or changed now: guide.tree's since gives it to whoever read before this. No seq may have come yet
+-- (a window the game did not register opens without one), so it counts as after the last one
+local function Mark(c) W.marks[c] = (T.seq or 0) + 1 end
 
 -- what the game marks for interacting changed (W.near: the last one seen, for the inspector)
 local function Near(quiet)
@@ -645,13 +1239,14 @@ local function Near(quiet)
 end
 
 -- one root read; a change goes into this operation's account of the root, to the subscribers, and (gathered for half a
--- second) to the agent
+-- second) to the agent and the numbered stream
 local function Track(root, quiet)
 	local v = T:Read(root)
 	local same = not v.first and #v.added == 0 and #v.changed == 0 and v.removed == 0
 	if same and quiet and W.views[root] then return W.views[root] end
 	W.views[root] = v
 	if not v.first and not same then
+		Mark(root)
 		local acc = W.acc[root]
 		if not acc then
 			acc = { added = {}, changed = {}, removed = 0 }
@@ -678,10 +1273,15 @@ end
 
 local function AddWin(c)
 	if skip[c] or IsPinned(c) or not WindowLike(c) then return false end
+	local was = false
 	for i = #W.wins, 1, -1 do
-		if W.wins[i] == c then table.remove(W.wins, i) end
+		if W.wins[i] == c then
+			table.remove(W.wins, i)
+			was = true
+		end
 	end
 	W.wins[#W.wins + 1] = c
+	if not was then Mark(c) end                 -- a window now (a panel clicked): new to whoever read before
 	return true
 end
 
@@ -702,7 +1302,7 @@ local function Scan2(init)
 				end
 			end
 			T:Forget(c)
-			W.views[c], W.acc[c], W.pending[c] = nil, nil, nil
+			W.views[c], W.acc[c], W.pending[c], W.marks[c] = nil, nil, nil, nil
 			if not init and (was or IsPinned(c) or (c:GetName() and WindowLike(c))) then
 				if W.panel == c then W.panel = W.wins[#W.wins] end
 				Tell("close", { window = c, name = T:Name(c) })
@@ -716,6 +1316,7 @@ local function Scan2(init)
 			if Registered(c) and AddWin(c) then Track(c) end
 		elseif c:GetName() and (IsPinned(c) or AddWin(c)) then     -- a pinned frame showing up (a target taken) is told
 			T:Forget(c)
+			Mark(c)
 			if not IsPinned(c) then W.panel, W.openedOp = c, W.ops end   -- the window an operation opened stays current
 			Track(c)
 			Tell("open", { window = c, name = T:Name(c) })
@@ -724,8 +1325,12 @@ local function Scan2(init)
 	end
 	local m = T:Menu()
 	if m ~= W.menu then
+		if W.menu then W.marks[W.menu] = nil end
 		W.menu = m
-		if m then T:Forget(m) end
+		if m then
+			T:Forget(m)
+			Mark(m)
+		end
 		Tell("menu", { open = m ~= nil })
 		Emit("menu", m and "open" or "closed")
 	end
@@ -788,10 +1393,14 @@ local function Tick()
 	for _, c in ipairs(T:Pinned()) do Track(c, true) end
 	Scan2()
 	local now = GetTime()
-	for root, p in pairs(W.pending) do           -- a root's changes go to the agent half a second after the first
+	for root, p in pairs(W.pending) do           -- a root's changes go out half a second after the first
 		if now - p.at >= 0.5 then
 			W.pending[root] = nil
 			Emit("change", p.name, p)
+			if T.Note then
+				local item = T:Note("nodes", { window = p.name, added = p[1], removed = p[2], changed = p[3] })
+				if item and item.seq then W.marks[root] = item.seq end
+			end
 		end
 	end
 	if W.lease and now > W.lease then
@@ -803,10 +1412,13 @@ end
 local function Start()
 	if W.on then return end
 	W.on, W.wins, W.tops, W.views, W.acc, W.pending, W.panel, W.menu = true, {}, {}, {}, {}, {}, nil, nil
-	W.nearSig = nil
+	W.marks, W.nearSig = {}, nil
 	Near(true)
 	Scan2(true)
-	for _, c in ipairs(T:Pinned()) do Track(c, true) end
+	for _, c in ipairs(T:Pinned()) do
+		Track(c, true)
+		Mark(c)
+	end
 	W.ticker = C_Timer.NewTicker(max(0.2, min(tonumber(guide:Get("poll")) or 0.3, 2)), Tick)
 end
 
@@ -861,42 +1473,53 @@ guide:Event("ui", { doc = "while the UI is watched (the option, or guide.tree wi
 		name = "string", id = "number", cursor = "string", ready = "boolean" } })
 
 guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolean?", limit = "number?", watch = "number?",
-		hud = "boolean?" },
-	doc = "the UI now, as data: the open windows (the game's panels, bags, mail ...), newest first, and an open drop-down "
-		.. "menu. Each window {name, ref, rect, count, rows, empty?, more?, nodes}; each node {ref, type, role?, key, text?, "
-		.. "rect [x, y, w, h] in window pixels from the top-left, checked?, selected?, disabled?, blocked? (something "
-		.. "lies over it), secret? (unreadable), offscreen? (wholly outside the screen: only with full), data? (what is behind an icon: itemID, count, bag, slot, price ...)}. role: "
-		.. "button, edit, check, radio, slider, row (a line of a list: text is its cells joined). By default only the "
-		.. "telling nodes (controls, rows, texts); full = true gives every frame. window: only that one; limit: nodes per "
-		.. "window (80, up to 400; `more` says how many were left out). A ref goes to guide.highlight / note / tour as "
-		.. "`frame`. watch = seconds (up to 600): keep watching that long and emit guide.ui on changes. Only what is on "
-		.. "the screen is there: a scrolled list holds the lines showing. interact (when there is one): what in the "
-		.. "world the game marks for interacting, the icon over an NPC the character faces or a mailbox drawn brighter: "
-		.. "{name, kind (npc, object, player, pet), id? (the NPC's or the object's), cursor? (the icon by the game's "
-		.. "name: Pickup is a merchant's or an auctioneer's money bag, Speak, Quest, Mail), ready? (true: lit, near "
-		.. "enough to interact; false: grey, too far), secret?}; it is drawn in the world and has no rect. hud: what "
-		.. "is always on the screen, each given as a window is: the unit frames PlayerFrame, TargetFrame (the target's "
-		.. "target is a row in it) and FocusFrame (text: the name and level; data {unit, name, level, kind, id? (an "
-		.. "NPC's), class?, dead?}; health and power are secret), the action bars (a row per button that holds "
-		.. "something: text its spell, item or macro and its key in brackets; data {action (the slot), kind (spell, "
-		.. "item, macro ...), id, bind?, count?, usable = false?, cooldown? (seconds left)}), the stance bar (data "
-		.. "{stance, id}; selected: the one in use) and the bags' bar (a row per bag: data {bag, size, free}); hud = "
-		.. "false leaves it out, window = a pinned frame's name gives only that one",
+		hud = "boolean?", brief = "boolean?", fields = "table?", depth = "number?", include = "table?", since = "number?" },
+	doc = "the UI now: {v, seq, screen, soft, interaction, player (map, x, y, facing ..., as guide.state), "
+		.. "interact?, menu?, windows, hud?}. Windows newest first, each {name, ref, rect, count, rows, empty?, more?, nodes, interaction?, area?, esc?, tabs?}; node {ref, path, type, "
+		.. "role?, key, text? (on the screen), label? (an adapter's name for it), rect [x, y, w, h] (game window pixels, "
+		.. "top-left), checked?, selected?, disabled?, blocked?, secret?, offscreen?, data? (game ids, raw values)}. "
+		.. "Default: telling nodes only; full: all. window: one (a HUD part by name); limit: nodes per window (80, max "
+		.. "400); brief: no nodes; fields: keep these node fields; depth: max depth; include: [\"empty\", "
+		.. "\"offscreen\"]; since: only windows opened or changed after that seq (while watching); hud = false: no HUD; "
+		.. "watch = seconds: watch and emit guide.ui. A ref or path goes to guide.node / highlight. Only what is drawn "
+		.. "is there.",
 	run = function(_, a)
 		if a.watch then T:Lease(a.watch) end
 		return T:Snapshot(a)
 	end })
 
-guide:See("find", { title = L"FIND", args = { text = "string?", role = "string?", window = "string?" },
-	doc = "the nodes of the UI now whose text holds `text` (no case; an exact match first) and / or of `role` (button, "
-		.. "edit, check, radio, slider, row), in the open windows, an open menu and the HUD (window: only that one; a "
-		.. "menu is `menu`, a part of the HUD its name, as MainActionBar); at most 20, each as guide.tree gives a node, plus `window`. Give text or role. Use the `ref` as "
-		.. "`frame` of guide.highlight to show the player where it is; an empty answer: it is not on the screen (a list "
-		.. "not opened or scrolled away: ask the player, or point at what opens it)",
+guide:See("find", { title = L"FIND", args = { text = "string?", role = "string?", window = "string?", type = "string?",
+		path = "string?", data = "table?", interaction = "string?" },
+	doc = "nodes of the UI now (menu, windows, then HUD), at most 20, as guide.tree gives them plus `window`. text: in "
+		.. "text or label, no case, exact first; role: button, edit, check, radio, slider, row; type: the frame type; "
+		.. "path: under that frame; data: these fields equal ({itemID = 117}; finds empty slots too); interaction: in "
+		.. "windows of that interaction (Merchant); window: that one (`menu`, a HUD part). Empty: not on the screen.",
 	run = function(_, a)
-		if not a.text and not a.role then error("give text or role", 0) end
+		if not (a.text or a.role or a.type or a.path or a.data or a.interaction) then
+			error("give text, role, type, path, data or interaction", 0)
+		end
 		return T:Find(a)
 	end })
+
+guide:See("node", { title = L"NODE", args = { path = "string?", ref = "string?", depth = "number?" },
+	doc = "every fact of one frame (path, ref ui:<id> or global name): the node, name?, parent?, children, shown, "
+		.. "visible, z, scale, clip (the visible part; false: none), hit? ([x, y] where a click lands on it), blocked?, "
+		.. "mouse {enabled, click, wheel}, protected, scripts, clicks?, edit? {value?, focus, max, numeric, multiline, "
+		.. "password}, slider? {value, min, max, step}, scroll? {offset, range}, tip?; depth 0-3: children in kids.",
+	run = function(_, a)
+		local target = a.ref or a.path
+		if not target then error("give path or ref", 0) end
+		local node, why = T:Node(target, { depth = a.depth })
+		if not node then
+			error(("%s %s now (read guide.tree or guide.find again)"):format(why or "no frame", target), 0)
+		end
+		return node
+	end })
+
+guide:See("at", { title = L"AT", args = { x = "number", y = "number" },
+	doc = "what a click at pixel (x, y) of the game window lands on: the topmost frame taking the mouse there, in a "
+		.. "window, the menu or the HUD: {node (as guide.node), window}; false: elsewhere or nothing.",
+	run = function(_, a) return T:At(a.x, a.y) end })
 
 guide:Option("watch", { title = L"OPT_WATCH", kind = "boolean", default = false, hint = L"OPT_WATCH_HINT",
 	changed = function() T:Refresh() end })

@@ -1,0 +1,404 @@
+"""界面树的面板适配 (Adapters.lua of 界面指引) under Lua 5.1 in the mock client: what an adapter puts behind an icon
+(an adapter of another addon, bag slots, a merchant's goods and buy-back, the mailbox) and the HUD (the unit frames, the
+action bars, the stance bar, the bags' bar, the micro menu, the minimap) read like windows. An adapter's name for a
+thing is node.label, node.text stays the screen's: labels are read off the raw nodes (T:Read), so these tests do not
+hang on how the tree exports them."""
+import unittest
+
+from kitmock import Session, lupa, py
+
+# the same panel as test_guide_tree.py's (kept apart: each file is its own)
+SETUP = rb"""
+UIParent:SetSize(1024, 768)
+UIPanelWindows = { TestPanel = {} }
+function place(f, l, b, w, h) f.__rect = { l, b, w, h } return f end
+TestPanel = place(CreateFrame("Frame", "TestPanel", UIParent), 100, 200, 400, 300)
+TestPanel:EnableMouse(true)
+local title = TestPanel:CreateFontString()
+title:SetText("|cffffd100Test panel|r")
+local ok = place(CreateFrame("Button", "TestPanelOK", TestPanel), 120, 220, 80, 22)
+ok:SetText("OK")
+TestPanel.Search = place(CreateFrame("EditBox", nil, TestPanel), 120, 460, 200, 20)
+TestPanel.Search:SetText("sword")
+local cb = place(CreateFrame("CheckButton", "TestPanelCheck", TestPanel), 330, 460, 20, 20)
+cb:SetText("Usable only")
+cb:SetChecked(true)
+TestPanel.List = place(CreateFrame("Frame", nil, TestPanel), 120, 260, 360, 180)
+for i = 1, 3 do
+	local row = place(CreateFrame("Button", nil, TestPanel.List), 120, 440 - i * 30, 360, 28)
+	row:EnableMouse(true)
+	local name = place(CreateFrame("Frame", nil, row), 200, 440 - i * 30, 200, 28)
+	name:CreateFontString():SetText("Sword " .. i)
+	if i == 1 then
+		row.MoneyDisplay = place(CreateFrame("Frame", nil, row), 120, 440 - i * 30, 70, 28)
+		for _, part in ipairs({ { "GoldDisplay", "9" }, { "SilverDisplay", "22" }, { "CopperDisplay", "0" } }) do
+			local m = place(CreateFrame("Frame", nil, row.MoneyDisplay), 120, 440 - i * 30, 20, 28)
+			row.MoneyDisplay[part[1]] = m
+			m:CreateFontString():SetText(part[2])
+		end
+		row.rowData = { auctionID = 77, buyoutAmount = 92200, itemKey = { itemID = 15258, itemLevel = 65 }, other = {} }
+		local sel = row:CreateTexture()
+		sel:SetAtlas("auctionhouse-ui-row-select")
+	end
+end
+for slot = 2, 4, 2 do                               -- bag 0: slot 2 holds 12 Linen Cloth, slot 4 is empty
+	local b = place(CreateFrame("Button", nil, TestPanel), 400 + slot * 10, 220, 36, 36)
+	b:SetID(slot)
+	b.GetBagID = function() return 0 end
+	b.GetItemID = function() end
+end
+local hidden = place(CreateFrame("Button", "TestPanelHidden", TestPanel), 300, 220, 80, 22)
+hidden:SetText("Never")
+hidden:Hide()
+local chat = place(CreateFrame("ScrollingMessageFrame", "ChatFrame1", UIParent), 0, 0, 400, 150)
+chat:EnableMouse(true)
+chat:CreateFontString():SetText("[Someone]: psst")
+Other = place(CreateFrame("Frame", "OtherWindow", UIParent), 600, 300, 200, 200)
+Other:EnableMouse(true)
+Other:Hide()
+__menu = nil
+Menu = { GetManager = function() return { GetOpenMenu = function() return __menu end } end }
+-- a root's nodes as the adapters left them, the frame left out (T:Read's own nodes, before any export)
+function __raw(root)
+	local out = {}
+	for _, n in ipairs(WuxianKit.UITree:Read(root).nodes) do
+		out[#out + 1] = { key = n.key, label = n.label, text = n.text, data = n.data, clicks = n.clicks, role = n.role,
+			empty = n.empty, secret = n.secret, selected = n.selected }
+	end
+	return out
+end
+"""
+
+
+CLICKS = ["LeftButtonUp", "RightButtonUp"]
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class Adapters(unittest.TestCase):
+    def start(self):
+        s = Session(self)
+        s.lua.execute(b"__events = {} WuxianKit:On('*', function(topic, data) "
+                      b"__events[#__events + 1] = { topic = topic, data = data } end)")
+        s.lua.execute(SETUP)
+        s.login()
+        s.run(1)
+        self.addCleanup(lambda: self.assertEqual(s.errors(), []))
+        return s
+
+    def call(self, s, cap, args="{}"):
+        s.lua.execute(f"__answer = WuxianKit:Call({cap!r}, {args})".encode())
+        return py(s.g("__answer"))
+
+    def ui(self, s):
+        return [e["data"] for e in py(s.g("__events")) or [] if e["topic"] == "guide.ui"]
+
+    def raw(self, s, root):
+        """the nodes of a root (a global name) as the adapters left them, by key"""
+        return {n["key"]: n for n in py(s.lua.eval(f"__raw({root})".encode()))}
+
+    def panel(self, s, **kw):
+        args = ", ".join(f"{k} = {v}" for k, v in kw.items())
+        tree = self.call(s, "guide.tree", "{ " + args + " }")
+        return tree["windows"][0], {n["key"]: n for n in tree["windows"][0]["nodes"]}
+
+    def test_an_adapter(self):
+        # another addon's adapter: its name for the thing, its data, a row
+        s = self.start()
+        s.lua.execute(b"local b = place(CreateFrame('Button', 'TestPanelPet', TestPanel), 420, 300, 36, 36) "
+                      b"WuxianKit.UITree:Adapter('pets', function(node, frame) "
+                      b"  if node.key == 'TestPanelPet' then node.label, node.data = 'Wolf', { level = 12 } return 'row' end end)")
+        _, nodes = self.panel(s)
+        self.assertEqual((nodes["TestPanelPet"]["role"], nodes["TestPanelPet"]["data"]), ("row", {"level": 12}))
+        self.assertEqual(self.raw(s, "TestPanel")["TestPanelPet"]["label"], "Wolf")
+
+    def test_bag_slots(self):
+        # a bag slot: the item's name is the label, the count only in the data; an empty slot is counted, its data
+        # says which slot it is; both take the template's clicks
+        s = self.start()
+        s.lua.execute(b"local b = place(CreateFrame('Button', 'TestPanelSlot3', TestPanel), 460, 220, 36, 36) "
+                      b"b:SetID(3) b.GetBagID = function() return 0 end b.GetItemID = function() end "
+                      b"b:CreateFontString():SetText('8')")
+        raw = self.raw(s, "TestPanel")
+        slots = [n for n in raw.values() if (n.get("data") or {}).get("slot")]
+        full = {n["data"]["slot"]: n for n in slots}
+        self.assertEqual((full[2]["label"], full[2].get("text"), full[2]["data"], full[2]["clicks"], full[2]["role"]),
+                         ("Linen Cloth", None, {"bag": 0, "slot": 2, "itemID": 2589, "count": 12}, CLICKS, "row"))
+        self.assertEqual((full[3]["label"], full[3]["text"]), ("Linen Cloth", "8"))   # the screen's count stays its text
+        self.assertEqual((full[4].get("label"), full[4]["data"], full[4]["clicks"], full[4]["empty"]),
+                         (None, {"bag": 0, "slot": 4, "empty": True}, CLICKS, True))
+        win, nodes = self.panel(s)
+        self.assertEqual(win["empty"], 1)
+        self.assertEqual(sorted(n["data"]["slot"] for n in nodes.values() if (n.get("data") or {}).get("bag") == 0), [2, 3])
+
+    def test_a_merchant(self):
+        # a line of goods is a named frame holding a name, an icon button (its id is the index) and a price in buttons:
+        # the adapter makes it one row with what the game knows of the thing; its text stays the name on the screen,
+        # its label is the game's name, the prices are data; the icon button takes the clicks; an empty line stays out
+        s = self.start()
+        s.lua.execute(rb"""
+            local goods = { { name = "Light Shot", price = 10, stackCount = 200, numAvailable = -1, isUsable = true, isPurchasable = true },
+                { name = "|cff1eff00Hunter's Musket|r", price = 1324, stackCount = 1, numAvailable = 2, isUsable = false, isPurchasable = false },
+                { name = "Tabard", price = 0, stackCount = 1, numAvailable = -1, isUsable = true, isPurchasable = true, hasExtendedCost = true } }
+            C_MerchantFrame = { GetItemInfo = function(i) return goods[i] end, GetBuybackItemID = function(i) return 8170 end }
+            function GetMerchantItemID(i) return 2500 + i end
+            function GetMerchantItemCostInfo(i) return 1 end
+            function GetMerchantItemCostItem(i, k) return 1, 30, nil, "Honor" end
+            function GetNumBuybackItems() return 1 end
+            function GetBuybackItemInfo(i) if i == 1 then return "Rugged Leather", 1, 500, 20 end end
+            MerchantFrame = TestPanel
+            for i = 1, 4 do
+                local line = place(CreateFrame("Frame", "MerchantItem" .. i, TestPanel), 120, 400 - i * 20, 180, 18)
+                line:CreateFontString():SetText(goods[i] and goods[i].name or "")
+                local b = place(CreateFrame("Button", "MerchantItem" .. i .. "ItemButton", line), 120, 400 - i * 20, 18, 18)
+                b:SetID(i)
+                place(CreateFrame("Button", "MerchantItem" .. i .. "MoneyFrameCopperButton", line), 140, 400 - i * 20, 30, 10):SetText("10")
+            end
+            local back = place(CreateFrame("Frame", "MerchantBuyBackItem", TestPanel), 320, 220, 60, 40)
+            place(CreateFrame("Button", "MerchantBuyBackItemItemButton", back), 320, 220, 40, 40)
+        """)
+        def goods():
+            win, nodes = self.panel(s)
+            return win, {k: n["data"] for k, n in nodes.items() if n.get("role") == "row" and "Merchant" in k}
+        win, rows = goods()
+        self.assertEqual(rows["MerchantItem1"], {"merchant": 1, "itemID": 2501, "price": 10, "count": 200})
+        self.assertEqual(rows["MerchantItem2"], {"merchant": 2, "itemID": 2502, "price": 1324, "count": 1, "stock": 2,
+                                                 "usable": False, "purchasable": False})
+        self.assertEqual(rows["MerchantItem3"], {"merchant": 3, "itemID": 2503, "price": 0, "count": 1, "cost": "30 Honor"})
+        self.assertEqual(rows["MerchantBuyBackItem"], {"buyback": 1, "itemID": 8170, "price": 500, "count": 20})
+        self.assertNotIn("MerchantItem4", rows)
+        keys = [n["key"] for n in win["nodes"]]
+        self.assertNotIn("MerchantItem1ItemButton", keys)                           # folded into its row
+        self.assertNotIn("MerchantItem1MoneyFrameCopperButton", keys)
+        raw = self.raw(s, "TestPanel")
+        self.assertEqual({k: (raw[k].get("label"), raw[k].get("text")) for k in ("MerchantItem1", "MerchantItem2", "MerchantBuyBackItem")}, {
+            "MerchantItem1": ("Light Shot", "Light Shot"),                # the screen: the name the line shows
+            "MerchantItem2": ("Hunter's Musket", "Hunter's Musket"),
+            "MerchantBuyBackItem": ("Rugged Leather", None)})
+        self.assertEqual((raw["MerchantItem1ItemButton"]["clicks"], raw["MerchantBuyBackItemItemButton"]["clicks"]), (CLICKS, CLICKS))
+        self.assertNotIn("clicks", raw["MerchantItem1"])
+        # the buy-back tab: the same lines show what was sold
+        s.lua.execute(b"MerchantFrame.selectedTab = 2")
+        rows = goods()[1]
+        self.assertEqual(rows["MerchantItem1"], {"buyback": 1, "itemID": 8170, "price": 500, "count": 20})
+        self.assertNotIn("MerchantItem2", rows)
+        self.assertEqual(self.raw(s, "TestPanel")["MerchantItem1"]["label"], "Rugged Leather")
+
+    def test_the_mailbox(self):
+        # an inbox line is called by its subject, who sent it and the money are data; a letter's attachments and the
+        # ones being sent are named items with the count in the data; an empty attachment slot says which one it is
+        s = self.start()
+        s.lua.execute(rb"""
+            InboxFrame = { pageNum = 1, openMailID = 1 }
+            function GetInboxHeaderInfo(i) if i == 1 then return nil, nil, "Karus", "Your auction sold", 9500, 0, 3, 1, true end end
+            function GetInboxItem(m, a) if a == 1 then return "Linen Cloth", 2589, nil, 12 end end
+            function GetSendMailItem(a) if a == 2 then return "Copper Dagger", 7166, nil, 1 end end
+            local line = place(CreateFrame("Frame", "MailItem1", TestPanel), 120, 400, 300, 40)
+            line:CreateFontString():SetText("Your auction sold")
+            place(CreateFrame("Button", "MailItem1Button", line), 120, 400, 36, 36).index = 1
+            for i = 1, 2 do
+                place(CreateFrame("Button", "OpenMailAttachmentButton" .. i, TestPanel), 120 + i * 40, 300, 36, 36):SetID(i)
+                place(CreateFrame("Button", "SendMailAttachment" .. i, TestPanel), 120 + i * 40, 250, 36, 36)
+            end
+        """)
+        raw = self.raw(s, "TestPanel")
+        got = {k: (raw[k].get("label"), raw[k]["data"], raw[k]["role"] if not raw[k].get("empty") else "empty") for k in (
+            "MailItem1", "OpenMailAttachmentButton1", "OpenMailAttachmentButton2", "SendMailAttachment1", "SendMailAttachment2")}
+        self.assertEqual(got, {
+            "MailItem1": ("Your auction sold", {"mail": 1, "sender": "Karus", "subject": "Your auction sold", "items": 1,
+                                                "read": True, "money": 9500}, "row"),
+            "OpenMailAttachmentButton1": ("Linen Cloth", {"mail": 1, "attach": 1, "itemID": 2589, "count": 12}, "row"),
+            "OpenMailAttachmentButton2": (None, {"mail": 1, "attach": 2, "empty": True}, "empty"),
+            "SendMailAttachment1": (None, {"attach": 1, "empty": True}, "empty"),
+            "SendMailAttachment2": ("Copper Dagger", {"attach": 2, "itemID": 7166, "count": 1}, "row")})
+        self.assertEqual(raw["MailItem1"]["text"], "Your auction sold")
+
+    HUD = rb"""
+        -- the player's and the target's frame (the target's target inside it), an action bar of three buttons (a
+        -- spell, an item, an empty one), the bags' bar (the backpack and a slot with no bag)
+        function UnitExists(u) return u == "player" or (__target ~= nil and (u == "target" or u == "targettarget")) end
+        local name, guid, level = UnitName, UnitGUID, UnitLevel
+        function UnitName(u)
+            if u == "target" then return __target.name end
+            if u == "targettarget" then return "<secret>x" end
+            return name(u)
+        end
+        function UnitGUID(u)
+            if u == "target" then return "Creature-0-9735-1-4006220-3309-E71F4166AA" end
+            if u == "targettarget" then return "Player-1-00000002" end
+            return guid(u)
+        end
+        function UnitLevel(u) if u == "target" then return -1 end if u == "targettarget" then return 60 end return level(u) end
+        function UnitHealth(u) return "<secret>h" end
+        function UnitHealthMax(u) return 400 end
+        function UnitIsDeadOrGhost(u) return u == "target" end
+        PlayerFrame = place(CreateFrame("Button", "PlayerFrame", UIParent), 20, 660, 230, 100)
+        PlayerFrame.unit = "player"
+        PlayerFrame:EnableMouse(true)
+        TargetFrame = place(CreateFrame("Button", "TargetFrame", UIParent), 260, 660, 230, 100)
+        TargetFrame.unit = "target"
+        TargetFrame:EnableMouse(true)
+        TargetFrame:Hide()
+        local tot = place(CreateFrame("Button", "TargetFrameToT", TargetFrame), 380, 620, 120, 50)
+        tot.unit = "targettarget"
+        MainActionBar = place(CreateFrame("Frame", "MainActionBar", UIParent), 0, 0, 560, 45)
+        MainActionBar:EnableMouse(true)
+        for i = 1, 3 do
+            local box = place(CreateFrame("Frame", "MainActionBarButtonContainer" .. i, MainActionBar), (i - 1) * 46, 0, 45, 45)
+            local b = place(CreateFrame("CheckButton", "ActionButton" .. i, box), (i - 1) * 46, 0, 45, 45)
+            b.action, b.commandName = 72 + i, "ACTIONBUTTON" .. i
+            b:EnableMouse(true)
+            b:CreateFontString():SetText(tostring(i))           -- the key, as the button shows it
+        end
+        __actions = { [73] = { "spell", 78 }, [74] = { "item", 117 } }
+        function HasAction(slot) return __actions[slot] ~= nil end
+        function GetActionInfo(slot) local a = __actions[slot] if a then return a[1], a[2] end end
+        C_Spell.GetSpellName = function(id) return id == 78 and "Heroic Strike" or nil end
+        C_Item.GetItemNameByID = function(id) return id == 117 and "Tough Jerky" or nil end
+        function GetBindingKey(command) return command:match("%d+$") end
+        function GetActionCount(slot) return 5 end
+        -- the game's raw values: 73 cannot be used for want of rage and its target is out of range; 74 has no range
+        function IsUsableAction(slot) return slot == 74, slot == 73 end
+        function IsActionInRange(slot) if slot == 73 then return false end end
+        function GetActionCooldown(slot) if slot == 74 then return GetTime() - 2, 10 end return 0, 0 end
+        BagsBar = place(CreateFrame("Frame", "BagsBar", UIParent), 700, 0, 300, 45)
+        local pack = place(CreateFrame("Button", "MainMenuBarBackpackButton", BagsBar), 950, 0, 45, 45)
+        pack.GetBagID = function() return 0 end
+        pack.GetItemID = function() end
+        local none = place(CreateFrame("Button", "CharacterBag0Slot", BagsBar), 900, 0, 45, 45)
+        none.GetBagID = function() return 3 end
+        none.GetItemID = function() end
+        none:SetID(31)
+        C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end
+        C_Container.GetContainerNumFreeSlots = function(bag) return bag == 0 and 4 or 0 end
+        C_Container.GetBagName = function(bag) return bag == 0 and "Backpack" or nil end
+    """
+
+    def hud(self, s, **kw):
+        args = ", ".join(f"{k} = {v}" for k, v in kw.items())
+        tree = self.call(s, "guide.tree", "{ " + args + " }")
+        return tree, {h["name"]: h for h in tree.get("hud") or []}
+
+    def test_the_hud(self):
+        # what is always on the screen (the unit frames, the action bars, the bags' bar) is given beside the windows
+        s = self.start()
+        self.assertNotIn("hud", self.call(s, "guide.tree"))                         # none of it is there
+        s.lua.execute(self.HUD)
+        tree, hud = self.hud(s)
+        self.assertEqual([w["name"] for w in tree["windows"]], ["TestPanel"])       # no window among it
+        self.assertEqual(list(hud), ["PlayerFrame", "MainActionBar", "BagsBar"])    # the target's frame does not show
+        # the player's frame: who it shows (the name its label, the level only in the data); a health that cannot be
+        # read is left out
+        me = hud["PlayerFrame"]["nodes"][0]
+        self.assertEqual((me["key"], me["data"]), ("PlayerFrame", {
+            "unit": "player", "kind": "player", "name": "Wuxian Forever", "level": 8, "class": "PRIEST"}))
+        self.assertEqual(self.raw(s, "PlayerFrame")["PlayerFrame"]["label"], "Wuxian Forever")
+        # an action button: what it holds; its key and what changes all the time only in the data, as the game gives
+        # it (not usable, not enough power, out of range); an empty one counted
+        bar = hud["MainActionBar"]
+        rows = {n["key"]: n["data"] for n in bar["nodes"] if n.get("role") == "row"}
+        self.assertEqual(rows, {
+            "ActionButton1": {"action": 73, "kind": "spell", "id": 78, "bind": "1", "usable": False, "nopower": True,
+                              "inrange": False},
+            "ActionButton2": {"action": 74, "kind": "item", "id": 117, "bind": "2", "count": 5, "cooldown": 8}})
+        self.assertEqual((bar["rows"], bar["empty"]), (2, 1))
+        # the label is the name alone, the text what the button shows (its key); the empty one says which slot; all
+        # three take the template's clicks
+        raw = self.raw(s, "MainActionBar")
+        self.assertEqual({k: (raw[k].get("label"), raw[k].get("text"), raw[k]["clicks"]) for k in ("ActionButton1", "ActionButton2", "ActionButton3")}, {
+            "ActionButton1": ("Heroic Strike", "1", CLICKS), "ActionButton2": ("Tough Jerky", "2", CLICKS),
+            "ActionButton3": (None, "3", CLICKS)})
+        self.assertEqual((raw["ActionButton3"]["empty"], raw["ActionButton3"]["data"]), (True, {"action": 75, "bind": "3", "empty": True}))
+        # the bags' bar: a bag by its name, its size and free slots in the data; a slot with no bag is counted, says
+        # which bag it would be, and is no bag slot holding nothing
+        bags = hud["BagsBar"]
+        self.assertEqual([n["data"] for n in bags["nodes"] if n.get("role") == "row"], [{"bag": 0, "size": 16, "free": 4}])
+        self.assertEqual(bags["empty"], 1)
+        raw = self.raw(s, "BagsBar")
+        self.assertEqual(raw["MainMenuBarBackpackButton"]["label"], "Backpack")
+        self.assertEqual((raw["CharacterBag0Slot"]["empty"], raw["CharacterBag0Slot"]["data"]), (True, {"bag": 3, "empty": True}))
+        # one of it by name, none of it, and finding in it (after the windows)
+        tree, hud = self.hud(s, window="'MainActionBar'")
+        self.assertEqual((tree["windows"], list(hud)), ({}, ["MainActionBar"]))
+        self.assertNotIn("hud", self.call(s, "guide.tree", "{ hud = false }"))
+        found = [(n["window"], n["key"]) for n in self.call(s, "guide.find", "{ role = 'row' }")]
+        wins = [w for w, _ in found]
+        self.assertEqual(wins[:wins.count("TestPanel")], ["TestPanel"] * wins.count("TestPanel"))
+        self.assertIn(("MainActionBar", "ActionButton1"), found)
+        self.assertIn(("BagsBar", "MainMenuBarBackpackButton"), found)
+        # watching: a press on a bar counts as an operation, the bar does not become the current window; a target
+        # taken is told, its frame holding the target's target as a row (its name unreadable); so is the target lost
+        self.call(s, "guide.tree", "{ watch = 30 }")
+        s.lua.execute(b"__foci = { ActionButton1 }")
+        s.fire("GLOBAL_MOUSE_DOWN", b"LeftButton")
+        s.fire("GLOBAL_MOUSE_UP", b"LeftButton")
+        s.run(1)
+        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.ops")), 1)
+        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.panel:GetName()")), "TestPanel")
+        s.lua.execute(b"__target = { name = 'Karus' } TargetFrame:Show()")
+        s.run(1)
+        self.assertEqual(self.ui(s)[-1], {"kind": "open", "window": "TargetFrame", "op": 1})
+        target = self.hud(s)[1]["TargetFrame"]["nodes"]
+        self.assertEqual(target[0]["data"], {"unit": "target", "kind": "npc", "id": 3309, "name": "Karus", "level": -1,
+                                             "dead": True})
+        tot = [n for n in target if n["key"] == "TargetFrameToT"][0]
+        self.assertEqual((tot["role"], tot.get("text"), tot["secret"], tot["data"]),
+                         ("row", None, True, {"unit": "targettarget", "kind": "player", "level": 60}))
+        raw = self.raw(s, "TargetFrame")
+        self.assertEqual((raw["TargetFrame"]["label"], raw["TargetFrameToT"].get("label")), ("Karus", None))
+        s.lua.execute(b"__target = nil TargetFrame:Hide()")
+        s.run(1)
+        self.assertEqual(self.ui(s)[-1], {"kind": "close", "window": "TargetFrame", "op": 1})
+        # the inspector lists it after the windows (how it shows a label is the inspector's: not tested here)
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")
+        s.run(1)
+        text = s.g("WuxianKitUITreeInspector")[b"text"][b"text"].decode()
+        for part in ("== MainActionBar ==", "#78"):
+            self.assertIn(part, text)
+        self.assertLess(text.index("== TestPanel"), text.index("== MainActionBar =="))
+
+    # the stance bar, the micro menu and the minimap (UTF-8: the micro menu's tooltips are this client's)
+    MORE = """
+        StanceBar = place(CreateFrame("Frame", "StanceBar", UIParent), 0, 50, 90, 30)
+        for i = 1, 2 do place(CreateFrame("CheckButton", "StanceButton" .. i, StanceBar), (i - 1) * 31, 50, 30, 30) end
+        function GetShapeshiftFormInfo(i) return nil, i == 2, true, 2456 + i end
+        C_Spell.GetSpellName = function(id) return id == 2457 and "Battle Stance" or nil end
+        MicroMenuContainer = place(CreateFrame("Frame", "MicroMenuContainer", UIParent), 600, 50, 300, 40)
+        MicroMenu = place(CreateFrame("Frame", "MicroMenu", MicroMenuContainer), 600, 50, 300, 40)
+        for i, b in ipairs({ { "CharacterMicroButton", "角色信息 |cffffd200(C)|r" }, { "QuestLogMicroButton", "<secret>t" },
+            { "StoreMicroButton", "商城" } }) do
+            place(CreateFrame("Button", b[1], MicroMenu), 600 + (i - 1) * 30, 50, 28, 38).tooltipText = b[2]
+        end
+        MinimapCluster = place(CreateFrame("Frame", "MinimapCluster", UIParent), 820, 560, 200, 200)
+        MinimapCluster:EnableMouse(true)
+        UIPanelWindows.MinimapCluster = {}                -- what would make it a window: pinned, it is none
+        local zone = place(CreateFrame("Button", "MinimapZoneText", MinimapCluster), 840, 740, 160, 16)
+        zone:SetText("Elwynn Forest")
+    """.encode("utf-8")
+
+    def test_stances_micro_menu_minimap(self):
+        s = self.start()
+        s.lua.execute(self.MORE)
+        tree, hud = self.hud(s)
+        self.assertEqual([w["name"] for w in tree["windows"]], ["TestPanel"])        # the minimap is no window
+        self.assertEqual(list(hud), ["StanceBar", "MicroMenuContainer", "MinimapCluster"])
+        # a stance: its spell's name the label, the one in use selected; one with no readable name has no label
+        self.assertEqual([n["data"] for n in hud["StanceBar"]["nodes"] if n.get("role") == "row"],
+                         [{"stance": 1, "id": 2457}, {"stance": 2, "id": 2458}])
+        raw = self.raw(s, "StanceBar")
+        self.assertEqual([(raw[k].get("label"), raw[k].get("selected")) for k in ("StanceButton1", "StanceButton2")],
+                         [("Battle Stance", None), (None, True)])
+        # the micro menu: one row a button; the label is the tooltip without its key, the key data.bind; a tooltip
+        # with no key gives the name alone, a secret one nothing
+        self.assertEqual(hud["MicroMenuContainer"]["rows"], 3)
+        raw = self.raw(s, "MicroMenuContainer")
+        self.assertEqual({k: (raw[k].get("label"), raw[k].get("data"), raw[k]["role"]) for k in (
+            "CharacterMicroButton", "QuestLogMicroButton", "StoreMicroButton")}, {
+            "CharacterMicroButton": ("角色信息", {"bind": "C"}, "row"),
+            "QuestLogMicroButton": (None, None, "row"),
+            "StoreMicroButton": ("商城", None, "row")})
+        # the minimap: read like the rest of the HUD
+        self.assertIn("Elwynn Forest", [n.get("text") for n in hud["MinimapCluster"]["nodes"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

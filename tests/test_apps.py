@@ -202,7 +202,7 @@ class Basics(AppCase):
                 ("{ app = 'a', hear = { 'bus:app.other' } }", "cannot hear kit.* or app.*"),
                 ("{ app = 'a', hear = { 'bus:*' } }", "a bus source is a topic"),
                 ("{ app = 'a', hear = { 'game:nope' } }", "game:nope: a game source is a topic"),
-                ("{ app = 'a', hear = { 'radio:x' } }", "radio:x: no source radio (the sources: bus, chat, game, route)"),
+                ("{ app = 'a', hear = { 'radio:x' } }", "radio:x: no source radio (the sources: bus, chat, game, route, ui)"),
                 ("{ app = 'a', hear = { 'guild' } }", "guild: a hear entry is <source>:<what>"),
                 ("{ app = 'a', driver = 'prompt', prompt = 'a' }", "driver is agent (the default) or local"),
                 ("{ app = 'a', hear = 'chat:guild' }", "is a table"),

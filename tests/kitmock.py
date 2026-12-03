@@ -201,6 +201,31 @@ function __fire(event, ...)
 		if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
 	end
 end
+-- hooks as in the client: hooksecurefunc([table,] name, fn) runs fn after the function, HookScript after the script
+function hooksecurefunc(t, name, fn)
+	if type(t) == "string" then t, name, fn = _G, t, name end
+	local old = t[name]
+	if type(old) ~= "function" then error("hooksecurefunc: no function " .. tostring(name)) end
+	t[name] = function(...)
+		local r = { old(...) }
+		fn(...)
+		return unpack(r)
+	end
+end
+function Region:HookScript(k, fn)
+	local old = self.scripts[k]
+	self.scripts[k] = old and function(...) old(...) fn(...) end or fn
+end
+-- the keyboard focus (__focus), what the cursor holds (__cursor = { type, id, ... }), the interaction going on with an
+-- NPC or a thing (__interaction: a type's number), a panel's tabs (f.selectedTab)
+function GetCurrentKeyBoardFocus() return __focus end
+function GetCursorInfo() if __cursor then return unpack(__cursor) end end
+Enum = Enum or {}
+Enum.PlayerInteractionType = { None = 0, TradePartner = 1, Item = 2, Gossip = 3, QuestGiver = 4, Merchant = 5, TaxiNode = 6,
+	Trainer = 7, Banker = 8, GuildBanker = 10, Registrar = 11, Vendor = 12, MailInfo = 17, Auctioneer = 21, StableMaster = 22 }
+C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function(t) return __interaction == t end }
+function PanelTemplates_GetSelectedTab(f) return f.selectedTab end
+function PanelTemplates_SetTab(f, id) f.selectedTab = id end
 -- the tooltip: what it was asked to show ({ owner, link, shown })
 GameTooltip = setmetatable({ kind = "GameTooltip", shown = false, scripts = {}, events = {} }, Region)
 function GameTooltip:SetOwner(owner) self.owner, self.link = owner, nil end

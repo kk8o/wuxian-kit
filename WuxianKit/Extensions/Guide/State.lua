@@ -1,0 +1,690 @@
+-- 界面树的状态槽 (part of 界面指引): small state machines that hold only facts of the game, each moved by its own
+-- events and hooks (no timer): soft, interaction, windows, menu, popup, focus, cursor. Every change goes to the
+-- numbered stream (Changes.lua, T:Push). T:State() reads them all at once; the agent's guide.state is that.
+--
+--   soft         what the game marks for interacting (T:Interact)            PLAYER_SOFT_INTERACT_CHANGED
+--   interaction  { type, code, unit }: the game's interaction with an NPC     PLAYER_INTERACTION_MANAGER_FRAME_SHOW / HIDE
+--   windows      the registered windows open, first opened first             their OnShow / OnHide; PanelTemplates_SetTab
+--   menu         { open = true }                                              the menu manager's Open / Close methods
+--   popup        { which, text? }: the confirm dialog on top                  StaticPopup1-4 OnShow / OnHide
+--   focus        { path }: the edit box that has the keyboard                 OnEditFocusGained / Lost of the windows' boxes
+--   cursor       { type, id? }: what the cursor holds                         CURSOR_CHANGED
+--
+-- A slot with nothing is false. At load, when the guide is turned on and at PLAYER_ENTERING_WORLD every slot is read
+-- from the game as it is (no change is recorded then: nothing moved, we only looked).
+--
+-- Hooks are hooksecurefunc / HookScript only, and they only record: Blizzard's panels behave as they would without
+-- us (anything more taints them). A hook cannot be taken back: while the guide is off they do nothing, and turning it
+-- on again reads every slot anew. A yes / no of a frame may be a secret value: it goes through Yes(), as in Tree.lua.
+local Kit = WuxianKit
+local T = Kit.UITree
+local guide = Kit:Extension("guide")
+
+local L = Kit:Words {
+	zhCN = { STATE = "界面状态" },
+	enUS = { STATE = "UI state" },
+}
+
+local isS = issecretvalue or function() return false end
+local function Yes(v) return not isS(v) and v and true or false end
+local function Live(f) return T.Live(f) and true or false end
+
+local S = { soft = false, interaction = false, windows = {}, menu = false, popup = false, focus = false, cursor = false }
+T.state = S
+T.registry = T.registry or {}        -- name -> { interaction?, esc? }: frames T:Window made windows
+
+-- the interaction a window belongs to (by the names of Enum.PlayerInteractionType); T:Window's info may add more
+local INTERACTION = { MerchantFrame = "Merchant", MailFrame = "MailInfo", OpenMailFrame = "MailInfo",
+	AuctionHouseFrame = "Auctioneer", BankFrame = "Banker", GuildBankFrame = "GuildBanker", ClassTrainerFrame = "Trainer",
+	TaxiFrame = "TaxiNode", FlightMapFrame = "TaxiNode", GossipFrame = "Gossip", QuestFrame = "QuestGiver",
+	TradeFrame = "TradePartner", StableFrame = "StableMaster" }
+local POPUPS = 4
+
+-- two plain values alike (tables by their fields): a slot set to what it holds already is no change
+local function Same(a, b)
+	if a == b then return true end
+	if type(a) ~= "table" or type(b) ~= "table" then return false end
+	for k, v in pairs(a) do
+		if not Same(v, b[k]) then return false end
+	end
+	for k in pairs(b) do
+		if a[k] == nil then return false end
+	end
+	return true
+end
+
+local function Push(slot, from, to, extra)
+	if T.Push then T:Push(slot, from, to, extra) end
+end
+
+-- a slot takes a value; a different one is a change (quiet: a look at the game as it is, not recorded)
+local function Set(slot, value, quiet)
+	if value == nil then value = false end
+	local was = S[slot]
+	if Same(was, value) then return end
+	S[slot] = value
+	if not quiet then Push(slot, was, value) end
+end
+
+local function Text(v)                       -- a text as data, or nil (none, or secret: say so apart)
+	if type(v) == "string" and not isS(v) and v ~= "" then return T.Clean(v) end
+end
+
+-- a usable frame of that global name (a load-on-demand panel is nil until its addon loads)
+local function FrameOf(name)
+	local f = _G[name]
+	if type(f) ~= "table" or type(f.HookScript) ~= "function" or type(f.IsForbidden) ~= "function" then return end
+	if f:IsForbidden() then return end
+	return f
+end
+
+local function NameOf(f)
+	if type(f) ~= "table" or type(f.GetName) ~= "function" then return end
+	local ok, n = pcall(f.GetName, f)
+	if ok and type(n) == "string" and not isS(n) then return n end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- paths (T:Path is Tree.lua's; until it is there, the same rule here: a global name, a parent's field, the nth child)
+
+local function Fallback(f)
+	local tail = ""
+	for _ = 1, 40 do
+		local n = NameOf(f)
+		if n then return n .. tail end
+		local p = f:GetParent()
+		if not p or p:IsForbidden() then return end
+		local key
+		for k, v in pairs(p) do
+			if type(k) == "string" and not isS(v) and v == f then
+				key = k
+				break
+			end
+		end
+		if key then
+			tail = "." .. key .. tail
+		else
+			local kids, at = { p:GetChildren() }, 0
+			for i = 1, #kids do
+				if kids[i] == f then
+					at = i
+					break
+				end
+			end
+			tail = "[" .. at .. "]" .. tail
+		end
+		f = p
+	end
+end
+
+local function PathOf(f)
+	if T.Path then
+		local ok, p = pcall(T.Path, T, f)
+		if ok and type(p) == "string" then return p end
+	end
+	local ok, p = pcall(Fallback, f)
+	return ok and p or nil
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- soft, interaction, cursor
+
+local function ReadSoft()
+	local ok, it = pcall(T.Interact, T)
+	return ok and it or false
+end
+
+local typeNames                              -- code -> name of Enum.PlayerInteractionType (made once: the enum is fixed)
+local function TypeName(code)
+	if not typeNames then
+		local e = Enum and Enum.PlayerInteractionType
+		if type(e) ~= "table" then return end
+		typeNames = {}
+		for name, v in pairs(e) do
+			if type(v) == "number" and (not typeNames[v] or name < typeNames[v]) then typeNames[v] = name end
+		end
+	end
+	return typeNames[code]
+end
+
+-- who the interaction is with: the unit "npc" (an NPC, or what the game puts there for a thing of the world)
+local function Partner()
+	local u = {}
+	local guid = UnitGUID and UnitGUID("npc")
+	if isS(guid) then
+		u.secret = true
+	elseif type(guid) == "string" and guid ~= "" then
+		u.guid = guid
+		u.kind, u.id = T.Guid(guid)
+	end
+	local name = UnitName and UnitName("npc")
+	if isS(name) then u.secret = true elseif type(name) == "string" and name ~= "" then u.name = name end
+	return u
+end
+
+local function Interaction(code)
+	return { type = TypeName(code), code = code, unit = Partner() }
+end
+
+-- the interaction going on, asked type by type. Gossip goes on beside the panel it led to (a merchant's chat, then
+-- its goods): another type wins over it
+local function ReadInteraction()
+	local e = Enum and Enum.PlayerInteractionType
+	local ask = C_PlayerInteractionManager and C_PlayerInteractionManager.IsInteractingWithNpcOfType
+	if type(e) ~= "table" or type(ask) ~= "function" then return false end
+	local codes, seen = {}, {}
+	for _, v in pairs(e) do
+		if type(v) == "number" and v > 0 and not seen[v] then
+			seen[v] = true
+			codes[#codes + 1] = v
+		end
+	end
+	table.sort(codes)
+	local pick
+	for _, c in ipairs(codes) do
+		local ok, yes = pcall(ask, c)
+		if ok and Yes(yes) then
+			if c ~= e.Gossip then
+				pick = c
+				break
+			end
+			pick = pick or c
+		end
+	end
+	return pick and Interaction(pick) or false
+end
+
+-- the first two values of GetCursorInfo: what kind of thing the cursor holds, and its id (an item's, money's amount ...)
+local function ReadCursor()
+	if type(GetCursorInfo) ~= "function" then return false end
+	local ok, kind, id = pcall(GetCursorInfo)
+	if not ok or kind == nil then return false end
+	if isS(kind) then return { secret = true } end
+	local v = { type = kind }
+	if isS(id) then
+		v.secret = true
+	elseif type(id) == "number" or type(id) == "string" then
+		v.id = id
+	end
+	return v
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- focus
+
+local function ReadFocus(except)
+	local f = type(GetCurrentKeyBoardFocus) == "function" and GetCurrentKeyBoardFocus()
+	if type(f) ~= "table" or f == except or type(f.IsForbidden) ~= "function" or f:IsForbidden() then return false end
+	return { path = PathOf(f) }
+end
+
+local function Gained(box)
+	if guide.active then Set("focus", { path = PathOf(box) }) end
+end
+
+-- a box lost the keyboard: to another box (the game may say so already), else to none. Another box that gained it
+-- first keeps the slot
+local function Lost(box)
+	if not guide.active then return end
+	local now = ReadFocus(box)
+	if now then
+		Set("focus", now)
+	elseif S.focus and S.focus.path == PathOf(box) then
+		Set("focus", false)
+	end
+end
+
+local boxes = setmetatable({}, { __mode = "k" })     -- edit boxes whose focus is heard
+local walked = setmetatable({}, { __mode = "k" })    -- windows whose edit boxes were looked for (once, at first show)
+
+local function HookBoxes(root)
+	if walked[root] then return end
+	walked[root] = true
+	local n = 0
+	local function walk(f, depth)
+		n = n + 1
+		if depth > 14 or n > 3000 or f:IsForbidden() then return end
+		if f:GetObjectType() == "EditBox" and not boxes[f] then
+			boxes[f] = true
+			f:HookScript("OnEditFocusGained", Gained)
+			f:HookScript("OnEditFocusLost", Lost)
+		end
+		local kids = { f:GetChildren() }
+		for i = 1, #kids do walk(kids[i], depth + 1) end
+	end
+	local ok, err = pcall(walk, root, 0)
+	if not ok then geterrorhandler()(err) end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- windows
+
+local function Special(name)
+	if type(UISpecialFrames) ~= "table" then return false end
+	for _, n in ipairs(UISpecialFrames) do
+		if n == name then return true end
+	end
+	return false
+end
+
+local function Attr(f, key)
+	if type(f.GetAttribute) ~= "function" then return end
+	local ok, v = pcall(f.GetAttribute, f, key)
+	if ok and not isS(v) then return v end
+end
+
+-- a panel's tabs: { selected (false: unknown), of, names (each tab button's text, false when it has none) }
+local function Tabs(f, name)
+	local n = f.numTabs
+	if type(n) ~= "number" or isS(n) or n < 1 then return end
+	local sel = false
+	if type(PanelTemplates_GetSelectedTab) == "function" then
+		local ok, s = pcall(PanelTemplates_GetSelectedTab, f)
+		if ok and type(s) == "number" and not isS(s) then sel = s end
+	end
+	local names = {}
+	for i = 1, n do
+		local b = (type(f.Tabs) == "table" and f.Tabs[i]) or (name and _G[name .. "Tab" .. i])
+		local text = false
+		if type(b) == "table" and type(b.GetText) == "function" then
+			local ok, t = pcall(b.GetText, b)
+			text = ok and Text(t) or false
+		end
+		names[i] = text
+	end
+	return { selected = sel, of = n, names = names }
+end
+
+-- T.WindowInfo(frame): what the game says of any frame as a window: { interaction?, area?, esc, tabs? }; nil when it is
+-- no frame (or forbidden). A frame's global name also does.
+--   interaction  the interaction it belongs to (the built-in table, or what T:Window was told)
+--   area         UIPanelWindows[name].area ("left", "center", "doublewide" ...); a panel that declares its layout by
+--                attributes (UIPanelLayout-area) instead
+--   esc          whether Escape closes it: a UI panel (UIPanelWindows, or UIPanelLayout-defined), UISpecialFrames, a
+--                confirm dialog, a bag, or T:Window said so
+--   tabs         { selected, of, names }: numTabs, PanelTemplates_GetSelectedTab, the tab buttons' texts
+function T.WindowInfo(f)
+	if type(f) == "string" then f = _G[f] end
+	if type(f) ~= "table" or type(f.IsForbidden) ~= "function" or f:IsForbidden() then return nil end
+	local name = NameOf(f)
+	local reg = name and T.registry[name]
+	local panel = name and type(UIPanelWindows) == "table" and UIPanelWindows[name]
+	local out = { esc = false }
+	out.interaction = reg and reg.interaction or name and INTERACTION[name] or nil
+	if type(panel) == "table" and type(panel.area) == "string" then
+		out.area = panel.area
+	else
+		local a = Attr(f, "UIPanelLayout-area")
+		if type(a) == "string" then out.area = a end
+	end
+	if panel or Attr(f, "UIPanelLayout-defined") or (reg and reg.esc)
+		or (name and (Special(name) or name:match("^StaticPopup%d+$") or name:match("^ContainerFrame%d+$")
+			or name == "ContainerFrameCombinedBags")) then
+		out.esc = true
+	end
+	out.tabs = Tabs(f, name)
+	return out
+end
+
+-- a window as the slot holds it: { name, interaction?, area?, esc, tab? }
+local function Entry(f, name)
+	local info = T.WindowInfo(f) or { esc = false }
+	return { name = name, interaction = info.interaction, area = info.area, esc = info.esc,
+		tab = info.tabs and info.tabs.selected or nil }
+end
+
+local function IndexOf(name)
+	for i, w in ipairs(S.windows) do
+		if w.name == name then return i end
+	end
+end
+
+local function Opened(f, name, quiet)
+	if IndexOf(name) then return end
+	HookBoxes(f)
+	local e = Entry(f, name)
+	S.windows[#S.windows + 1] = e
+	if not quiet then Push("windows", false, e, { name = name }) end
+end
+
+local function Closed(name)
+	local i = IndexOf(name)
+	if not i then return end
+	local e = table.remove(S.windows, i)
+	Push("windows", e, false, { name = name })
+end
+
+-- a window's entry read anew (its tab changed, T:Window told more): one change when it differs
+local function Renew(f, name)
+	local i = IndexOf(name)
+	if not i then return end
+	local old, new = S.windows[i], Entry(f, name)
+	if Same(old, new) then return end
+	S.windows[i] = new
+	Push("windows", old, new, { name = name })
+end
+
+local hooked = {}                            -- name -> the frame its OnShow / OnHide are hooked on
+
+-- hooks a registered window: the frame, and whether it was hooked just now
+local function Hook(name)
+	local f = FrameOf(name)
+	if not f or hooked[name] == f then return f, false end
+	hooked[name] = f
+	f:HookScript("OnShow", function(self)
+		if guide.active then Opened(self, name) end
+	end)
+	f:HookScript("OnHide", function(self)
+		if not guide.active then return end
+		-- OnHide also comes when only a parent hid (the whole UI put away with Alt+Z): the window is still open
+		if Yes(self:IsShown()) then return end
+		Closed(name)
+	end)
+	return f, true
+end
+
+-- every registered window's name: the game's panels, its special frames, the bags, the built-in table, T:Window's
+local function Names()
+	local out, seen = {}, {}
+	local function add(n)
+		if type(n) == "string" and not seen[n] then
+			seen[n] = true
+			out[#out + 1] = n
+		end
+	end
+	if type(UIPanelWindows) == "table" then
+		for n in pairs(UIPanelWindows) do add(n) end
+	end
+	if type(UISpecialFrames) == "table" then
+		for _, n in ipairs(UISpecialFrames) do add(n) end
+	end
+	for i = 1, 13 do add("ContainerFrame" .. i) end
+	add("ContainerFrameCombinedBags")                  -- the bags as one window (the client's default)
+	for n in pairs(INTERACTION) do add(n) end
+	for n in pairs(T.registry) do add(n) end
+	table.sort(out)
+	return out
+end
+
+-- the windows open now: those listed keep their order, those found open are added after them
+local function ReadWindows()
+	local list = {}
+	for _, w in ipairs(S.windows) do
+		local f = hooked[w.name]
+		if f and Live(f) then list[#list + 1] = Entry(f, w.name) end
+	end
+	local function listed(name)
+		for _, w in ipairs(list) do
+			if w.name == name then return true end
+		end
+	end
+	for _, name in ipairs(Names()) do
+		local f = hooked[name]
+		if f and Live(f) and not listed(name) then
+			HookBoxes(f)
+			list[#list + 1] = Entry(f, name)
+		end
+	end
+	for i = #S.windows, 1, -1 do S.windows[i] = nil end
+	for i, w in ipairs(list) do S.windows[i] = w end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- menu and popup
+
+local menuHooked = false
+local menus = setmetatable({}, { __mode = "k" })     -- menu frames whose OnHide is heard
+
+local MenuMoved
+local function ReadMenu()
+	local m = T:Menu()
+	if m and not menus[m] and type(m.HookScript) == "function" then
+		menus[m] = true
+		m:HookScript("OnHide", function() MenuMoved() end)   -- a menu closed by a click elsewhere, without CloseMenu
+	end
+	-- visible, not only shown: a menu may close by its parent hiding, and a child stays "shown" then
+	return m and Yes(m:IsVisible()) and { open = true } or false
+end
+-- read now, and once more next frame: when a menu hides (a click elsewhere), the manager still holds it as open until it
+-- has finished closing (seen in the game: the slot stayed open while IsAnyMenuOpen said no)
+local later = false
+function MenuMoved()
+	if not guide.active then return end
+	Set("menu", ReadMenu())
+	if not later and C_Timer then
+		later = true
+		C_Timer.After(0, function()
+			later = false
+			if guide.active then Set("menu", ReadMenu()) end
+		end)
+	end
+end
+
+local function HookMenu()
+	if menuHooked then return end
+	local mgr = Menu and type(Menu.GetManager) == "function" and Menu.GetManager()
+	if type(mgr) ~= "table" then return end
+	menuHooked = true
+	for _, m in ipairs({ "OpenMenu", "OpenContextMenu", "CloseMenu", "CloseMenus" }) do
+		if type(mgr[m]) == "function" then hooksecurefunc(mgr, m, MenuMoved) end
+	end
+end
+
+local popOrder = {}                          -- the confirm dialogs showing, the latest last
+local popHooked = {}
+
+local function PopupValue(f)
+	local v = {}
+	local which = f.which
+	if isS(which) then v.secret = true elseif type(which) == "string" then v.which = which end
+	local fs = f.text or f.Text or _G[(NameOf(f) or "") .. "Text"]
+	if type(fs) ~= "table" and type(f.GetTextFontString) == "function" then
+		local ok, x = pcall(f.GetTextFontString, f)
+		fs = ok and x or nil
+	end
+	if type(fs) == "table" and type(fs.GetText) == "function" then
+		local ok, t = pcall(fs.GetText, fs)
+		if ok and isS(t) then v.secret = true elseif ok then v.text = Text(t) end
+	end
+	return v
+end
+
+-- the dialog on top: the latest shown that still shows; read cold (no order known), the first by number
+local function ReadPopup()
+	for i = #popOrder, 1, -1 do
+		if Live(popOrder[i]) then return PopupValue(popOrder[i]) end
+	end
+	for i = 1, POPUPS do
+		local f = FrameOf("StaticPopup" .. i)
+		if f and Live(f) then return PopupValue(f) end
+	end
+	return false
+end
+
+local function Unorder(f)
+	for i = #popOrder, 1, -1 do
+		if popOrder[i] == f then table.remove(popOrder, i) end
+	end
+end
+
+local function HookPopups()
+	for i = 1, POPUPS do
+		local f = FrameOf("StaticPopup" .. i)
+		if f and not popHooked[f] then
+			popHooked[f] = true
+			f:HookScript("OnShow", function(self)
+				if not guide.active then return end
+				Unorder(self)
+				popOrder[#popOrder + 1] = self
+				Set("popup", ReadPopup())
+			end)
+			f:HookScript("OnHide", function(self)
+				if not guide.active or Yes(self:IsShown()) then return end
+				Unorder(self)
+				Set("popup", ReadPopup())
+			end)
+		end
+	end
+	-- a dialog already showing may be given another kind or text without hiding first
+	if not popHooked.show and type(StaticPopup_Show) == "function" then
+		popHooked.show = true
+		hooksecurefunc("StaticPopup_Show", function()
+			if guide.active then Set("popup", ReadPopup()) end
+		end)
+	end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- hooking and reading it all
+
+-- hooks what is there to hook (a load-on-demand panel once its addon loaded). quiet: only hook; else a window that
+-- turns out to be open already is a change (it opened before we could hear it)
+local function HookAll(quiet)
+	HookMenu()
+	HookPopups()
+	for _, name in ipairs(Names()) do
+		local f, new = Hook(name)
+		if new and not quiet and guide.active and Live(f) then Opened(f, name) end
+	end
+end
+
+-- every slot from the game as it is now; not recorded
+local function Resync()
+	HookAll(true)
+	S.soft = ReadSoft()
+	S.interaction = ReadInteraction()
+	ReadWindows()
+	S.menu = ReadMenu()
+	for i = #popOrder, 1, -1 do popOrder[i] = nil end
+	S.popup = ReadPopup()
+	S.focus = ReadFocus()
+	S.cursor = ReadCursor()
+end
+
+if type(PanelTemplates_SetTab) == "function" then
+	hooksecurefunc("PanelTemplates_SetTab", function(f)
+		if not guide.active then return end
+		local name = NameOf(f)
+		if name and hooked[name] == f then Renew(f, name) end
+	end)
+end
+
+local function Valid(event) return not C_EventUtils or C_EventUtils.IsEventValid(event) end
+
+local entered = false                       -- the first PLAYER_ENTERING_WORLD came: loading is over
+guide:On("PLAYER_ENTERING_WORLD", function()
+	entered = true
+	Resync()
+end)
+-- a load-on-demand panel (the auction house, the trainer ...) is there once its addon loaded; while the UI still loads,
+-- what is found open is the state as it is, no change
+guide:On("ADDON_LOADED", function() HookAll(not entered) end)
+if Valid("PLAYER_SOFT_INTERACT_CHANGED") then
+	guide:On("PLAYER_SOFT_INTERACT_CHANGED", function() Set("soft", ReadSoft()) end)
+end
+if Valid("PLAYER_INTERACTION_MANAGER_FRAME_SHOW") then
+	guide:On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, _, code)
+		if type(code) == "number" then Set("interaction", Interaction(code)) end
+	end)
+end
+if Valid("PLAYER_INTERACTION_MANAGER_FRAME_HIDE") then
+	-- only the interaction it names ends: a new one may have begun before the old one's HIDE
+	guide:On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, _, code)
+		if S.interaction and (code == nil or S.interaction.code == code) then Set("interaction", false) end
+	end)
+end
+if Valid("CURSOR_CHANGED") then
+	guide:On("CURSOR_CHANGED", function() Set("cursor", ReadCursor()) end)
+end
+-- the guide turned on again: what happened while it was off was not heard, so every slot is read anew
+Kit:On("kit.extension", function(_, d)
+	if type(d) == "table" and d.id == "guide" and d.on then Resync() end
+end)
+
+------------------------------------------------------------------------------------------------------------------------
+-- the interface
+
+-- T:State(): every slot now, and the number of the last change
+function T:State()
+	local wins = {}
+	for i, w in ipairs(S.windows) do wins[i] = w end
+	return { seq = T.seq or 0, soft = S.soft, interaction = S.interaction, windows = wins, menu = S.menu, popup = S.popup,
+		focus = S.focus, cursor = S.cursor }
+end
+
+function T:Soft() return S.soft end
+function T:Interaction() return S.interaction end
+
+-- a number of the game, rounded, or nil (none, or secret: the game hides it inside instances)
+local function Num(v, places)
+	if v == nil or isS(v) or type(v) ~= "number" then return nil end
+	local m = 10 ^ (places or 0)
+	return math.floor(v * m + 0.5) / m
+end
+
+-- T:Player(): where the player is and faces, read now (not a slot: it changes all the time a player moves, and no event
+-- says so). { map?, zone?, subzone?, x?, y? (the map's 0-100, as the map shows them), facing? (radians: 0 north, growing
+-- to the left, as GetPlayerFacing), world? { x, y, map } (UnitPosition: yards; x grows north, y grows west), moving,
+-- speed? (yards a second), mounted, flying, swimming, instance? }. Inside an instance the game may hide some of them
+function T:Player()
+	local out = {}
+	local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+	map = ok and Num(map) or nil
+	if map then
+		out.map = map
+		local got, pos = pcall(C_Map.GetPlayerMapPosition, map, "player")
+		if got and pos then
+			local x, y = pos:GetXY()
+			out.x, out.y = Num(x and not isS(x) and x * 100, 2), Num(y and not isS(y) and y * 100, 2)
+		end
+	end
+	out.zone = Text(GetZoneText and GetZoneText())
+	local sub = Text(GetSubZoneText and GetSubZoneText())
+	if sub and sub ~= "" then out.subzone = sub end
+	if GetPlayerFacing then
+		local got, f = pcall(GetPlayerFacing)
+		out.facing = got and Num(f, 3) or nil
+	end
+	if UnitPosition then
+		-- its first value runs north, its second west (the world's own x and y; in Orgrimmar 1666, -4454)
+		local got, north, west, _, inst = pcall(UnitPosition, "player")
+		if got and Num(north) and Num(west) then out.world = { x = Num(north, 1), y = Num(west, 1), map = Num(inst) } end
+	end
+	local speed = GetUnitSpeed and Num(GetUnitSpeed("player"), 1)
+	out.speed, out.moving = speed, (speed or 0) > 0
+	out.mounted = IsMounted and Yes(IsMounted()) or false
+	out.flying = IsFlying and Yes(IsFlying()) or false
+	out.swimming = IsSwimming and Yes(IsSwimming()) or false
+	local inside, kind = IsInInstance()
+	if Yes(inside) then out.instance = Text(kind) or true end
+	return out
+end
+
+-- T:Window(name, info): a frame (by its global name) to count as a window: info { interaction?, esc? }. A frame not
+-- made yet is hooked when an addon loads; one open already joins the slot (a change)
+function T:Window(name, info)
+	if type(name) ~= "string" then error("UITree:Window(name, info): name is a frame's global name", 2) end
+	T.registry[name] = type(info) == "table" and info or {}
+	local f = Hook(name)
+	if f and guide.active and Live(f) then
+		if IndexOf(name) then Renew(f, name) else Opened(f, name) end
+	end
+end
+
+guide:See("state", { title = L"STATE", args = {},
+	doc = "the UI's state now, one slot each (false: none): soft (what the game marks for interacting, as guide.tree's "
+		.. "interact), interaction {type (Enum.PlayerInteractionType's name: Merchant, MailInfo, Auctioneer, Banker, "
+		.. "Gossip, QuestGiver, TaxiNode, Trainer ...), code, unit {guid?, name?, kind?, id?}}, windows (the registered "
+		.. "windows open, first opened first: {name, interaction?, area?, esc (Escape closes it), tab?}; empty: none), "
+		.. "menu {open}, popup {which, text?} (the confirm dialog on top), focus {path} (the edit box with the keyboard), "
+		.. "cursor {type, id?} (what the cursor holds: GetCursorInfo's first two values). seq: the number of the last "
+		.. "change; guide.changes gives what follows it. player: read now {map, zone, subzone?, x, y (the map's "
+		.. "0-100), facing (radians, 0 north, growing to the left), world {x north, y west, map} (yards), moving, speed, "
+		.. "mounted, flying, swimming, instance?}; inside instances the game may hide some",
+	run = function()
+		local out = T:State()
+		out.player = T:Player()
+		return out
+	end })
+
+Resync()

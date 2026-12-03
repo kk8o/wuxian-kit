@@ -52,7 +52,7 @@ class Sources(unittest.TestCase):
 
     def test_the_registry(self):
         s = self.start(before=RADIO)
-        self.assertEqual(py(s.ns.sourceOrder), ["bus", "chat", "game", "route", "radio"])
+        self.assertEqual(py(s.ns.sourceOrder), ["bus", "chat", "ui", "game", "route", "radio"])
         self.assertIn("other: the source radio is extension rx's",
                       self.fails(s, "WuxianKit:Extension('other'):Source('radio', { on = print, off = print })"))
         for code, why in (("WuxianKit:Extension('other'):Source('Bad', { on = print, off = print })", "lowercase"),
@@ -110,9 +110,9 @@ class Sources(unittest.TestCase):
                                              ["radio", False, True]])
         self.assertFalse(old[b"gone"])                                   # replaced, not taken back
         self.assertIsNone(s.ns.sources[b"radio"])
-        self.assertEqual(py(s.ns.sourceOrder), ["bus", "chat", "game", "route"])
+        self.assertEqual(py(s.ns.sourceOrder), ["bus", "chat", "ui", "game", "route"])
         self.assertEqual(s.lua.eval(b"#__rx.sourceOrder"), 0)
-        self.assertIn("pop:x: no source pop (the sources: bus, chat, game, route)",
+        self.assertIn("pop:x: no source pop (the sources: bus, chat, game, route, ui)",
                       self.fails(s, "__fns['kit.app.declare']({ app = 'r', hear = { 'pop:x' } })"))
         self.assertIn("other: the source chat is extension chat's",
                       self.fails(s, "WuxianKit:Extension('other'):Source('chat', nil)"))
@@ -133,7 +133,7 @@ class Sources(unittest.TestCase):
         self.assertEqual(got, [("radio", "So What"), ("chat", "hello"), ("game", "quest.turnin"), ("bus", "demo.ping")])
         self.assertIn("radio:rock: a station is jazz or news",
                       self.fails(s, "__fns['kit.app.declare']({ app = 'r', hear = { 'radio:rock' } })"))
-        self.assertIn("pop:x: no source pop (the sources: bus, chat, game, radio, route)",
+        self.assertIn("pop:x: no source pop (the sources: bus, chat, game, radio, route, ui)",
                       self.fails(s, "__fns['kit.app.declare']({ app = 'r', hear = { 'pop:x' } })"))
         s.ns.Switch(b"rx", False)                                        # its extension off: the app stops
         st = self.agent(s, "kit.app.status", "{ app = 'mix' }")

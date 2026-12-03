@@ -89,12 +89,15 @@ class Tree(unittest.TestCase):
     def panel(self, s, **kw):
         args = ", ".join(f"{k} = {v}" for k, v in kw.items())
         tree = self.call(s, "guide.tree", "{ " + args + " }")
-        return tree, {(n.get("text") or n["key"]): n for n in tree["windows"][0]["nodes"]}
+        return tree, {(n.get("label") or n.get("text") or n["key"]): n for n in tree["windows"][0]["nodes"]}
 
     def test_a_window_as_nodes(self):
         s = self.start()
         tree, nodes = self.panel(s)
-        self.assertEqual((tree["v"], tree["screen"]), (1, {"w": 1024, "h": 768, "unit": 1}))
+        self.assertEqual((tree["v"], tree["screen"]), (2, {"w": 1024, "h": 768, "unit": 1}))
+        self.assertIsInstance(tree["seq"], int)                                     # where the numbered stream is now
+        for slot in ("soft", "interaction"):                                        # State.lua's slots: false when none
+            self.assertTrue(tree[slot] is False or isinstance(tree[slot], dict), slot)
         self.assertEqual([w["name"] for w in tree["windows"]], ["TestPanel"])       # the hidden window and chat are none
         win = tree["windows"][0]
         self.assertEqual((win["rect"], win["rows"], win["empty"]), ([100, 268, 400, 300], 4, 1))
@@ -112,7 +115,7 @@ class Tree(unittest.TestCase):
         self.assertEqual(nodes["Sword 2"]["role"], "row")
         self.assertNotIn("selected", nodes["Sword 2"])
         # a bag slot: the item behind the icon; the empty slot is only counted
-        self.assertEqual(nodes["Linen Cloth x12"]["data"], {"bag": 0, "slot": 2, "itemID": 2589, "count": 12})
+        self.assertEqual(nodes["Linen Cloth"]["data"], {"bag": 0, "slot": 2, "itemID": 2589, "count": 12})
         for gone in ("Never", "9", "22", "[Someone]: psst"):                        # hidden, folded into a row, chat
             self.assertNotIn(gone, nodes)
         # full: every frame; limit: so many, and how many more
@@ -132,11 +135,11 @@ class Tree(unittest.TestCase):
         self.assertEqual(len(hits), 4)
         self.assertEqual([h["text"] for h in self.call(s, "guide.find", "{ role = 'check' }")], ["Usable only"])
         self.assertFalse(self.call(s, "guide.find", "{ text = 'OK', window = 'Elsewhere' }"))
-        self.assertIn("give text or role", self.fails(s, "WuxianKit:Call('guide.find', {})"))
+        self.assertIn("give text, role, type, path, data or interaction", self.fails(s, "WuxianKit:Call('guide.find', {})"))
         # a ref is a frame for the guide: this is how an unnamed row is pointed at
         ref = self.call(s, "guide.find", "{ text = 'Sword 3' }")[0]["ref"]
-        self.assertEqual(self.call(s, "guide.highlight", f"{{ frame = '{ref}', text = 'This one' }}"),
-                         {"frame": ref, "shown": True})
+        shown = self.call(s, "guide.highlight", f"{{ frame = '{ref}', text = 'This one' }}")
+        self.assertEqual((shown["frame"], shown["shown"]), (ref, True))
         self.call(s, "guide.tour", f"{{ steps = {{ {{ text = 'Pick it', frame = '{ref}' }} }} }}")
         self.assertIn("no node ui:99999 now", self.fails(s, "WuxianKit:Call('guide.highlight', { frame = 'ui:99999' })"))
         # the guide's own highlight and note are no part of the UI it reads
@@ -171,58 +174,6 @@ class Tree(unittest.TestCase):
         self.assertNotIn("TestPanelUnseen", nodes)
         secret = nodes["TestPanelSecret"]
         self.assertEqual((secret.get("secret"), secret.get("text")), (True, None))  # said so, never read
-
-    def test_an_adapter(self):
-        s = self.start()
-        s.lua.execute(b"local b = place(CreateFrame('Button', 'TestPanelPet', TestPanel), 420, 300, 36, 36) "
-                      b"WuxianKit.UITree:Adapter('pets', function(node, frame) "
-                      b"  if node.key == 'TestPanelPet' then node.text, node.data = 'Wolf', { level = 12 } return 'row' end end)")
-        _, nodes = self.panel(s)
-        self.assertEqual((nodes["Wolf"]["role"], nodes["Wolf"]["data"]), ("row", {"level": 12}))
-
-    def test_a_merchant(self):
-        # a line of goods is a named frame holding a name, an icon button (its id is the index) and a price in buttons:
-        # the adapter makes it one row with what the game knows of the thing; an empty line stays out
-        s = self.start()
-        s.lua.execute(rb"""
-            local goods = { { name = "Light Shot", price = 10, stackCount = 200, numAvailable = -1, isUsable = true, isPurchasable = true },
-                { name = "Hunter's Musket", price = 1324, stackCount = 1, numAvailable = 2, isUsable = false, isPurchasable = false },
-                { name = "Tabard", price = 0, stackCount = 1, numAvailable = -1, isUsable = true, isPurchasable = true, hasExtendedCost = true } }
-            C_MerchantFrame = { GetItemInfo = function(i) return goods[i] end, GetBuybackItemID = function(i) return 8170 end }
-            function GetMerchantItemID(i) return 2500 + i end
-            function GetMerchantItemCostInfo(i) return 1 end
-            function GetMerchantItemCostItem(i, k) return 1, 30, nil, "Honor" end
-            function GetNumBuybackItems() return 1 end
-            function GetBuybackItemInfo(i) if i == 1 then return "Rugged Leather", 1, 500, 20 end end
-            MerchantFrame = TestPanel
-            for i = 1, 4 do
-                local line = place(CreateFrame("Frame", "MerchantItem" .. i, TestPanel), 120, 400 - i * 20, 180, 18)
-                line:CreateFontString():SetText(goods[i] and goods[i].name or "")
-                local b = place(CreateFrame("Button", "MerchantItem" .. i .. "ItemButton", line), 120, 400 - i * 20, 18, 18)
-                b:SetID(i)
-                place(CreateFrame("Button", "MerchantItem" .. i .. "MoneyFrameCopperButton", line), 140, 400 - i * 20, 30, 10):SetText("10")
-            end
-            local back = place(CreateFrame("Frame", "MerchantBuyBackItem", TestPanel), 320, 220, 60, 40)
-            place(CreateFrame("Button", "MerchantBuyBackItemItemButton", back), 320, 220, 40, 40)
-        """)
-        def goods():
-            win = self.panel(s)[0]["windows"][0]
-            return win, {n["key"]: (n["text"], n["data"]) for n in win["nodes"] if n.get("role") == "row" and "Merchant" in n["key"]}
-        win, rows = goods()
-        self.assertEqual(rows["MerchantItem1"], ("Light Shot x200 | 0g 0s 10c", {"merchant": 1, "itemID": 2501, "price": 10, "count": 200}))
-        self.assertEqual(rows["MerchantItem2"], ("Hunter's Musket | 0g 13s 24c | stock 2", {
-            "merchant": 2, "itemID": 2502, "price": 1324, "count": 1, "stock": 2, "usable": False, "purchasable": False}))
-        self.assertEqual(rows["MerchantItem3"], ("Tabard | 30 Honor", {"merchant": 3, "itemID": 2503, "price": 0, "count": 1, "cost": "30 Honor"}))
-        self.assertEqual(rows["MerchantBuyBackItem"], ("Rugged Leather x20 | 0g 5s 0c", {"buyback": 1, "itemID": 8170, "price": 500, "count": 20}))
-        self.assertNotIn("MerchantItem4", rows)
-        keys = [n["key"] for n in win["nodes"]]
-        self.assertNotIn("MerchantItem1ItemButton", keys)                           # folded into its row
-        self.assertNotIn("MerchantItem1MoneyFrameCopperButton", keys)
-        # the buy-back tab: the same lines show what was sold
-        s.lua.execute(b"MerchantFrame.selectedTab = 2")
-        rows = goods()[1]
-        self.assertEqual(rows["MerchantItem1"], ("Rugged Leather x20 | 0g 5s 0c", {"buyback": 1, "itemID": 8170, "price": 500, "count": 20}))
-        self.assertNotIn("MerchantItem2", rows)
 
     def test_what_the_game_marks_for_interacting(self):
         # the icon over an NPC nearby is no frame: the unit "softinteract" names it, SetUnitCursorTexture its icon
@@ -264,129 +215,6 @@ class Tree(unittest.TestCase):
         near = {"kind": "interact", "op": 0, "name": "Innkeeper Gryshka", "id": 6929, "cursor": "Pickup"}
         self.assertEqual([e for e in self.ui(s) if e["kind"] == "interact"], [
             dict(near, ready=False), dict(near, ready=True), {"kind": "interact", "op": 0}])
-
-    HUD = rb"""
-        -- the player's and the target's frame (the target's target inside it), an action bar of three buttons (a
-        -- spell, an item, an empty one), the bags' bar (the backpack and a slot with no bag)
-        function UnitExists(u) return u == "player" or (__target ~= nil and (u == "target" or u == "targettarget")) end
-        local name, guid, level = UnitName, UnitGUID, UnitLevel
-        function UnitName(u)
-            if u == "target" then return __target.name end
-            if u == "targettarget" then return "<secret>x" end
-            return name(u)
-        end
-        function UnitGUID(u)
-            if u == "target" then return "Creature-0-9735-1-4006220-3309-E71F4166AA" end
-            if u == "targettarget" then return "Player-1-00000002" end
-            return guid(u)
-        end
-        function UnitLevel(u) if u == "target" then return -1 end if u == "targettarget" then return 60 end return level(u) end
-        function UnitHealth(u) return "<secret>h" end
-        function UnitHealthMax(u) return 400 end
-        function UnitIsDeadOrGhost(u) return u == "target" end
-        PlayerFrame = place(CreateFrame("Button", "PlayerFrame", UIParent), 20, 660, 230, 100)
-        PlayerFrame.unit = "player"
-        PlayerFrame:EnableMouse(true)
-        TargetFrame = place(CreateFrame("Button", "TargetFrame", UIParent), 260, 660, 230, 100)
-        TargetFrame.unit = "target"
-        TargetFrame:EnableMouse(true)
-        TargetFrame:Hide()
-        local tot = place(CreateFrame("Button", "TargetFrameToT", TargetFrame), 380, 620, 120, 50)
-        tot.unit = "targettarget"
-        MainActionBar = place(CreateFrame("Frame", "MainActionBar", UIParent), 0, 0, 560, 45)
-        MainActionBar:EnableMouse(true)
-        for i = 1, 3 do
-            local box = place(CreateFrame("Frame", "MainActionBarButtonContainer" .. i, MainActionBar), (i - 1) * 46, 0, 45, 45)
-            local b = place(CreateFrame("Button", "ActionButton" .. i, box), (i - 1) * 46, 0, 45, 45)
-            b.action, b.commandName = 72 + i, "ACTIONBUTTON" .. i
-            b:EnableMouse(true)
-        end
-        __actions = { [73] = { "spell", 78 }, [74] = { "item", 117 } }
-        function HasAction(slot) return __actions[slot] ~= nil end
-        function GetActionInfo(slot) local a = __actions[slot] if a then return a[1], a[2] end end
-        C_Spell.GetSpellName = function(id) return id == 78 and "Heroic Strike" or nil end
-        C_Item.GetItemNameByID = function(id) return id == 117 and "Tough Jerky" or nil end
-        function GetBindingKey(command) return command:match("%d+$") end
-        function GetActionCount(slot) return 5 end
-        function IsUsableAction(slot) return slot == 74 end
-        function GetActionCooldown(slot) if slot == 74 then return GetTime() - 2, 10 end return 0, 0 end
-        BagsBar = place(CreateFrame("Frame", "BagsBar", UIParent), 700, 0, 300, 45)
-        local pack = place(CreateFrame("Button", "MainMenuBarBackpackButton", BagsBar), 950, 0, 45, 45)
-        pack.GetBagID = function() return 0 end
-        pack.GetItemID = function() end
-        local none = place(CreateFrame("Button", "CharacterBag0Slot", BagsBar), 900, 0, 45, 45)
-        none.GetBagID = function() return 3 end
-        none.GetItemID = function() end
-        none:SetID(31)
-        C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end
-        C_Container.GetContainerNumFreeSlots = function(bag) return bag == 0 and 4 or 0 end
-        C_Container.GetBagName = function(bag) return bag == 0 and "Backpack" or nil end
-    """
-
-    def hud(self, s, **kw):
-        args = ", ".join(f"{k} = {v}" for k, v in kw.items())
-        tree = self.call(s, "guide.tree", "{ " + args + " }")
-        return tree, {h["name"]: h for h in tree.get("hud") or []}
-
-    def test_the_hud(self):
-        # what is always on the screen (the unit frames, the action bars, the bags' bar) is given beside the windows
-        s = self.start()
-        self.assertNotIn("hud", self.call(s, "guide.tree"))                         # none of it is there
-        s.lua.execute(self.HUD)
-        tree, hud = self.hud(s)
-        self.assertEqual([w["name"] for w in tree["windows"]], ["TestPanel"])       # no window among it
-        self.assertEqual(list(hud), ["PlayerFrame", "MainActionBar", "BagsBar"])    # the target's frame does not show
-        # the player's frame: who it shows; a health that cannot be read is left out
-        me = hud["PlayerFrame"]["nodes"][0]
-        self.assertEqual((me["key"], me["text"], me["data"]), ("PlayerFrame", "Wuxian Forever Lv8", {
-            "unit": "player", "kind": "player", "name": "Wuxian Forever", "level": 8, "class": "PRIEST"}))
-        # an action button: what it holds and its key; what changes all the time only in the data; an empty one counted
-        bar = hud["MainActionBar"]
-        rows = {n["key"]: (n["text"], n["data"]) for n in bar["nodes"] if n.get("role") == "row"}
-        self.assertEqual(rows, {
-            "ActionButton1": ("Heroic Strike [1]", {"action": 73, "kind": "spell", "id": 78, "bind": "1", "usable": False}),
-            "ActionButton2": ("Tough Jerky [2]", {"action": 74, "kind": "item", "id": 117, "bind": "2", "count": 5,
-                                                  "cooldown": 8})})
-        self.assertEqual((bar["rows"], bar["empty"]), (2, 1))
-        # the bags' bar: a bag and how full it is; a slot with no bag is counted, and is no bag slot holding nothing
-        bags = hud["BagsBar"]
-        self.assertEqual([(n["text"], n["data"]) for n in bags["nodes"] if n.get("role") == "row"],
-                         [("Backpack 12/16", {"bag": 0, "size": 16, "free": 4})])
-        self.assertEqual(bags["empty"], 1)
-        # one of it by name, none of it, and finding in it (after the windows)
-        tree, hud = self.hud(s, window="'MainActionBar'")
-        self.assertEqual((tree["windows"], list(hud)), ({}, ["MainActionBar"]))
-        self.assertNotIn("hud", self.call(s, "guide.tree", "{ hud = false }"))
-        found = self.call(s, "guide.find", "{ text = 'heroic' }")
-        self.assertEqual([(n["window"], n["key"]) for n in found], [("MainActionBar", "ActionButton1")])
-        # watching: a press on a bar counts as an operation, the bar does not become the current window; a target
-        # taken is told, its frame holding the target's target as a row (its name unreadable); so is the target lost
-        self.call(s, "guide.tree", "{ watch = 30 }")
-        s.lua.execute(b"__foci = { ActionButton1 }")
-        s.fire("GLOBAL_MOUSE_DOWN", b"LeftButton")
-        s.fire("GLOBAL_MOUSE_UP", b"LeftButton")
-        s.run(1)
-        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.ops")), 1)
-        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.panel:GetName()")), "TestPanel")
-        s.lua.execute(b"__target = { name = 'Karus' } TargetFrame:Show()")
-        s.run(1)
-        self.assertEqual(self.ui(s)[-1], {"kind": "open", "window": "TargetFrame", "op": 1})
-        target = self.hud(s)[1]["TargetFrame"]["nodes"]
-        self.assertEqual((target[0]["text"], target[0]["data"]), ("Karus Lv??", {
-            "unit": "target", "kind": "npc", "id": 3309, "name": "Karus", "level": -1, "dead": True}))
-        tot = [n for n in target if n["key"] == "TargetFrameToT"][0]
-        self.assertEqual((tot["role"], tot.get("text"), tot["secret"], tot["data"]),
-                         ("row", None, True, {"unit": "targettarget", "kind": "player", "level": 60}))
-        s.lua.execute(b"__target = nil TargetFrame:Hide()")
-        s.run(1)
-        self.assertEqual(self.ui(s)[-1], {"kind": "close", "window": "TargetFrame", "op": 1})
-        # the inspector lists it after the windows
-        s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")
-        s.run(1)
-        text = s.g("WuxianKitUITreeInspector")[b"text"][b"text"].decode()
-        for part in ("== MainActionBar ==", "Heroic Strike [1]", "#78", "Backpack 12/16"):
-            self.assertIn(part, text)
-        self.assertLess(text.index("== TestPanel"), text.index("== MainActionBar =="))
 
     def test_watching(self):
         s = self.start()
@@ -434,7 +262,7 @@ class Tree(unittest.TestCase):
         self.assertTrue(py(s.lua.eval(b"WuxianKit.UITree.watch.on")))                 # while it shows, the UI is watched
         text = win[b"text"][b"text"].decode()
         for part in ("== TestPanel (current) ==", "Button TestPanelOK \"OK\" [120,526 80x22]", "[x] CheckButton TestPanelCheck",
-                     "4 rows, 1 empty", "[selected] ", "Linen Cloth x12", "#2589"):
+                     "4 rows, 1 empty", "[selected] ", "#2589"):          # (an adapter's label: the inspector's to show)
             self.assertIn(part, text)
         self.assertNotIn("psst", text)
         # it is no window of the tree itself
@@ -444,6 +272,294 @@ class Tree(unittest.TestCase):
         self.assertFalse(py(s.lua.eval(b"WuxianKit.UITree.watch.on")))
         s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")                                    # and back, by the command
         self.assertTrue(win[b"shown"])
+
+    # ---- v2: paths, labels, a node's facts, what a pixel falls on, guide.tree's and guide.find's new arguments
+
+    def lua(self, s, code):
+        """the value of a Lua expression, as Python"""
+        return py(s.lua.eval(code.encode() if isinstance(code, str) else code))
+
+    def test_paths(self):
+        # a path finds a frame again: its global name, else its parent's path and the field holding it, else [n]
+        s = self.start()
+        path = lambda f: self.lua(s, f"WuxianKit.UITree:Path({f})")
+        self.assertEqual(path("TestPanelOK"), "TestPanelOK")
+        self.assertEqual(path("TestPanel.Search"), "TestPanel.Search")
+        self.assertEqual(path("TestPanel.List"), "TestPanel.List")
+        self.assertEqual(path("select(2, TestPanel.List:GetChildren())"), "TestPanel.List[2]")
+        self.assertEqual(path("TestPanel.List:GetChildren().MoneyDisplay.GoldDisplay"),
+                         "TestPanel.List[1].MoneyDisplay.GoldDisplay")
+        self.assertIsNone(path("CreateFrame('Frame')"))                             # no named ancestor: no path
+        for p, f in (("TestPanelOK", "TestPanelOK"), ("TestPanel.Search", "TestPanel.Search"),
+                     ("TestPanel.List[2]", "select(2, TestPanel.List:GetChildren())"),
+                     ("TestPanel.List[1].MoneyDisplay.GoldDisplay", "TestPanel.List:GetChildren().MoneyDisplay.GoldDisplay")):
+            self.assertTrue(self.lua(s, f"WuxianKit.UITree:Resolve({p!r}) == {f}"), p)
+        for p in ("Nope", "TestPanel.Nope", "TestPanel.List[9]", "TestPanel.List[0]", "TestPanel.List[x]", "TestPanel.GetName", ""):
+            self.assertIsNone(self.lua(s, f"WuxianKit.UITree:Resolve({p!r})"), p)
+        ref = self.call(s, "guide.find", "{ text = 'Sword 2' }")[0]["ref"]
+        self.assertTrue(self.lua(s, f"WuxianKit.UITree:Resolve({ref!r}) == select(2, TestPanel.List:GetChildren())"))
+        # every node of the tree carries its path
+        _, nodes = self.panel(s)
+        self.assertEqual((nodes["OK"]["path"], nodes["sword"]["path"], nodes["Sword 2"]["path"]),
+                         ("TestPanelOK", "TestPanel.Search", "TestPanel.List[2]"))
+        self.assertEqual(nodes["Linen Cloth"]["path"], "TestPanel[5]")
+
+    def test_labels_and_adapter_order(self):
+        # an adapter names a thing in `label`, the screen's text stays in `text`; a node with a label is telling and
+        # found by it; opts.before puts an adapter in front of another
+        s = self.start()
+        s.lua.execute(rb"""
+            local T = WuxianKit.UITree
+            place(CreateFrame('Button', 'TestPanelPet', TestPanel), 420, 300, 36, 36)
+            place(CreateFrame('Frame', 'TestPanelBadge', TestPanel), 420, 340, 36, 20)
+            __pet = 'Wolf'
+            __first = T.adapters[1].name
+            T:Adapter('pets', function(node, frame)
+                if node.key == 'TestPanelPet' then node.label, node.data = __pet, { level = 12 } return 'row' end
+                if node.key == 'TestPanelBadge' then node.label = 'Elite' end
+            end, { before = __first })
+        """)
+        _, nodes = self.panel(s)
+        self.assertEqual((nodes["Wolf"]["label"], nodes["Wolf"].get("text"), nodes["Wolf"]["role"], nodes["Wolf"]["data"]),
+                         ("Wolf", None, "row", {"level": 12}))
+        self.assertEqual((nodes["Elite"]["key"], nodes["Elite"].get("role")), ("TestPanelBadge", None))
+        self.assertEqual([h["key"] for h in self.call(s, "guide.find", "{ text = 'WOLF' }")], ["TestPanelPet"])
+        # the order: before another, replaced in its place, moved, appended when the other is unknown
+        names = lambda: self.lua(s, "(function() local t = {} for i, a in ipairs(WuxianKit.UITree.adapters) do "
+                                    "t[i] = a.name end return t end)()")
+        first = self.lua(s, "__first")
+        self.assertEqual(names()[:2], ["pets", first])
+        s.lua.execute(b"WuxianKit.UITree:Adapter('pets', function() end)")
+        self.assertEqual(names()[:2], ["pets", first])                              # replaced where it was
+        s.lua.execute(b"WuxianKit.UITree:Adapter('pets', function() end, { before = 'nobody' })")
+        self.assertEqual((names()[0], names()[-1]), (first, "pets"))
+        s.lua.execute(f"WuxianKit.UITree:Adapter('late', function() end, {{ before = {first!r} }})".encode())
+        self.assertEqual(names()[:2], ["late", first])
+        self.assertEqual(names().count("pets"), 1)
+        # a label that changes is a change of its window while watching
+        s.lua.execute(f"WuxianKit.UITree:Adapter('pets', function(node) if node.key == 'TestPanelPet' then "
+                      f"node.label = __pet return 'row' end end, {{ before = 'late' }})".encode())
+        self.call(s, "guide.tree", "{ watch = 30 }")
+        s.lua.execute(b"__pet = 'Bear'")
+        s.run(1.5)
+        self.assertEqual([(e["kind"], e["changed"]) for e in self.ui(s)], [("change", 1)])
+
+    # what the mock lacks of a frame, as the client has it (on the method table every frame shares here)
+    FACTS = rb"""
+        local R = getmetatable(CreateFrame("Frame")).__index
+        function R:IsProtected() return self.protected or false end
+        function R:SetClipsChildren(v) self.clips = v and true or false end
+        function R:DoesClipChildren() return self.clips or false end
+        function R:IsMouseClickEnabled() return self.mouse or false end
+        function R:EnableMouseWheel(v) self.wheel = v and true or false end
+        function R:IsMouseWheelEnabled() return self.wheel or false end
+        function R:SetMaxLetters(n) self.maxLetters = n end
+        function R:GetMaxLetters() return self.maxLetters or 0 end
+        function R:SetNumeric(v) self.numeric = v end
+        function R:IsNumeric() return self.numeric or false end
+        function R:IsMultiLine() return self.multiline or false end
+        function R:SetPassword(v) self.password = v end
+        function R:IsPassword() return self.password or false end
+        function R:SetMinMaxValues(a, b) self.range = { a, b } end
+        function R:GetMinMaxValues() return unpack(self.range or { 0, 0 }) end
+        function R:SetValue(v) self.value = v end
+        function R:GetValue() return self.value or 0 end
+        function R:SetValueStep(v) self.step = v end
+        function R:GetValueStep() return self.step or 0 end
+        function R:GetVerticalScrollRange() return self.scrollRange or 0 end
+        -- the OK button as the client makes one: it takes the mouse, answers a click and the pointer, is protected,
+        -- has a tooltip text; registered for both buttons after the tree was loaded
+        TestPanelOK:EnableMouse(true)
+        TestPanelOK:SetScript("OnClick", function() end)
+        TestPanelOK:SetScript("OnEnter", function() end)
+        TestPanelOK:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        TestPanelOK.tooltipText = "|cffffffffConfirm|r the order"
+        TestPanelOK.protected = true
+        TestPanel.Search:SetMaxLetters(12)
+        local pw = place(CreateFrame("EditBox", "TestPanelPassword", TestPanel), 360, 462, 100, 16)
+        pw:SetPassword(true)
+        pw:SetText("hunter2")
+        local sl = place(CreateFrame("Slider", "TestPanelSlider", TestPanel), 330, 230, 60, 16)
+        sl:SetMinMaxValues(1, 10)
+        sl:SetValue(3)
+        sl:SetValueStep(1)
+        -- a scroll frame (520..600 x 400..440 units) whose child holds a button half in view and one out of it
+        local sc = place(CreateFrame("ScrollFrame", "TestPanelScroll", TestPanel), 520, 400, 80, 40)
+        sc:SetVerticalScroll(20)
+        sc.scrollRange = 100
+        local child = place(CreateFrame("Frame", nil, sc), 520, 380, 80, 100)
+        sc:SetScrollChild(child)
+        local half = place(CreateFrame("Button", nil, child), 530, 420, 40, 40)
+        half:EnableMouse(true)
+        local gone = place(CreateFrame("Button", nil, child), 530, 300, 40, 20)
+        gone:EnableMouse(true)
+    """
+
+    def node(self, s, target, depth=None):
+        args = f"{{ path = {target!r}" + (f", depth = {depth}" if depth is not None else "") + " }"
+        return self.call(s, "guide.node", args)
+
+    def test_a_node_and_its_facts(self):
+        s = self.start()
+        s.lua.execute(self.FACTS)
+        ok = self.node(s, "TestPanelOK")
+        self.assertEqual({k: ok.get(k) for k in ("path", "type", "role", "key", "text", "rect", "name", "parent", "children",
+                                                  "shown", "visible", "z", "scale", "clip", "hit", "mouse", "protected",
+                                                  "scripts", "clicks", "tip")}, {
+            "path": "TestPanelOK", "type": "Button", "role": "button", "key": "TestPanelOK", "text": "OK",
+            "rect": [120, 526, 80, 22], "name": "TestPanelOK", "parent": "TestPanel", "children": 0, "shown": True,
+            "visible": True, "z": 300002, "scale": 1, "clip": [120, 526, 80, 22], "hit": [160, 537],
+            "mouse": {"enabled": True, "click": True, "wheel": False}, "protected": True,
+            "scripts": ["OnClick", "OnEnter"], "clicks": ["LeftButtonUp", "RightButtonUp"], "tip": "Confirm the order"})
+        self.assertRegex(ok["ref"], r"^ui:\d+$")
+        self.assertNotIn("blocked", ok)
+        self.assertEqual(self.call(s, "guide.node", f"{{ ref = {ok['ref']!r} }}")["key"], "TestPanelOK")   # by its ref
+        # an edit box, a password box (its text never read, in the tree neither), a slider, a scroll frame
+        self.assertEqual(self.node(s, "TestPanel.Search")["edit"], {
+            "value": "sword", "focus": False, "max": 12, "numeric": False, "multiline": False, "password": False})
+        pw = self.node(s, "TestPanelPassword")
+        self.assertEqual((pw["edit"], pw.get("text")), (
+            {"focus": False, "max": 0, "numeric": False, "multiline": False, "password": True}, None))
+        self.assertNotIn("hunter2", repr(self.call(s, "guide.tree", "{ full = true, limit = 400 }")))
+        self.assertEqual(self.node(s, "TestPanelSlider")["slider"], {"value": 3, "min": 1, "max": 10, "step": 1})
+        scroll = self.node(s, "TestPanelScroll", depth=2)
+        self.assertEqual((scroll["scroll"], scroll["children"]), ({"offset": 20, "range": 100}, 1))
+        # what the scroll frame cuts off: half a button is seen (and clicked there), the other not at all
+        half, gone = scroll["kids"][0]["kids"]
+        self.assertEqual((half["path"], half["rect"], half["clip"], half["hit"]),
+                         ("TestPanelScroll.scrollChild[1]", [530, 308, 40, 40], [530, 328, 40, 20], [550, 338]))
+        self.assertEqual((gone["clip"], gone.get("hit"), gone.get("blocked")), (False, None, None))
+        # a frame that takes no mouse and holds nothing that does: a click goes through it, it blocks nothing
+        name = self.node(s, "TestPanel.List[2][1]")
+        self.assertEqual((name["text"], name["clip"], name.get("hit"), name.get("blocked")),
+                         ("Sword 2", [200, 360, 200, 28], None, None))
+        # a list: its rows (with their texts as the tree reads them) as kids, their cells one level down
+        lst = self.node(s, "TestPanel.List", depth=2)
+        self.assertEqual([(k["path"], k["role"], k["text"]) for k in lst["kids"]], [
+            ("TestPanel.List[1]", "row", "9g 22s 0c | Sword 1"), ("TestPanel.List[2]", "row", "Sword 2"),
+            ("TestPanel.List[3]", "row", "Sword 3")])
+        self.assertEqual([k["path"] for k in lst["kids"][0]["kids"]], ["TestPanel.List[1][1]", "TestPanel.List[1].MoneyDisplay"])
+        self.assertEqual(lst["hit"], lst["kids"][0]["hit"])                         # the list itself: where its first row takes it
+        self.assertNotIn("kids", self.node(s, "TestPanel.List"))                    # depth 0: none
+        # an adapter may tell the clicks the hook could not hear (registered before the tree was loaded)
+        s.lua.execute(b"WuxianKit.UITree:Adapter('slots', function(node) if node.key == 'TestPanelSlider' then "
+                      b"node.clicks = { 'LeftButtonUp' } end end, { before = WuxianKit.UITree.adapters[1].name })")
+        self.assertEqual(self.node(s, "TestPanelSlider")["clicks"], ["LeftButtonUp"])
+        # a hidden frame still has facts; nothing is seen of it
+        hidden = self.node(s, "TestPanelHidden")
+        self.assertEqual((hidden["shown"], hidden["visible"], hidden["text"], hidden["clip"], hidden.get("hit")),
+                         (False, False, "Never", False, None))
+        # a yes / no the game keeps secret is left out, never guessed, and the node says so
+        s.lua.execute(b"local shy = place(CreateFrame('Button', 'TestPanelShy', TestPanel), 420, 420, 40, 20) "
+                      b"shy.IsMouseEnabled = function() return '<secret>' end shy.IsProtected = shy.IsMouseEnabled")
+        shy = self.node(s, "TestPanelShy")
+        self.assertEqual((shy["mouse"].get("enabled"), shy.get("protected"), shy["secret"]), (None, None, True))
+        # none such
+        self.assertIn("no frame Nope.Thing now", self.fails(s, "WuxianKit:Call('guide.node', { path = 'Nope.Thing' })"))
+        self.assertIn("give path or ref", self.fails(s, "WuxianKit:Call('guide.node', {})"))
+        self.assertIsNone(self.lua(s, "(WuxianKit.UITree:Node('ui:99999'))"))
+
+    def test_where_a_click_lands(self):
+        # hit: the middle when free, else another point of it; none (and blocked) when all of it is covered
+        s = self.start()
+        s.lua.execute(self.FACTS)
+        s.lua.execute(b"local o = place(CreateFrame('Button', 'TestPanelOverlay', TestPanel), 100, 200, 400, 150) "
+                      b"o:EnableMouse(true) o:SetFrameLevel(50) "
+                      b"local mask = place(CreateFrame('Frame', 'TestPanelMask', TestPanel), 520, 200, 100, 50) "
+                      b"mask:EnableMouse(true) mask:SetFrameLevel(50) "
+                      b"place(CreateFrame('Button', 'TestPanelEdge', TestPanel), 540, 240, 40, 20):EnableMouse(true)")
+        ok = self.node(s, "TestPanelOK")
+        self.assertEqual((ok.get("hit"), ok["blocked"], ok["clip"]), (None, True, [120, 526, 80, 22]))
+        edge = self.node(s, "TestPanelEdge")                                        # its lower half lies under the mask
+        self.assertEqual((edge["rect"], edge["hit"], edge["blocked"]), ([540, 508, 40, 20], [560, 513], True))
+        # T:At: what a pixel falls on, in a window, the menu or the HUD; false elsewhere
+        at = lambda x, y: self.call(s, "guide.at", f"{{ x = {x}, y = {y} }}")
+        hit = at(560, 513)
+        self.assertEqual((hit["window"], hit["node"]["key"], hit["node"]["hit"]), ("TestPanel", "TestPanelEdge", [560, 513]))
+        self.assertEqual(at(560, 520)["node"]["key"], "TestPanelMask")              # the mask is over the edge there
+        self.assertEqual(at(160, 537)["node"]["key"], "TestPanelOverlay")
+        self.assertEqual(at(300, 280)["node"]["key"], "TestPanel")                  # the panel itself takes it
+        self.assertEqual(at(550, 338)["node"]["path"], "TestPanelScroll.scrollChild[1]")
+        self.assertFalse(at(550, 315))                                               # the half button, where the scroll frame cuts it off
+        self.assertFalse(at(1000, 10))                                               # nothing there
+        self.assertFalse(at(10, 700))                                                # the chat: no window
+        # a menu, and a part of the HUD
+        s.lua.execute(b"__menu = place(CreateFrame('Frame', nil, nil), 500, 500, 120, 80) "
+                      b"local item = place(CreateFrame('Button', nil, __menu), 500, 540, 120, 20) item:EnableMouse(true) "
+                      b"item:CreateFontString():SetText('Rare') "
+                      b"BagsBar = place(CreateFrame('Frame', 'BagsBar', UIParent), 700, 0, 300, 45) BagsBar:EnableMouse(true)")
+        menu = at(560, 218)
+        self.assertEqual((menu["window"], menu["node"]["text"], menu["node"].get("path")), ("menu", "Rare", None))
+        self.assertEqual((at(800, 750)["window"], at(800, 750)["node"]["key"]), ("BagsBar", "BagsBar"))
+
+    def test_tree_arguments(self):
+        s = self.start()
+        s.lua.execute(b"place(CreateFrame('Button', 'TestPanelOff', TestPanel), -30, 300, 20, 20):SetText('Page up')")
+        # brief: the windows without their nodes
+        win = self.call(s, "guide.tree", "{ brief = true }")["windows"][0]
+        self.assertEqual((win["name"], win["rect"], win["rows"], win["empty"], "nodes" in win), ("TestPanel", [100, 268, 400, 300], 4, 1, False))
+        self.assertGreater(win["count"], 10)
+        # fields: a node keeps only those (and its ref)
+        nodes = self.call(s, "guide.tree", "{ fields = { 'text', 'role' } }")["windows"][0]["nodes"]
+        self.assertTrue(all(set(n) <= {"ref", "text", "role"} for n in nodes))
+        self.assertIn({"text", "role", "ref"}, [set(n) for n in nodes])
+        # depth: so deep at most (the window itself is 0)
+        self.assertEqual([n.get("text") for n in self.call(s, "guide.tree", "{ depth = 0 }")["windows"][0]["nodes"]], ["Test panel"])
+        one = {n.get("text") or n["key"] for n in self.call(s, "guide.tree", "{ depth = 1 }")["windows"][0]["nodes"]}
+        self.assertIn("OK", one)
+        self.assertNotIn("Sword 2", one)
+        # include: empty slots (data.empty), what lies off the screen
+        _, nodes = self.panel(s, include="{ 'empty' }")
+        empty = [n for n in nodes.values() if (n.get("data") or {}).get("empty")]
+        self.assertEqual([n["path"] for n in empty], ["TestPanel[6]"])
+        self.assertNotIn("Page up", nodes)
+        _, nodes = self.panel(s, include="{ 'offscreen' }")
+        self.assertEqual(nodes["Page up"]["offscreen"], True)
+        self.assertFalse([n for n in nodes.values() if (n.get("data") or {}).get("empty")])
+        # what State.lua knows of a window is given beside it; nothing when it knows nothing
+        s.lua.execute(b"WuxianKit.UITree.WindowInfo = function(f) return nil end")
+        self.assertNotIn("esc", self.call(s, "guide.tree")["windows"][0])
+        s.lua.execute(b"WuxianKit.UITree.WindowInfo = function(f) if f == TestPanel then "
+                      b"return { interaction = 'Merchant', esc = true, area = 'left' } end end")
+        win = self.call(s, "guide.tree")["windows"][0]
+        self.assertEqual((win["interaction"], win["esc"], win["area"], win["name"]), ("Merchant", True, "left", "TestPanel"))
+        # guide.find: by type, under a path, by data, in a window of an interaction
+        self.assertEqual([h["key"] for h in self.call(s, "guide.find", "{ type = 'CheckButton' }")], ["TestPanelCheck"])
+        under = self.call(s, "guide.find", "{ text = 'sword', path = 'TestPanel.List' }")
+        self.assertEqual(sorted(h["text"] for h in under), ["9g 22s 0c | Sword 1", "Sword 2", "Sword 3"])
+        self.assertEqual(self.call(s, "guide.find", "{ text = 'sword', path = 'TestPanel.Nope' }"), {})
+        self.assertEqual([h["path"] for h in self.call(s, "guide.find", "{ data = { auctionID = 77 } }")], ["TestPanel.List[1]"])
+        self.assertEqual([h["path"] for h in self.call(s, "guide.find", "{ data = { itemID = 2589 } }")], ["TestPanel[5]"])
+        self.assertEqual([h["path"] for h in self.call(s, "guide.find", "{ data = { empty = true } }")], ["TestPanel[6]"])
+        self.assertEqual([h["key"] for h in self.call(s, "guide.find", "{ interaction = 'Merchant', role = 'check' }")], ["TestPanelCheck"])
+        self.assertEqual(self.call(s, "guide.find", "{ interaction = 'Banker', role = 'check' }"), {})
+        self.assertEqual(len(self.call(s, "guide.find", "{ path = 'TestPanel.List' }")), 3)   # a path alone: all under it
+
+    def test_since_and_the_numbered_stream(self):
+        # while watching: a window's node changes go to the stream as `nodes`; since gives only the windows opened or
+        # changed after a seq; not watching, since is ignored
+        s = self.start()
+        self.call(s, "guide.tree", "{ watch = 30 }")
+        s.lua.execute(b"TestPanelOK:SetText('Go')")
+        s.run(1)
+        items = self.lua(s, "WuxianKit.UITree:Changes(0, { 'nodes' })")["items"]
+        self.assertEqual([{k: i[k] for k in ("slot", "window", "added", "removed", "changed")} for i in items],
+                         [{"slot": "nodes", "window": "TestPanel", "added": 0, "removed": 0, "changed": 1}])
+        seq = self.call(s, "guide.tree")["seq"]
+        self.assertGreaterEqual(seq, items[0]["seq"])
+        names = lambda since: [w["name"] for w in self.call(s, "guide.tree", f"{{ since = {since} }}")["windows"]]
+        self.assertEqual(names(seq), [])                                            # nothing since
+        self.assertEqual(names(0), ["TestPanel"])
+        s.lua.execute(b"OtherWindow:Show()")
+        s.run(0.5)
+        self.assertEqual(names(seq), ["OtherWindow"])                               # opened since (no seq of its own)
+        s.lua.execute(b"TestPanelOK:SetText('Again')")
+        s.run(1)
+        self.assertEqual(names(seq), ["OtherWindow", "TestPanel"])
+        self.assertEqual(len(self.lua(s, "WuxianKit.UITree:Changes(0, { 'nodes' })")["items"]), 2)
+        s.run(31)                                                                    # the watching is over
+        self.assertFalse(self.lua(s, "WuxianKit.UITree.watch.on"))
+        self.assertEqual(names(10 ** 6), ["OtherWindow", "TestPanel"])
 
 
 if __name__ == "__main__":

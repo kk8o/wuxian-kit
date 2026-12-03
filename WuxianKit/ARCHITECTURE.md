@@ -242,8 +242,9 @@ ext:Source(name, spec) -> source
 | `chat` | 聊天（`chat`） | 频道：`guild`、`officer`、`party`、`raid`、`instance`、`whisper`、`say`、`yell`、`channel`、`community`，或 `*` | 聊天消息的拷贝（见下） |
 | `game` | 游戏动态（`game`） | 主题（`combat`、`aura`、`growth`、`quest`、`travel`、`guild`）、kind（如 `quest.turnin`）或 `*` | `{ kind, topic, data, time }`（第 11 节） |
 | `route` | 任务指引（`route`） | `step`、`progress`、`arrive`、`done` 或 `*` | `{ kind, data, time }`，kind 是 `route.<what>`（第 13 节） |
+| `ui` | 界面指引（`guide`） | 槽名（`soft`、`interaction`、`windows`、`menu`、`popup`、`focus`、`cursor`、`message`、`input`、`nodes`、`wait`）或 `*` | 转换记录的一条 `{ seq, t, slot, ... }`（第 17 节） |
 
-覆盖：`chat:*` 覆盖各频道；`game:*` 覆盖各主题和 kind，`game:<主题>` 覆盖它的 kind；`route:*` 覆盖各 what。
+覆盖：`chat:*` 覆盖各频道；`game:*` 覆盖各主题和 kind，`game:<主题>` 覆盖它的 kind；`route:*` 覆盖各 what；`ui:*` 覆盖各槽。
 
 聊天消息（来源 `chat` 的条目；`WuxianKit.Chat` 的 `Read`、`Message`、`On` 给的也是它）：
 
@@ -312,6 +313,7 @@ ext:Facet(name, spec) -> facet
 | `group` | 角色信息（`sense`） | `size`、`kind`（`solo`、`party`、`raid`）、`instance`、`instanceType` |
 | `route` | 任务指引（`route`） | `provider`、`guide`、`key`、`goals`（精简）、`since`；没有当前步时没有（第 13 节） |
 | `today` | 游戏动态（`game`） | `date`、`levels`、`quests`、`kills`、`deaths`、`xp`、`zones`（第 11 节） |
+| `ui` | 界面指引（`guide`） | `seq`、`soft`、`interaction`、`windows`、`menu`、`popup`、`focus`、`cursor`（`T:State()`，第 17 节） |
 
 别的插件登记状态面：
 
@@ -500,7 +502,7 @@ WuxianKit:App("officers", {
 | `id` | 小写字母、数字和 `_`，最长 24 字节，不能是 `/wk` 自己的命令词；事件主题是 `app.<id>` |
 | `title` | 显示名称（Agent 给的最长 48 字节，转义后显示） |
 | `hear` | 来源的列表（最多 16 条），每条 `<来源>:<what>`：`chat:<频道>`、`game:<主题或 kind>`、`bus:<主题>`，以及别的插件登记的来源（第 5 节）；同一份声明里被更宽的条目覆盖的去掉 |
-| `see` | 状态面的名字（最多 8 个）：`me`、`group`、`route`、`today`，以及别的插件登记的状态面（第 5 节）；每次唤醒带上它们的快照 `state` |
+| `see` | 状态面的名字（最多 8 个）：`me`、`group`、`route`、`today`、`ui`，以及别的插件登记的状态面（第 5 节）；每次唤醒带上它们的快照 `state` |
 | `digest` | `false` / 不写：每个条目到了就发（`reason = "item"`）；一张表 `{ gather, every, idle, most }`：攒成唤醒（见「唤醒」） |
 | `pace` | `true` 或三档的表 `{ quiet = {...}, normal = {...}, lively = {...} }`（每档 `{ gather, every, idle, most, wake = { why... } }`）：攒成唤醒，节奏跟玩家的选项走；`true` 用核心的三档（见下）。有 `pace` 时不看 `digest` |
 | `urgent` | 不用 `pace` 时，哪些条目立即唤醒：`why` 或 `kind` 的列表；Lua 声明也可以是函数 `urgent(item)`。有 `pace` 时只看当前档的 `wake`（同样按 `why` 或 `kind`） |
@@ -1038,10 +1040,12 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 
 | 部分 | 读成什么 |
 |---|---|
-| `PlayerFrame`、`TargetFrame`、`FocusFrame` | 第一个节点是这个单位：文字「名字 Lv 等级」，`data = { unit, name, level, kind, id?, class?, dead? }`。里面的 `TargetFrameToT`、`FocusFrameToT`、`PetFrame` 各是一行。血量与能量在这个客户端是机密值（战斗内外都是，玩家自己的上限除外），读得到才带 |
-| 动作条（`MainActionBar`、`MultiBar…`、`PetActionBar` 等） | 有内容的按钮各一行：文字是技能、物品或宏的名字加方括号里的按键，`data = { action（格子）, kind, id, bind?, count?, usable = false?, cooldown?（剩余秒数） }`；空按钮只计数。会一直变的（能不能用、冷却）只在 `data` 里，不算节点变化 |
-| `StanceBar` | 每个姿态一行，`data = { stance, id }`，正在用的 `selected` |
-| `BagsBar` | 每个背包一行，文字「名字 已用/容量」，`data = { bag, size, free }`；没装包的格子只计数 |
+| `PlayerFrame`、`TargetFrame`、`FocusFrame` | 第一个节点是这个单位：`label` 是名字，`data = { unit, name, level, kind, id?, class?, dead? }`。里面的 `TargetFrameToT`、`FocusFrameToT`、`PetFrame` 各是一行。血量与能量在这个客户端是机密值（战斗内外都是，玩家自己的上限除外），读得到才带 |
+| 动作条（`MainActionBar`、`MultiBar…`、`PetActionBar` 等） | 有内容的按钮各一行：`label` 是技能、物品或宏的名字，`data = { action（格子）, kind, id, bind?, count?, usable = false?, nopower?, inrange = false?, cooldown?（剩余秒数） }`；空按钮答 `empty`（`include` 带 `empty` 时列出）。会一直变的（能不能用、冷却）只在 `data` 里，不算节点变化 |
+| `StanceBar` | 每个姿态一行，`label` 是姿态名，`data = { stance, id }`，正在用的 `selected` |
+| `BagsBar` | 每个背包一行，`label` 是包名，`data = { bag, size, free }`；没装包的格子 `data = { bag, empty = true }` |
+| `MicroMenuContainer` | 每个微型菜单按钮一行：`label` 是提示文字去掉颜色码与按键（「角色信息」），`data.bind` 是按键 |
+| `MinimapCluster` | 小地图与它上面的按钮 |
 
 ### 两种用法
 
@@ -1096,7 +1100,7 @@ end)
 
 ### 能力、事件、选项
 
-| | |
+| | v1 的能力（v2 的新参数与新能力见下一小节） |
 |---|---|
 | `guide.tree`（读取） | `{ window?, full?, limit?, watch?, hud? }` → `T:Snapshot`；`watch` 秒数内保持跟踪 |
 | `guide.find`（读取） | `{ text?, role?, window? }` → `T:Find`；`text`、`role` 至少给一个 |
@@ -1105,6 +1109,112 @@ end)
 | 选项 `watch` | 持续跟踪界面，默认关 |
 | 选项 `poll` | 检查间隔，0.2–2 秒，默认 0.3 |
 | 选项 `inspector`、`/wk tree`、页面按钮 | 调试窗口 |
+
+### 第二版接口（v2：状态槽、转换记录、节点事实）
+
+界面指引主要提供接口：补官方没有的，把官方有的包好用，给 Agent、MCP、别的扩展与外部程序（工坊的 Python SDK `Client.call`、`Client.events`）同一套数据。它只读、只报事实，不做应用（不判断用途、不拆工作流、不替玩家按）。
+
+文件与分工：
+
+| 文件 | 负责 |
+|---|---|
+| `Tree.lua` | 遍历、节点（路径、像素、`hit`、`clip`、全部事实）、窗口里节点的对比、快照与查找、命中测试；能力 `guide.tree`、`guide.find`、`guide.node`、`guide.at` |
+| `Changes.lua` | 带序号的转换记录、订阅、等待；红字报错、玩家按鼠标；能力 `guide.changes`、`guide.wait`；事件 `guide.change`、`guide.waited`；来源 `ui`、状态面 `ui` |
+| `State.lua` | 七个状态槽、挂钩、加载时算现状、窗口登记与对照表；能力 `guide.state` |
+| `Adapters.lua` | 面板适配：图标背后的游戏编号与原始值；常驻界面的登记 |
+| `Guide.lua` | 指给玩家看：高亮、提示、导览、地图标记，回执 |
+
+载入顺序：`Guide.lua`、`Tree.lua`、`Changes.lua`、`State.lua`、`Adapters.lua`、`Inspector.lua`。
+
+#### 约定
+
+- 只报事实：`text` 是屏幕上的字（自己的文字或显示着的几段文字）；适配器起的名字放 `label`；`data` 只放游戏编号与原始值，不写推断（不写「为什么用不了」）。
+- 没有就明说：槽没有值是 `false`；读不到是 `secret = true`（节点、槽里的单位与文字、指引回执的位置都这样，这时不给读不到的那几项）。
+- 只读：挂钩只用 `hooksecurefunc` / `HookScript`，只记录，不改暴雪界面的行为；不读机密值；密码栏（`IsPassword`）不给内容。
+- 坐标一律是游戏窗口像素、左上角为原点（和 `snap` 一致）。
+- 快照 `v = 2`，之后只加字段。旧字段 `interact` 保留（同 `soft`），`T:Subscribe` 保留（新代码用 `T:On`）。
+
+#### 状态槽（`State.lua`）
+
+| 槽 | 值（没有时 `false`） | 驱动 |
+|---|---|---|
+| `soft` | `{ name?, kind, id?, cursor?, ready?, secret? }`，即 `T:Interact()` | `PLAYER_SOFT_INTERACT_CHANGED` |
+| `interaction` | `{ type, code, unit = { guid?, name?, kind?, id? } }`：`type` 是 `Enum.PlayerInteractionType` 里的名字（`Merchant`），`code` 是数字 | `PLAYER_INTERACTION_MANAGER_FRAME_SHOW / HIDE`（参数是类型）；对方读 `npc` 单位 |
+| `windows` | 开着的已登记窗口，先开的在前：`{ { name, interaction?, area?, esc, tab? } }`；没有窗口是空表 | 已登记窗口的 `OnShow` / `OnHide`（`HookScript`）；`PanelTemplates_SetTab` 挂钩（页签） |
+| `menu` | `{ open = true }` 或 `false` | 菜单管理器的 `OpenMenu`、`OpenContextMenu`、`CloseMenu`、`CloseMenus` 挂钩，再问 `GetOpenMenu` |
+| `popup` | `{ which, text? }`：`StaticPopup1–4` 里最上面显示着的那个（`which` 是它的种类名） | `StaticPopup<n>` 的 `OnShow` / `OnHide` |
+| `focus` | `{ path }`：有键盘焦点的输入栏 | 已登记窗口里输入栏的 `OnEditFocusGained / Lost`（窗口第一次显示时挂上） |
+| `cursor` | `{ type, id? }`：鼠标上拿着的东西（`GetCursorInfo` 的头两个值） | `CURSOR_CHANGED` |
+
+- 「已登记窗口」：`UIPanelWindows`、`UISpecialFrames` 里的框体名，`ContainerFrame1–13`，`T:Window` 登记的；按需载入的界面（拍卖行等）在 `ADDON_LOADED` 时补挂。
+- 内置对照表（框体 → 交互类型）：`MerchantFrame` Merchant、`MailFrame` / `OpenMailFrame` MailInfo、`AuctionHouseFrame` Auctioneer、`BankFrame` Banker、`GuildBankFrame` GuildBanker、`ClassTrainerFrame` Trainer、`TaxiFrame` / `FlightMapFrame` TaxiNode、`GossipFrame` Gossip、`QuestFrame` QuestGiver、`TradeFrame` TradePartner、`StableFrame` StableMaster。
+- 加载与 `PLAYER_ENTERING_WORLD` 时按现状算出各槽（交互逐类问 `C_PlayerInteractionManager.IsInteractingWithNpcOfType`），这一次不记转换。
+- 每次变化调 `T:Push(slot, from, to, extra)`；窗口槽每个窗口一条：`T:Push("windows", 旧值或 false, 新值或 false, { name = 名字 })`，页签变了也是一条。
+- 扩展重新启用时按现状重算（不记转换）；关着时各槽停在关前的值，能力不答。
+- 已知的限制：新式页签（`TabSystem`，如专业面板）不走 `PanelTemplates_SetTab`，换页签听不到；`focus` 只挂已登记窗口第一次显示时就有的输入栏；`popup` 取最后显示、仍开着的那个。
+
+| 接口 | 作用 |
+|---|---|
+| `T:State()` | `{ seq, soft, interaction, windows, menu, popup, focus, cursor }` |
+| `T:Player()` | 玩家此刻的位置与朝向，问时现读（不是槽：一走就变，游戏也没有事件）：`{ map?, zone?, subzone?, x?, y?（地图的 0–100，和地图上显示的一样）, facing?（弧度，0 朝北、向左转增大，即 `GetPlayerFacing`）, world? = { x（向北）, y（向西）, map }（码，`UnitPosition`）, speed?（码/秒）, moving, mounted, flying, swimming, instance? }`。副本里游戏会藏起一部分，藏起的不给 |
+| `T:Soft()`、`T:Interaction()` | 两个槽的值 |
+| `T:Window(name, info)` | 把一个框体登记为窗口：`info = { interaction?, esc? }`；第三方插件的面板也能进 |
+| `T.WindowInfo(frame)` | 任一框体：`{ interaction?, area?, esc, tabs? }`；`area` 是 `UIPanelWindows[名字].area`，`esc` 是按 ESC 会不会关（`UIPanelWindows`、`UISpecialFrames`、确认框、登记时说的），`tabs = { selected, of, names }`（`numTabs`、`PanelTemplates_GetSelectedTab`、页签按钮的文字） |
+| 能力 `guide.state`（读取） | `T:State()`，另加 `player`（`T:Player()`） |
+
+#### 转换记录（`Changes.lua`）
+
+| 接口 | 作用 |
+|---|---|
+| `T.seq` | 最后一条的序号 |
+| `T:Push(slot, from, to, extra)` | 槽变了：`{ seq, t, slot, from, to, ... }` |
+| `T:Note(slot, data)` | 发生了一件事：`{ seq, t, slot, ... }`。`message`：`{ level = "error" / "info", text, code }`（`UI_ERROR_MESSAGE`、`UI_INFO_MESSAGE`）；`input`：`{ button, path?, x, y }`（`GLOBAL_MOUSE_DOWN` + `GetMouseFoci`，坐标是像素）；`nodes`：`{ window, added, removed, changed }`（跟踪时窗口里的节点变化，半秒一攒）；`wait`：等待结束 |
+| `T:Changes(since, slots)` | `{ seq, items, lost? }`：`since` 之后的，只要这些槽；留最近 500 条，`lost` 是被挤掉的条数 |
+| `T:On(slot 或 "*", fn(item))` → 记号、`T:Off(记号)` | 订阅 |
+| `T:Wait(cond, seconds, fn, since?)` → 编号、当场结束否、结果 | 等到条件成立（或超时）调 `fn({ ok, id, seq, item?, timeout? })`；现在就成立的立刻调。出现红字报错时提前结束（`ok = false`，`item` 是那条报错），`cond.errors = false` 不这样。`since`：这个序号之后已经来的也算（先点、后等时，报错可能已经到了） |
+| 事件 `guide.change` | 每一条都发出去（外部程序用 `Client.events("guide.change", since, wait)` 等），`input` 与 `nodes` 只在跟踪时发。扩展事件每秒最多 6 条，多的丢掉：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
+| 事件 `guide.waited` | 一次等待的结果 |
+| 能力 `guide.changes`（读取） | `{ since?, slots? }` → `T:Changes` |
+| 能力 `guide.wait`（读取） | `{ until, timeout?, since? }`（秒，默认 10，最多 120）：当场结束就答 `{ ok, item?, seq }`（`since` 之后已有报错时 `ok = false`）；否则答 `{ wait = 编号, seq }`，成立或超时时发事件 `guide.waited` 并记一条 `wait` |
+| 来源 `ui` | 应用 `hear` 写 `ui:<槽>`（`ui:interaction`、`ui:windows`、`ui:message`……） |
+| 状态面 `ui` | 应用 `see` 读 `T:State()` |
+
+条件 `cond`（几项同时给就都要成立）：`interaction = "Merchant" / true / false`；`soft = true / false / "名字"`；`window = "框体名"`（开着），可另带 `tab = n`；`closed = "框体名"`；`menu = true / false`；`popup = true / false / "种类名"`；`focus = "路径" / true / false`；`cursor = true / false / "类型"`；`message = "error" / "info" / true`（之后出现一条）；`any = { 条件, ... }`（其一成立）。
+
+#### 节点（`Tree.lua`）
+
+| 接口 | 作用 |
+|---|---|
+| `T:Path(frame)` | 稳定路径：全局名；没有就是父节点的路径加 `.字段名`（父节点上存它的字段）；再没有就加 `[n]`（第几个子框体，从 1 数）。从最近的有名字的祖先起 |
+| `T:Resolve(path)` | 路径（或 `ui:<id>`、全局名）→ 框体，找不到为 nil |
+| `T.Rect(frame)` | 框体的像素位置 `x, y, w, h`（读不到或机密为 nil） |
+| `T:Node(target, { depth? })` | 一个节点的全部事实（`target` 是路径、`ui:<id>` 或框体；`depth` 0–3 层子节点放在 `kids`） |
+| `T:At(x, y)` | 屏幕上这个像素落在哪个节点：最上层、接收鼠标的那个，`{ node, window }` 或 `false` |
+| `T:Adapter(name, fn, opts)` | 同前；`opts.before = 另一个适配器的名字` 排在它前面 |
+| 能力 `guide.node`（读取） | `{ path?, ref?, depth? }` → `T:Node` |
+| 能力 `guide.at`（读取） | `{ x, y }` → `T:At` |
+
+树里每个节点（默认）：`{ ref, path, type, role?, key, text?, label?, rect, checked?, selected?, disabled?, blocked?, secret?, offscreen?, data? }`。`T:Node` 另加：`name?`、`parent?`（路径）、`children`（数）、`shown`、`visible`、`z`、`scale`、`clip?`（去掉滚动区、裁剪的父框体与屏幕外之后看得见的部分）、`hit?`（`[x, y]`：点在这里会落在它或它里面的东西上，中心被盖住就另找，整个盖住则没有）、`mouse = { enabled, click, wheel }`、`protected`、`scripts`（它有的脚本：`OnClick`、`OnMouseDown`、`OnMouseUp`、`OnEnter`、`OnDragStart`、`OnReceiveDrag`、`OnMouseWheel`、`OnEnterPressed`、`OnEscapePressed`）、`clicks?`（`RegisterForClicks` 注册的键：载入后挂钩记下的，或适配器写的）、`edit? = { value?, focus, max, numeric, multiline, password }`、`slider? = { value, min, max, step }`、`scroll? = { offset, range }`、`tip?`（框体自带的提示文字字段 `tooltipText`，去掉颜色码）。
+
+`guide.tree` 新参数：`brief`（窗口只给名字、`ref`、`rect`、`T.WindowInfo` 的几项、`count`、`rows`，不给节点）、`fields`（节点只留这些字段，`ref` 总在）、`depth`（只到这一层）、`include`（`"empty"`：空格子也列，`data.empty = true`；`"offscreen"`：屏幕外的也列）、`since`（只给这个序号之后开过或变过的窗口；没在跟踪时给全部）。顶层另有 `seq`、`soft`、`interaction`（没有是 `false`）、`player`（`T:Player()`）；每个窗口另有 `T.WindowInfo` 的几项。
+
+`guide.find` 新条件：`type`、`path`（只在这个节点之下）、`data`（这些字段都相等，如 `{ itemID = 117 }`）、`interaction`（只在这类交互的窗口里）；`text` 也比 `label`。
+
+#### 适配器（`Adapters.lua`）
+
+- 起的名字写 `node.label`，`node.text` 留屏幕上的字；数字放 `data`（背包栏：`label` 是包名，`data = { bag, size, free }`）。
+- 动作条：`data` 加游戏给的原始值 `nopower`（`IsUsableAction` 第二个值为真时）、`inrange = false`（`IsActionInRange` 答否时）。
+- 空格子：仍答 `"empty"`，但填好 `data`（`{ bag, slot, empty = true }`、`{ action, empty = true }`），`include` 带 `empty` 时列出。
+- 物品格、动作格、商人货物的图标按钮：`node.clicks = { "LeftButtonUp", "RightButtonUp" }`（暴雪模板里注册的；商人货物的写在按钮节点上，不在行上，用 `guide.node` 看）。
+- 商人货物的 `data.cost` 暂时仍是拼好的字符串（如 `"30 Honor"`），多种花费的结构待实测后定。
+- 常驻界面再加微型菜单（`MicroMenuContainer`：按钮的 `label` 是提示文字去掉按键，`data.bind` 是按键）与小地图（`MinimapCluster`，从窗口改为常驻）。
+
+#### 指引（`Guide.lua`）
+
+- `frame` 收 `ui:<id>`、路径、全局名；`guide.highlight` 另可给 `rect = [x, y, w, h]`（像素），`frame` 与 `rect` 给一个。
+- 回执：`guide.highlight` → `{ frame?, shown, rect?, onscreen?, clamped?, secret? }`；`guide.note` → `{ shown, rect?, clamped? }`；`clamped`：提示文字原本会出屏或翻到了目标上方，已挪进来；位置读不到时给 `secret = true`，不给 `rect` 与 `onscreen`。
+- 光框加粗加亮，动作条按钮这种小框也看得清。
+- `guide.clear` → `{ highlights, notes, tour, pin }`：清掉的个数，或 `true` / `false`。
 
 ### 调试窗口
 

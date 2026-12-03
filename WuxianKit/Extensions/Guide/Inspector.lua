@@ -66,7 +66,8 @@ local function Line(n, mark)
 	end
 	if n.selected then s = s .. L.SELECTED end
 	s = s .. n.type .. " " .. Plain(Short(n.key, 16))
-	if n.text then s = s .. " \"" .. Plain(Short(n.text, 20)) .. "\"" end
+	local name = n.label or n.text           -- what an adapter named it, else what it shows
+	if name then s = s .. " \"" .. Plain(Short(name, 20)) .. "\"" end
 	if n.disabled then s = s .. L.DISABLED end
 	if n.secret then s = s .. L.SECRET elseif n.x then s = s .. " [" .. n.x .. "," .. n.y .. " " .. n.w .. "x" .. n.h .. "]" end
 	return s
@@ -160,7 +161,9 @@ local function Section(t, c, v, current)
 		t[#t + 1] = BLUE .. "-- " .. L.ROWS:format(#rows) .. (empty > 0 and L.EMPTY:format(empty) or "") .. " --|r"
 		for k = 1, math.min(#rows, 60) do
 			local n = rows[k]
-			local s = " " .. k .. ". " .. (n.selected and (GOLD .. L.SELECTED .. "|r") or "") .. Plain(Short(n.text or "?", 32))
+			local s = " " .. k .. ". " .. (n.selected and (GOLD .. L.SELECTED .. "|r") or "") .. Plain(Short(n.label or n.text or "?", 32))
+			local count = n.data and (n.data.count or n.data.quantity)
+			if type(count) == "number" and count > 1 then s = s .. " x" .. count end
 			local id = n.data and (n.data.itemID or n.data.id)
 			if id then s = s .. " " .. GREY .. "#" .. id .. "|r" end
 			if n.x then s = s .. " [" .. n.x .. "," .. n.y .. "]" end

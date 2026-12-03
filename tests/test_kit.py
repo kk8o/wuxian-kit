@@ -322,7 +322,7 @@ class Core(unittest.TestCase):
         self.assertEqual([v["topic"] for v in ext["gate"]["events"]], ["gate.result"])
         self.assertEqual((len(ext["chat"]["events"]), len(ext["game"]["events"])), (0, 0))   # what they tell, apps hear
         sources = {e["id"]: [x["name"] for x in e.get("sources") or []] for e in m["extensions"]}
-        self.assertEqual({k: v for k, v in sources.items() if v}, {"kit": ["bus"], "chat": ["chat"], "game": ["game"],
+        self.assertEqual({k: v for k, v in sources.items() if v}, {"kit": ["bus"], "chat": ["chat"], "game": ["game"], "guide": ["ui"],
                                                                   "route": ["route"]})
         chat_source = ext["chat"]["sources"][0]
         self.assertEqual((chat_source["title"], chat_source["values"][:3]), ("Chat", ["*", "guild", "officer"]))
