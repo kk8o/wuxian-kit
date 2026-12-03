@@ -161,7 +161,8 @@ local function Section(t, c, v, current)
 		for k = 1, math.min(#rows, 60) do
 			local n = rows[k]
 			local s = " " .. k .. ". " .. (n.selected and (GOLD .. L.SELECTED .. "|r") or "") .. Plain(Short(n.text or "?", 32))
-			if n.data and n.data.itemID then s = s .. " " .. GREY .. "#" .. n.data.itemID .. "|r" end
+			local id = n.data and (n.data.itemID or n.data.id)
+			if id then s = s .. " " .. GREY .. "#" .. id .. "|r" end
 			if n.x then s = s .. " [" .. n.x .. "," .. n.y .. "]" end
 			t[#t + 1] = s
 		end
@@ -228,7 +229,13 @@ local function Render()
 			Section(t, c, W.views[c], false)
 		end
 	end
-	if shown == 0 then t[#t + 1] = L.NONE end
+	if shown == 0 then
+		t[#t + 1] = L.NONE
+		t[#t + 1] = " "
+	end
+	for _, c in ipairs(T:Pinned()) do            -- what is always there comes last
+		if W.views[c] then Section(t, c, W.views[c], false) end
+	end
 	win.text:SetText(table.concat(t, "\n"))
 	win.content:SetHeight(math.max(win.text:GetStringHeight() + 16, 10))
 	local most = math.max(0, win.content:GetHeight() - win.scroll:GetHeight())

@@ -1032,6 +1032,17 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 
 `UIParent` 下有几个只用来装窗口的容器（不接收鼠标、和屏幕一样大，如装背包的 `ContainerFrameContainer`）：容器本身不算窗口，看它里面的。下拉菜单没有父节点，问 `Menu.GetManager():GetOpenMenu()`。提示框那一层不算。
 
+### 常驻界面（HUD）
+
+动作条、姿态条、背包栏、头像（玩家、目标、焦点）一直在屏幕上，不是玩家打开的窗口，单独算一类：`T.pinned` 里按全局名登记（`T:Pin(name)` 再加），`T:Pinned()` 给出现在显示着的。读法和窗口一样，快照里放在 `hud`，不进 `windows`；查找时排在窗口之后。跟踪时每一拍都读；在它上面点一下算一次操作，但不会让它变成「当前窗口」；它出现或消失（选中目标、目标没了）照样发 `open` / `close`。
+
+| 部分 | 读成什么 |
+|---|---|
+| `PlayerFrame`、`TargetFrame`、`FocusFrame` | 第一个节点是这个单位：文字「名字 Lv 等级」，`data = { unit, name, level, kind, id?, class?, dead? }`。里面的 `TargetFrameToT`、`FocusFrameToT`、`PetFrame` 各是一行。血量与能量在这个客户端是机密值（战斗内外都是，玩家自己的上限除外），读得到才带 |
+| 动作条（`MainActionBar`、`MultiBar…`、`PetActionBar` 等） | 有内容的按钮各一行：文字是技能、物品或宏的名字加方括号里的按键，`data = { action（格子）, kind, id, bind?, count?, usable = false?, cooldown?（剩余秒数） }`；空按钮只计数。会一直变的（能不能用、冷却）只在 `data` 里，不算节点变化 |
+| `StanceBar` | 每个姿态一行，`data = { stance, id }`，正在用的 `selected` |
+| `BagsBar` | 每个背包一行，文字「名字 已用/容量」，`data = { bag, size, free }`；没装包的格子只计数 |
+
 ### 两种用法
 
 | | 按需 | 跟踪 |
@@ -1050,7 +1061,9 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | 接口 | 作用 |
 |---|---|
 | `T:Interact()` | 游戏现在标出的可交互目标（玩家走近时 NPC 头上亮起的图标），没有则 nil：`{ name?, kind, id?, cursor?, ready?, secret? }`。`kind` 是 `npc`、`object`、`player`、`pet`；`id` 是 NPC 或物体的编号；`cursor` 是那个图标在游戏里的名字（`Pickup` 是商人、拍卖师的钱袋）；`ready` 为真是图标亮着（够交互距离），为假是灰色（距离不够）：游戏给的图标名带 `Unable` 前缀就是灰色。只有角色朝向对准的目标才会被标出。信箱这类物体没有图标、只是变亮，`UnitExists("softinteract")` 答否，但名字、GUID（`GameObject-…`）和图标名（`Mail`）照样读得到。图标由客户端画在世界里，不是 frame：读的是单位 `softinteract` 与 `SetUnitCursorTexture`，没有屏幕位置 |
-| `T:Snapshot { window?, full?, limit? }` | 现在打开的窗口，纯数据：`{ v, screen = { w, h, unit }, interact?, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } } }`。`interact` 即 `T:Interact()`（不限定窗口时带）。默认只带有用的节点（控件、行、文字），`full` 全带；`limit` 每个窗口的节点数（80，最多 400）；`screen.unit` 是一个界面单位合多少像素 |
+| `T:Pin(name)`、`T:Pinned()` | 登记一个常驻界面（frame 的全局名）；现在显示着的常驻界面 |
+| `T.Guid(guid)` | GUID 是什么（`npc`、`object`、`player`、`pet`）和 NPC 或物体的编号 |
+| `T:Snapshot { window?, full?, limit?, hud? }` | 现在打开的窗口，纯数据：`{ v, screen = { w, h, unit }, interact?, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } }, hud? = { 同样的结构，每个常驻界面一份 } }`。`hud = false` 不带常驻界面；`window` 也可以是常驻界面的名字。`interact` 即 `T:Interact()`（不限定窗口时带）。默认只带有用的节点（控件、行、文字），`full` 全带；`limit` 每个窗口的节点数（80，最多 400）；`screen.unit` 是一个界面单位合多少像素 |
 | `T:Find { text?, role?, window? }` | 文字包含 `text`（不分大小写，完全相同的排前）、角色是 `role` 的节点，最多 20 个，各带 `window` |
 | `T:Read(root)` | 读一个根：`{ root, name, nodes, ms, first, added, changed, removed }`（与上一次读的比较） |
 | `T:Windows()`、`T:Menu()`、`T:Root(frame)`、`T:Name(frame)` | 现在打开的窗口（新的在后）、开着的菜单、一个 frame 所在的窗口、窗口的名字 |
@@ -1075,7 +1088,7 @@ end)
 
 - 按登记的先后问，第一个有答复的算数。
 - 只读，不改任何东西；`data` 里只放数字、字符串、布尔。
-- 现有的：`bag`（格子按钮的 `GetBagID` + `GetID` → `C_Container.GetContainerItemInfo`）、`auction`（行上的 `rowData`）、`mail`（`MailItem<n>` → `GetInboxHeaderInfo`，`OpenMailAttachmentButton<n>` → `GetInboxItem`，`SendMailAttachment<n>` → `GetSendMailItem`）、`merchant`（`MerchantItem<n>`：图标按钮的 `GetID` 是货物序号 → `C_MerchantFrame.GetItemInfo`、`GetMerchantItemID`，货币与物品花费取 `GetMerchantItemCostItem`；购回页与 `MerchantBuyBackItem` → `GetBuybackItemInfo`；`usable`、`purchasable` 照游戏给的值写，只在为否时出现）。
+- 现有的：`bag`（格子按钮的 `GetBagID` + `GetID` → `C_Container.GetContainerItemInfo`）、`auction`（行上的 `rowData`）、`mail`（`MailItem<n>` → `GetInboxHeaderInfo`，`OpenMailAttachmentButton<n>` → `GetInboxItem`，`SendMailAttachment<n>` → `GetSendMailItem`）、`unit`（头像的 `.unit` → `UnitName`、`UnitGUID`、`UnitLevel`、`UnitClass`）、`action`（按钮的 `.action` → `GetActionInfo`、`C_Spell.GetSpellName` / `C_Item.GetItemNameByID` / `GetActionText`，按键取 `GetBindingKey(按钮的 commandName)`）、`stance`（`GetShapeshiftFormInfo`）、`bagbar`（背包栏按钮的 `GetBagID` → `C_Container`，排在 `bag` 前面）、`merchant`（`MerchantItem<n>`：图标按钮的 `GetID` 是货物序号 → `C_MerchantFrame.GetItemInfo`、`GetMerchantItemID`，货币与物品花费取 `GetMerchantItemCostItem`；购回页与 `MerchantBuyBackItem` → `GetBuybackItemInfo`；`usable`、`purchasable` 照游戏给的值写，只在为否时出现）。
 - 没有适配器的面板也能读：控件、文字、位置、状态都有，只是图标背后的内容没有。新面板先看调试窗口里缺什么，再补适配器。
 
 没有适配器也成立的两条通用规则：没有文字的按钮，把它子节点的文字拼成它的文字，算一行；金、银、铜三个兄弟节点合成一个价格。
@@ -1084,7 +1097,7 @@ end)
 
 | | |
 |---|---|
-| `guide.tree`（读取） | `{ window?, full?, limit?, watch? }` → `T:Snapshot`；`watch` 秒数内保持跟踪 |
+| `guide.tree`（读取） | `{ window?, full?, limit?, watch?, hud? }` → `T:Snapshot`；`watch` 秒数内保持跟踪 |
 | `guide.find`（读取） | `{ text?, role?, window? }` → `T:Find`；`text`、`role` 至少给一个 |
 | 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change`；`interact`（可交互目标变了，或它由灰变亮、由亮变灰，带 `name`、`id`、`cursor`、`ready`，都没有就是不再有目标，听 `PLAYER_SOFT_INTERACT_CHANGED`） |
 | `guide.highlight`、`note`、`tour` 的 `frame` | 除了全局名和路径，还可以写 `ui:<id>` |

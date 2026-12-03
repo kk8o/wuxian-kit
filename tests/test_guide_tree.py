@@ -260,6 +260,129 @@ class Tree(unittest.TestCase):
         self.assertEqual([e for e in self.ui(s) if e["kind"] == "interact"], [
             dict(near, ready=False), dict(near, ready=True), {"kind": "interact", "op": 0}])
 
+    HUD = rb"""
+        -- the player's and the target's frame (the target's target inside it), an action bar of three buttons (a
+        -- spell, an item, an empty one), the bags' bar (the backpack and a slot with no bag)
+        function UnitExists(u) return u == "player" or (__target ~= nil and (u == "target" or u == "targettarget")) end
+        local name, guid, level = UnitName, UnitGUID, UnitLevel
+        function UnitName(u)
+            if u == "target" then return __target.name end
+            if u == "targettarget" then return "<secret>x" end
+            return name(u)
+        end
+        function UnitGUID(u)
+            if u == "target" then return "Creature-0-9735-1-4006220-3309-E71F4166AA" end
+            if u == "targettarget" then return "Player-1-00000002" end
+            return guid(u)
+        end
+        function UnitLevel(u) if u == "target" then return -1 end if u == "targettarget" then return 60 end return level(u) end
+        function UnitHealth(u) return "<secret>h" end
+        function UnitHealthMax(u) return 400 end
+        function UnitIsDeadOrGhost(u) return u == "target" end
+        PlayerFrame = place(CreateFrame("Button", "PlayerFrame", UIParent), 20, 660, 230, 100)
+        PlayerFrame.unit = "player"
+        PlayerFrame:EnableMouse(true)
+        TargetFrame = place(CreateFrame("Button", "TargetFrame", UIParent), 260, 660, 230, 100)
+        TargetFrame.unit = "target"
+        TargetFrame:EnableMouse(true)
+        TargetFrame:Hide()
+        local tot = place(CreateFrame("Button", "TargetFrameToT", TargetFrame), 380, 620, 120, 50)
+        tot.unit = "targettarget"
+        MainActionBar = place(CreateFrame("Frame", "MainActionBar", UIParent), 0, 0, 560, 45)
+        MainActionBar:EnableMouse(true)
+        for i = 1, 3 do
+            local box = place(CreateFrame("Frame", "MainActionBarButtonContainer" .. i, MainActionBar), (i - 1) * 46, 0, 45, 45)
+            local b = place(CreateFrame("Button", "ActionButton" .. i, box), (i - 1) * 46, 0, 45, 45)
+            b.action, b.commandName = 72 + i, "ACTIONBUTTON" .. i
+            b:EnableMouse(true)
+        end
+        __actions = { [73] = { "spell", 78 }, [74] = { "item", 117 } }
+        function HasAction(slot) return __actions[slot] ~= nil end
+        function GetActionInfo(slot) local a = __actions[slot] if a then return a[1], a[2] end end
+        C_Spell.GetSpellName = function(id) return id == 78 and "Heroic Strike" or nil end
+        C_Item.GetItemNameByID = function(id) return id == 117 and "Tough Jerky" or nil end
+        function GetBindingKey(command) return command:match("%d+$") end
+        function GetActionCount(slot) return 5 end
+        function IsUsableAction(slot) return slot == 74 end
+        function GetActionCooldown(slot) if slot == 74 then return GetTime() - 2, 10 end return 0, 0 end
+        BagsBar = place(CreateFrame("Frame", "BagsBar", UIParent), 700, 0, 300, 45)
+        local pack = place(CreateFrame("Button", "MainMenuBarBackpackButton", BagsBar), 950, 0, 45, 45)
+        pack.GetBagID = function() return 0 end
+        pack.GetItemID = function() end
+        local none = place(CreateFrame("Button", "CharacterBag0Slot", BagsBar), 900, 0, 45, 45)
+        none.GetBagID = function() return 3 end
+        none.GetItemID = function() end
+        none:SetID(31)
+        C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end
+        C_Container.GetContainerNumFreeSlots = function(bag) return bag == 0 and 4 or 0 end
+        C_Container.GetBagName = function(bag) return bag == 0 and "Backpack" or nil end
+    """
+
+    def hud(self, s, **kw):
+        args = ", ".join(f"{k} = {v}" for k, v in kw.items())
+        tree = self.call(s, "guide.tree", "{ " + args + " }")
+        return tree, {h["name"]: h for h in tree.get("hud") or []}
+
+    def test_the_hud(self):
+        # what is always on the screen (the unit frames, the action bars, the bags' bar) is given beside the windows
+        s = self.start()
+        self.assertNotIn("hud", self.call(s, "guide.tree"))                         # none of it is there
+        s.lua.execute(self.HUD)
+        tree, hud = self.hud(s)
+        self.assertEqual([w["name"] for w in tree["windows"]], ["TestPanel"])       # no window among it
+        self.assertEqual(list(hud), ["PlayerFrame", "MainActionBar", "BagsBar"])    # the target's frame does not show
+        # the player's frame: who it shows; a health that cannot be read is left out
+        me = hud["PlayerFrame"]["nodes"][0]
+        self.assertEqual((me["key"], me["text"], me["data"]), ("PlayerFrame", "Wuxian Forever Lv8", {
+            "unit": "player", "kind": "player", "name": "Wuxian Forever", "level": 8, "class": "PRIEST"}))
+        # an action button: what it holds and its key; what changes all the time only in the data; an empty one counted
+        bar = hud["MainActionBar"]
+        rows = {n["key"]: (n["text"], n["data"]) for n in bar["nodes"] if n.get("role") == "row"}
+        self.assertEqual(rows, {
+            "ActionButton1": ("Heroic Strike [1]", {"action": 73, "kind": "spell", "id": 78, "bind": "1", "usable": False}),
+            "ActionButton2": ("Tough Jerky [2]", {"action": 74, "kind": "item", "id": 117, "bind": "2", "count": 5,
+                                                  "cooldown": 8})})
+        self.assertEqual((bar["rows"], bar["empty"]), (2, 1))
+        # the bags' bar: a bag and how full it is; a slot with no bag is counted, and is no bag slot holding nothing
+        bags = hud["BagsBar"]
+        self.assertEqual([(n["text"], n["data"]) for n in bags["nodes"] if n.get("role") == "row"],
+                         [("Backpack 12/16", {"bag": 0, "size": 16, "free": 4})])
+        self.assertEqual(bags["empty"], 1)
+        # one of it by name, none of it, and finding in it (after the windows)
+        tree, hud = self.hud(s, window="'MainActionBar'")
+        self.assertEqual((tree["windows"], list(hud)), ({}, ["MainActionBar"]))
+        self.assertNotIn("hud", self.call(s, "guide.tree", "{ hud = false }"))
+        found = self.call(s, "guide.find", "{ text = 'heroic' }")
+        self.assertEqual([(n["window"], n["key"]) for n in found], [("MainActionBar", "ActionButton1")])
+        # watching: a press on a bar counts as an operation, the bar does not become the current window; a target
+        # taken is told, its frame holding the target's target as a row (its name unreadable); so is the target lost
+        self.call(s, "guide.tree", "{ watch = 30 }")
+        s.lua.execute(b"__foci = { ActionButton1 }")
+        s.fire("GLOBAL_MOUSE_DOWN", b"LeftButton")
+        s.fire("GLOBAL_MOUSE_UP", b"LeftButton")
+        s.run(1)
+        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.ops")), 1)
+        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.panel:GetName()")), "TestPanel")
+        s.lua.execute(b"__target = { name = 'Karus' } TargetFrame:Show()")
+        s.run(1)
+        self.assertEqual(self.ui(s)[-1], {"kind": "open", "window": "TargetFrame", "op": 1})
+        target = self.hud(s)[1]["TargetFrame"]["nodes"]
+        self.assertEqual((target[0]["text"], target[0]["data"]), ("Karus Lv??", {
+            "unit": "target", "kind": "npc", "id": 3309, "name": "Karus", "level": -1, "dead": True}))
+        tot = [n for n in target if n["key"] == "TargetFrameToT"][0]
+        self.assertEqual((tot["role"], tot.get("text"), tot["secret"], tot["data"]),
+                         ("row", None, True, {"unit": "targettarget", "kind": "player", "level": 60}))
+        s.lua.execute(b"__target = nil TargetFrame:Hide()")
+        s.run(1)
+        self.assertEqual(self.ui(s)[-1], {"kind": "close", "window": "TargetFrame", "op": 1})
+        # the inspector lists it after the windows
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")
+        s.run(1)
+        text = s.g("WuxianKitUITreeInspector")[b"text"][b"text"].decode()
+        for part in ("== MainActionBar ==", "Heroic Strike [1]", "#78", "Backpack 12/16"):
+            self.assertIn(part, text)
+        self.assertLess(text.index("== TestPanel"), text.index("== MainActionBar =="))
+
     def test_watching(self):
         s = self.start()
         watch = lambda: py(s.lua.eval(b"WuxianKit.UITree.watch.on"))

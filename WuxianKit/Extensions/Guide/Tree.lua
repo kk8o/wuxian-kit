@@ -22,6 +22,11 @@
 --   * A confirm dialog inside a panel lays a mouse-taking overlay over it: what lies under is `blocked`.
 --   * One click changes several roots at once (the panel, a menu, a window it opens): changes are kept per operation
 --     and per root, never "the last read wins".
+--   * The action bars, the bags' bar and the unit frames (the player's, the target's with the target's target in it,
+--     the focus') are always there and are no windows (a bar is 45 units high, none is opened or closed by the
+--     player): they are the HUD, named in T.pinned, read like a window and given beside the windows (`hud`). A click
+--     in one counts as an operation but does not make it the current window. A unit's health and power are secret
+--     even out of combat (the player's maximum is not); its name, level, class and GUID are not.
 --   * A unit frame's parts (the target's, once the player has a target) answer IsMouseEnabled and the like with a
 --     secret boolean, in the open world too: testing one raises. Every yes / no of a frame goes through Yes(): what
 --     cannot be read counts as no.
@@ -410,12 +415,46 @@ end
 local W = { on = false, wins = {}, tops = {}, views = {}, acc = {}, ops = 0, subs = {}, pending = {} }
 T.watch = W                                   -- the watcher's state, for the inspector
 
+-- the HUD: what is always on the screen and is no window (the action bars, the stance bar, the bags' bar, the unit
+-- frames), by the global name of its frame. T:Pin(name) adds one; T:Pinned() gives those showing now, in the order
+-- they were added
+T.pinned = {}
+
+function T:Pin(name)
+	for _, n in ipairs(self.pinned) do
+		if n == name then return end
+	end
+	self.pinned[#self.pinned + 1] = name
+end
+
+local function IsPinned(c)
+	for _, n in ipairs(T.pinned) do
+		if _G[n] == c then return true end
+	end
+	return false
+end
+
+function T:Pinned()
+	local out = {}
+	for _, n in ipairs(self.pinned) do
+		local c = _G[n]
+		if type(c) == "table" and type(c.IsForbidden) == "function" and not skip[c] and Live(c) then out[#out + 1] = c end
+	end
+	return out
+end
+
+for _, n in ipairs({ "PlayerFrame", "TargetFrame", "FocusFrame", "MainActionBar", "MultiBarBottomLeft",
+	"MultiBarBottomRight", "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar",
+	"PetActionBar", "PossessActionBar", "OverrideActionBar", "BagsBar" }) do
+	T:Pin(n)
+end
+
 -- T:Windows(): the windows open now, the newest last: what the game registers as one, and (while watching) what
--- opened or was clicked since
+-- opened or was clicked since; what is pinned is none
 function T:Windows()
 	local out, seen = {}, {}
 	for _, c in ipairs(Tops()) do
-		if Registered(c) and WindowLike(c) then
+		if Registered(c) and WindowLike(c) and not IsPinned(c) then
 			out[#out + 1] = c
 			seen[c] = true
 		end
@@ -473,17 +512,20 @@ end
 local KIND = { Creature = "npc", Vehicle = "npc", Pet = "pet", GameObject = "object", Player = "player" }
 local probe
 
+-- T.Guid(guid): what a GUID is of ("npc", "object", "player", "pet") and the NPC's or the object's id
+function T.Guid(guid)
+	if type(guid) ~= "string" or isS(guid) then return end
+	local kind = guid:match("^(%a+)%-")
+	return KIND[kind] or (kind and kind:lower()) or nil, tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+end
+
 function T:Interact()
 	local u = "softinteract"
 	if not (UnitExists and UnitGUID) then return end
 	local name, guid = UnitName(u), UnitGUID(u)
 	if not (UnitExists(u) or guid) then return end       -- a thing of the world is no unit that exists, yet it has a GUID
 	local out = {}
-	if guid and not isS(guid) then
-		local kind = guid:match("^(%a+)%-")
-		out.kind = KIND[kind] or (kind and kind:lower()) or nil
-		out.id = tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
-	end
+	out.kind, out.id = T.Guid(guid)
 	if name == nil or isS(name) then
 		out.secret = true
 	else
@@ -508,9 +550,11 @@ function T:Interact()
 	return out
 end
 
--- T:Snapshot{ window?, full?, limit? }: the open windows now as plain data:
--- { v, screen = { w, h, unit }, interact?, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } } }
--- window: only the one of that name; full: every node, not only the telling ones; limit: nodes per window (80, to 400)
+-- T:Snapshot{ window?, full?, limit?, hud? }: the open windows now as plain data:
+-- { v, screen = { w, h, unit }, interact?, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } },
+--   hud? = { the same, one per pinned frame showing } }
+-- window: only the one of that name (a pinned frame's too); full: every node, not only the telling ones; limit: nodes
+-- per window (80, to 400); hud = false: leave the HUD out
 function T:Snapshot(o)
 	o = o or {}
 	local limit = max(1, min(tonumber(o.limit) or 80, 400))
@@ -526,6 +570,14 @@ function T:Snapshot(o)
 			out.windows[#out.windows + 1] = ExportView(T:Read(c), o.full, limit)
 		end
 	end
+	if o.hud ~= false then
+		for _, c in ipairs(T:Pinned()) do
+			if not o.window or T:Name(c) == o.window then
+				out.hud = out.hud or {}
+				out.hud[#out.hud + 1] = ExportView(T:Read(c), o.full, limit)
+			end
+		end
+	end
 	return out
 end
 
@@ -535,7 +587,8 @@ function T:Find(q)
 	q = q or {}
 	local want = q.text and q.text:lower()
 	local exact, rest = {}, {}
-	local roots = T:Windows()
+	local roots = T:Pinned()                   -- searched last: the menu and the windows, newest first, come before
+	for _, c in ipairs(T:Windows()) do roots[#roots + 1] = c end
 	local menu = T:Menu()
 	if menu then roots[#roots + 1] = menu end
 	for i = #roots, 1, -1 do
@@ -619,7 +672,7 @@ local function Track(root, quiet)
 end
 
 local function AddWin(c)
-	if skip[c] or not WindowLike(c) then return false end
+	if skip[c] or IsPinned(c) or not WindowLike(c) then return false end
 	for i = #W.wins, 1, -1 do
 		if W.wins[i] == c then table.remove(W.wins, i) end
 	end
@@ -645,7 +698,7 @@ local function Scan2(init)
 			end
 			T:Forget(c)
 			W.views[c], W.acc[c], W.pending[c] = nil, nil, nil
-			if not init and (was or (c:GetName() and WindowLike(c))) then
+			if not init and (was or IsPinned(c) or (c:GetName() and WindowLike(c))) then
 				if W.panel == c then W.panel = W.wins[#W.wins] end
 				Tell("close", { window = c, name = T:Name(c) })
 				Emit("close", T:Name(c))
@@ -656,9 +709,9 @@ local function Scan2(init)
 	for _, c in ipairs(opened) do
 		if init then
 			if Registered(c) and AddWin(c) then Track(c) end
-		elseif c:GetName() and AddWin(c) then
+		elseif c:GetName() and (IsPinned(c) or AddWin(c)) then     -- a pinned frame showing up (a target taken) is told
 			T:Forget(c)
-			W.panel, W.openedOp = c, W.ops              -- the window an operation opened stays the current one
+			if not IsPinned(c) then W.panel, W.openedOp = c, W.ops end   -- the window an operation opened stays current
 			Track(c)
 			Tell("open", { window = c, name = T:Name(c) })
 			Emit("open", T:Name(c))
@@ -695,7 +748,7 @@ end
 local function Pass(root, quiet)
 	if not W.on then return end
 	if root and root ~= W.menu and Live(root) then
-		local keep = W.openedOp == W.ops and Live(W.panel) and root ~= W.panel
+		local keep = IsPinned(root) or (W.openedOp == W.ops and Live(W.panel) and root ~= W.panel)
 		if not keep then
 			W.panel = root
 			AddWin(root)
@@ -727,6 +780,7 @@ local function Tick()
 		if Live(c) then Track(c, true) end
 	end
 	if Live(W.panel) then Track(W.panel, true) end
+	for _, c in ipairs(T:Pinned()) do Track(c, true) end
 	Scan2()
 	local now = GetTime()
 	for root, p in pairs(W.pending) do           -- a root's changes go to the agent half a second after the first
@@ -747,6 +801,7 @@ local function Start()
 	W.nearSig = nil
 	Near(true)
 	Scan2(true)
+	for _, c in ipairs(T:Pinned()) do Track(c, true) end
 	W.ticker = C_Timer.NewTicker(max(0.2, min(tonumber(guide:Get("poll")) or 0.3, 2)), Tick)
 end
 
@@ -800,7 +855,8 @@ guide:Event("ui", { doc = "while the UI is watched (the option, or guide.tree wi
 	data = { kind = "string", window = "string", op = "number", added = "number", removed = "number", changed = "number",
 		name = "string", id = "number", cursor = "string", ready = "boolean" } })
 
-guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolean?", limit = "number?", watch = "number?" },
+guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolean?", limit = "number?", watch = "number?",
+		hud = "boolean?" },
 	doc = "the UI now, as data: the open windows (the game's panels, bags, mail ...), newest first, and an open drop-down "
 		.. "menu. Each window {name, ref, rect, count, rows, empty?, more?, nodes}; each node {ref, type, role?, key, text?, "
 		.. "rect [x, y, w, h] in window pixels from the top-left, checked?, selected?, disabled?, blocked? (something "
@@ -813,7 +869,14 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "world the game marks for interacting, the icon over an NPC the character faces or a mailbox drawn brighter: "
 		.. "{name, kind (npc, object, player, pet), id? (the NPC's or the object's), cursor? (the icon by the game's "
 		.. "name: Pickup is a merchant's or an auctioneer's money bag, Speak, Quest, Mail), ready? (true: lit, near "
-		.. "enough to interact; false: grey, too far), secret?}; it is drawn in the world and has no rect",
+		.. "enough to interact; false: grey, too far), secret?}; it is drawn in the world and has no rect. hud: what "
+		.. "is always on the screen, each given as a window is: the unit frames PlayerFrame, TargetFrame (the target's "
+		.. "target is a row in it) and FocusFrame (text: the name and level; data {unit, name, level, kind, id? (an "
+		.. "NPC's), class?, dead?}; health and power are secret), the action bars (a row per button that holds "
+		.. "something: text its spell, item or macro and its key in brackets; data {action (the slot), kind (spell, "
+		.. "item, macro ...), id, bind?, count?, usable = false?, cooldown? (seconds left)}), the stance bar (data "
+		.. "{stance, id}; selected: the one in use) and the bags' bar (a row per bag: data {bag, size, free}); hud = "
+		.. "false leaves it out, window = a pinned frame's name gives only that one",
 	run = function(_, a)
 		if a.watch then T:Lease(a.watch) end
 		return T:Snapshot(a)
@@ -821,8 +884,8 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 
 guide:See("find", { title = L"FIND", args = { text = "string?", role = "string?", window = "string?" },
 	doc = "the nodes of the UI now whose text holds `text` (no case; an exact match first) and / or of `role` (button, "
-		.. "edit, check, radio, slider, row), in the open windows and an open menu (window: only that one; a menu is "
-		.. "`menu`); at most 20, each as guide.tree gives a node, plus `window`. Give text or role. Use the `ref` as "
+		.. "edit, check, radio, slider, row), in the open windows, an open menu and the HUD (window: only that one; a "
+		.. "menu is `menu`, a part of the HUD its name, as MainActionBar); at most 20, each as guide.tree gives a node, plus `window`. Give text or role. Use the `ref` as "
 		.. "`frame` of guide.highlight to show the player where it is; an empty answer: it is not on the screen (a list "
 		.. "not opened or scrolled away: ask the player, or point at what opens it)",
 	run = function(_, a)

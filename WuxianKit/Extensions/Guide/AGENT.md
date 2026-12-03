@@ -43,6 +43,16 @@ The guide can read the open windows instead of you guessing frame names.
   (the player must walk closer). It is drawn in the world, not by a frame: it has no `ref` and no `rect`, so say who it
   is, do not highlight it. No `interact`: the character faces nothing they can interact with (it may stand right
   behind them: ask the player to turn towards it).
+- `hud` in `wk_guide_tree`'s answer: what is always on the screen, each part given as a window is.
+  - `PlayerFrame`, `TargetFrame`, `FocusFrame`: the first node says who it shows (`text` "name Lv60"; `data` `unit`,
+    `name`, `level`, `kind`, `id` for an NPC, `class` for a player, `dead`). The target's target is a row inside
+    `TargetFrame` (`TargetFrameToT`). Health and power are secret on this client: they are not there.
+  - `MainActionBar` and the other action bars: a row per button that holds something. `text` is its spell, item or
+    macro and its key in brackets ("英勇打击 [2]"); `data` `action` (the slot), `kind`, `id`, `bind`, `count` for an
+    item, `usable: false`, `cooldown` (seconds left). `StanceBar`: `data` `stance`, `id`; `selected` is the one in use.
+  - `BagsBar`: a row per bag, `text` "行囊 8/20" (used / size), `data` `bag`, `size`, `free`.
+  - `{"hud": false}` leaves it out; `{"window": "MainActionBar"}` gives only that part; `wk_guide_find` looks in it
+    too (after the windows). Use it to tell the player which key or button a spell is on, and highlight it by `ref`.
 - To follow what the player does: `wk_guide_tree` with `{"watch": 120}` keeps watching for that long and emits
   `guide.ui` (`kind`: open, close, menu, change, interact; `window`; `op` counts the player's mouse presses; for
   interact `name`, `id`, `cursor`, `ready`, none of them when nothing is marked any more). Then read again.

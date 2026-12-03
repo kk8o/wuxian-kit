@@ -5,8 +5,8 @@
 -- It sets node.text (what a player would call the thing) and node.data (plain values only), and answers "row" when the
 -- node is one line of a list (its children fold into it), "empty" for an empty slot. It reads; it changes nothing.
 --
--- Here: bag slots, an auction's row, the mailbox (inbox lines, a letter's attachments, attachments being sent), a
--- merchant's goods and what was sold to them.
+-- Here: the HUD (a unit frame, an action button, a stance, a bag of the bags' bar), bag slots, an auction's row, the
+-- mailbox (inbox lines, a letter's attachments, attachments being sent), a merchant's goods and what was sold to them.
 local Kit = WuxianKit
 local T = Kit.UITree
 local Clean, Coin = T.Clean, T.Coin
@@ -14,6 +14,122 @@ local Clean, Coin = T.Clean, T.Coin
 local isS = issecretvalue or function() return false end
 
 local function Stack(name, count) return Clean(name) .. ((count or 1) > 1 and (" x" .. count) or "") end
+
+local function Plain(v) return v ~= nil and not isS(v) end
+
+-- a unit frame (the player's, the target's, the focus', and inside them the pet's and the target's target): who it
+-- shows. Health and power are secret on this client, in and out of combat: they are given only if they can be read
+local UNITS = { PlayerFrame = true, TargetFrame = true, FocusFrame = true, PetFrame = true, TargetFrameToT = true,
+	FocusFrameToT = true }
+
+T:Adapter("unit", function(n, f)
+	if not (UNITS[n.key] and UnitExists) then return end
+	local u = f.unit
+	if type(u) ~= "string" or isS(u) then return end
+	local there = UnitExists(u)
+	if isS(there) or not there then return end
+	local name = UnitName(u)
+	local d = { unit = u }
+	d.kind, d.id = T.Guid(UnitGUID(u))
+	if Plain(name) then
+		local ok, whole = pcall(GetUnitName, u, true)               -- a player's name has two parts on this client
+		d.name = d.kind == "player" and ok and Plain(whole) and whole or name
+	else
+		n.secret = true
+	end
+	local level = UnitLevel and UnitLevel(u)
+	if Plain(level) then d.level = level end
+	if d.kind == "player" and UnitClass then
+		local _, class = UnitClass(u)
+		if Plain(class) then d.class = class end
+	end
+	local dead = UnitIsDeadOrGhost and UnitIsDeadOrGhost(u)
+	if Plain(dead) and dead then d.dead = true end
+	local hp, most = UnitHealth and UnitHealth(u), UnitHealthMax and UnitHealthMax(u)
+	if Plain(hp) and Plain(most) then d.health, d.healthMax = hp, most end
+	n.text = d.name and (Clean(d.name) .. (d.level and (" Lv" .. (d.level > 0 and d.level or "??")) or "")) or nil
+	n.data = d
+	if n.depth > 0 then return "row" end           -- one inside another (the target's target): a line of its parent
+end)
+
+-- an action button: it knows its slot (.action); the game says what the slot holds. Its text is what a player calls
+-- it and the key that presses it, as the button shows: "Heroic Strike [2]". What changes all the time (whether it
+-- can be used now, the seconds its cooldown has left) is in the data only, and only when the game lets it be read
+T:Adapter("action", function(n, f)
+	local slot = f.action
+	if type(slot) ~= "number" or isS(slot) or not (HasAction and GetActionInfo) then return end
+	local has = HasAction(slot)
+	if isS(has) then return end
+	if not has then return "empty" end
+	local kind, id = GetActionInfo(slot)
+	if isS(kind) or isS(id) then
+		n.secret = true
+		return "row"
+	end
+	local name
+	if kind == "spell" and id and C_Spell and C_Spell.GetSpellName then
+		name = C_Spell.GetSpellName(id)
+	elseif kind == "item" and id and C_Item and C_Item.GetItemNameByID then
+		name = C_Item.GetItemNameByID(id)
+	end
+	if not Plain(name) then name = GetActionText and GetActionText(slot) end      -- a macro's name
+	local bind = f.commandName and GetBindingKey and GetBindingKey(f.commandName) or nil
+	if not Plain(bind) then bind = nil end
+	n.text = Clean(Plain(name) and name or (kind or "?")) .. (bind and (" [" .. bind .. "]") or "")
+	n.data = { action = slot, kind = kind, id = id, bind = bind }
+	if not n.checked then n.checked = nil end       -- the button is a check box: lit while the action is on, else no state
+	if kind == "item" and GetActionCount then
+		local count = GetActionCount(slot)
+		if Plain(count) then n.data.count = count end
+	end
+	if IsUsableAction then
+		local usable = IsUsableAction(slot)
+		if Plain(usable) and usable == false then n.data.usable = false end
+	end
+	if GetActionCooldown then
+		local ok, start, duration = pcall(GetActionCooldown, slot)
+		if ok and Plain(start) and Plain(duration) and duration > 1.5 then
+			local left = math.ceil(start + duration - GetTime())
+			if left > 0 then n.data.cooldown = left end
+		end
+	end
+	return "row"
+end)
+
+-- a stance (form, aura, stealth) on the stance bar: the one in use is `selected`
+T:Adapter("stance", function(n, f)
+	local i = n.key:match("^StanceButton(%d+)$")
+	if not (i and GetShapeshiftFormInfo) then return end
+	i = tonumber(i)
+	local _, active, _, spell = GetShapeshiftFormInfo(i)
+	if not Plain(spell) then return end
+	local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spell)
+	n.text = Clean(Plain(name) and name or ("stance " .. i))
+	n.data = { stance = i, id = spell }
+	n.checked = nil                                 -- the button is a check box; `selected` says which is in use
+	if Plain(active) and active then n.selected = true end
+	return "row"
+end)
+
+-- a bag on the bags' bar (the backpack and the bags equipped): its name, how full it is. It comes before the bag
+-- slots' adapter: these buttons know a bag too, but are no slot of one
+T:Adapter("bagbar", function(n, f)
+	local key = n.key
+	if not (key == "MainMenuBarBackpackButton" or key:match("^CharacterBag%dSlot$") or key:match("^CharacterReagentBag%dSlot$")) then
+		return
+	end
+	if not (f.GetBagID and C_Container and C_Container.GetContainerNumSlots) then return end
+	local ok, bag = pcall(f.GetBagID, f)
+	if not ok or not Plain(bag) then return end
+	local size = C_Container.GetContainerNumSlots(bag)
+	if not Plain(size) or size <= 0 then return "empty" end        -- no bag is equipped there
+	local free = C_Container.GetContainerNumFreeSlots and C_Container.GetContainerNumFreeSlots(bag) or nil
+	if not Plain(free) then free = nil end
+	local name = C_Container.GetBagName and C_Container.GetBagName(bag)
+	n.text = Clean(Plain(name) and name or ("bag " .. bag)) .. (free and (" " .. (size - free) .. "/" .. size) or "")
+	n.data = { bag = bag, size = size, free = free }
+	return "row"
+end)
 
 -- a bag slot: the button knows its bag and its slot
 T:Adapter("bag", function(n, f)
