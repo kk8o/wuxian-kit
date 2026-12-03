@@ -1049,7 +1049,8 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 
 | 接口 | 作用 |
 |---|---|
-| `T:Snapshot { window?, full?, limit? }` | 现在打开的窗口，纯数据：`{ v, screen = { w, h, unit }, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } } }`。默认只带有用的节点（控件、行、文字），`full` 全带；`limit` 每个窗口的节点数（80，最多 400）；`screen.unit` 是一个界面单位合多少像素 |
+| `T:Interact()` | 游戏现在标出的可交互目标（玩家走近时 NPC 头上亮起的图标），没有则 nil：`{ name?, kind, id?, cursor?, ready?, secret? }`。`kind` 是 `npc`、`object`、`player`、`pet`；`id` 是 NPC 或物体的编号；`cursor` 是那个图标在游戏里的名字（`Pickup` 是商人、拍卖师的钱袋）；`ready` 为真是图标亮着（够交互距离），为假是灰色（距离不够）：游戏给的图标名带 `Unable` 前缀就是灰色。只有角色朝向对准的目标才会被标出。信箱这类物体没有图标、只是变亮，`UnitExists("softinteract")` 答否，但名字、GUID（`GameObject-…`）和图标名（`Mail`）照样读得到。图标由客户端画在世界里，不是 frame：读的是单位 `softinteract` 与 `SetUnitCursorTexture`，没有屏幕位置 |
+| `T:Snapshot { window?, full?, limit? }` | 现在打开的窗口，纯数据：`{ v, screen = { w, h, unit }, interact?, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } } }`。`interact` 即 `T:Interact()`（不限定窗口时带）。默认只带有用的节点（控件、行、文字），`full` 全带；`limit` 每个窗口的节点数（80，最多 400）；`screen.unit` 是一个界面单位合多少像素 |
 | `T:Find { text?, role?, window? }` | 文字包含 `text`（不分大小写，完全相同的排前）、角色是 `role` 的节点，最多 20 个，各带 `window` |
 | `T:Read(root)` | 读一个根：`{ root, name, nodes, ms, first, added, changed, removed }`（与上一次读的比较） |
 | `T:Windows()`、`T:Menu()`、`T:Root(frame)`、`T:Name(frame)` | 现在打开的窗口（新的在后）、开着的菜单、一个 frame 所在的窗口、窗口的名字 |
@@ -1085,7 +1086,7 @@ end)
 |---|---|
 | `guide.tree`（读取） | `{ window?, full?, limit?, watch? }` → `T:Snapshot`；`watch` 秒数内保持跟踪 |
 | `guide.find`（读取） | `{ text?, role?, window? }` → `T:Find`；`text`、`role` 至少给一个 |
-| 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change` |
+| 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change`；`interact`（可交互目标变了，或它由灰变亮、由亮变灰，带 `name`、`id`、`cursor`、`ready`，都没有就是不再有目标，听 `PLAYER_SOFT_INTERACT_CHANGED`） |
 | `guide.highlight`、`note`、`tour` 的 `frame` | 除了全局名和路径，还可以写 `ui:<id>` |
 | 选项 `watch` | 持续跟踪界面，默认关 |
 | 选项 `poll` | 检查间隔，0.2–2 秒，默认 0.3 |

@@ -150,11 +150,20 @@ class Tree(unittest.TestCase):
                       b"o:EnableMouse(true) o:SetFrameLevel(50) "
                       b"local go = place(CreateFrame('Button', 'TestPanelGo', o), 250, 250, 80, 22) go:SetText('Buy now') "
                       b"local sec = place(CreateFrame('Frame', 'TestPanelSecret', TestPanel), 120, 470, 100, 20) "
-                      b"sec:CreateFontString():SetText('<secret>42')")
+                      b"sec:CreateFontString():SetText('<secret>42') "
+                      b"local shy = place(CreateFrame('Button', 'TestPanelShy', TestPanel), 420, 420, 40, 20) "
+                      b"shy.IsEnabled = function() return '<secret>' end shy.IsMouseEnabled = shy.IsEnabled "
+                      b"shy.GetFrameLevel = shy.IsEnabled shy.GetFrameStrata = shy.IsEnabled "
+                      b"local unseen = place(CreateFrame('Button', 'TestPanelUnseen', TestPanel), 420, 390, 40, 20) "
+                      b"unseen.IsShown = shy.IsEnabled")
         _, nodes = self.panel(s, full="true", limit=400)
         self.assertEqual((nodes["OK"].get("blocked"), nodes["OK"].get("disabled")), (True, True))   # under the overlay
         self.assertNotIn("blocked", nodes["Buy now"])                               # the dialog's own button is not
         self.assertNotIn("blocked", nodes["sword"])                                 # nor what the overlay leaves free
+        # a yes / no the game keeps secret (a unit frame's parts) counts as no: such a frame is not blocking, not
+        # disabled; one whose showing cannot be read is left out
+        self.assertNotIn("disabled", nodes["TestPanelShy"])
+        self.assertNotIn("TestPanelUnseen", nodes)
         secret = nodes["TestPanelSecret"]
         self.assertEqual((secret.get("secret"), secret.get("text")), (True, None))  # said so, never read
 
@@ -209,6 +218,47 @@ class Tree(unittest.TestCase):
         rows = goods()[1]
         self.assertEqual(rows["MerchantItem1"], ("Rugged Leather x20 | 0g 5s 0c", {"buyback": 1, "itemID": 8170, "price": 500, "count": 20}))
         self.assertNotIn("MerchantItem2", rows)
+
+    def test_what_the_game_marks_for_interacting(self):
+        # the icon over an NPC nearby is no frame: the unit "softinteract" names it, SetUnitCursorTexture its icon
+        s = self.start()
+        self.assertNotIn("interact", self.call(s, "guide.tree"))                    # nothing near
+        s.lua.execute(rb"""
+            __near = { name = "Innkeeper Gryshka", guid = "Creature-0-59708-1-4576511-6929-1D05A4ACF0", icon = "Cursor Cursor_Pickup_32" }
+            local name, guid = UnitName, UnitGUID
+            function UnitExists(u) return u == "softinteract" and __near ~= nil and not __near.object end
+            function UnitName(u) if u == "softinteract" then return __near and __near.name end return name(u) end
+            function UnitGUID(u) if u == "softinteract" then return __near and __near.guid end return guid(u) end
+            function SetUnitCursorTexture(tex, u) tex.GetTexture = function() return __near and __near.icon end return __near ~= nil end
+        """)
+        self.assertEqual(self.call(s, "guide.tree")["interact"],
+                         {"name": "Innkeeper Gryshka", "kind": "npc", "id": 6929, "cursor": "Pickup", "ready": True})
+        s.lua.execute(b"__near.icon = 'Cursor Cursor_UnablePickup_32'")              # the grey icon: too far
+        self.assertEqual(self.call(s, "guide.tree")["interact"],
+                         {"name": "Innkeeper Gryshka", "kind": "npc", "id": 6929, "cursor": "Pickup", "ready": False})
+        self.assertNotIn("interact", self.call(s, "guide.tree", "{ window = 'TestPanel' }"))
+        # a thing of the world (no unit that exists, yet named), and a name that cannot be read
+        s.lua.execute(b"__near = { name = 'Mailbox', guid = 'GameObject-0-59708-1-4576511-173221-0005A4ACF0', "
+                      b"icon = 'Cursor Cursor_Mail_32', object = true }")
+        self.assertEqual(self.call(s, "guide.tree")["interact"],
+                         {"name": "Mailbox", "kind": "object", "id": 173221, "cursor": "Mail", "ready": True})
+        s.lua.execute(b"__near = { name = '<secret>x', guid = 'Creature-0-1-1-1-77-00' }")
+        self.assertEqual(self.call(s, "guide.tree")["interact"]["secret"], True)
+        self.assertNotIn("name", self.call(s, "guide.tree")["interact"])
+        # while watching, a change is told (once): the grey icon, it turning lit, nothing marked any more
+        s.lua.execute(b"__near = nil")
+        self.call(s, "guide.tree", "{ watch = 30 }")
+        s.lua.execute(b"__near = { name = 'Innkeeper Gryshka', guid = 'Creature-0-59708-1-4576511-6929-1D05A4ACF0', "
+                      b"icon = 'Cursor Cursor_UnablePickup_32' }")
+        s.fire("PLAYER_SOFT_INTERACT_CHANGED")
+        s.fire("PLAYER_SOFT_INTERACT_CHANGED")
+        s.lua.execute(b"__near.icon = 'Cursor Cursor_Pickup_32'")
+        s.fire("PLAYER_SOFT_INTERACT_CHANGED")
+        s.lua.execute(b"__near = nil")
+        s.fire("PLAYER_SOFT_INTERACT_CHANGED")
+        near = {"kind": "interact", "op": 0, "name": "Innkeeper Gryshka", "id": 6929, "cursor": "Pickup"}
+        self.assertEqual([e for e in self.ui(s) if e["kind"] == "interact"], [
+            dict(near, ready=False), dict(near, ready=True), {"kind": "interact", "op": 0}])
 
     def test_watching(self):
         s = self.start()

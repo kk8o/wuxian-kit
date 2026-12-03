@@ -22,6 +22,16 @@
 --   * A confirm dialog inside a panel lays a mouse-taking overlay over it: what lies under is `blocked`.
 --   * One click changes several roots at once (the panel, a menu, a window it opens): changes are kept per operation
 --     and per root, never "the last read wins".
+--   * A unit frame's parts (the target's, once the player has a target) answer IsMouseEnabled and the like with a
+--     secret boolean, in the open world too: testing one raises. Every yes / no of a frame goes through Yes(): what
+--     cannot be read counts as no.
+--   * The icon that lights up over an NPC when the player comes near is no frame: the client draws it in the world
+--     (no nameplate is there), and only for what the character faces. The game names what it marks as the unit
+--     "softinteract" (name, GUID) and tells which icon it shows through SetUnitCursorTexture: "Cursor_Pickup_32" lit
+--     (near enough to interact), "Cursor_UnablePickup_32" grey (too far). PLAYER_SOFT_INTERACT_CHANGED says when
+--     either changes (it fires with the same GUID twice when only the grey turns lit). A thing of the world (a
+--     mailbox) gets no icon, it is only drawn brighter; UnitExists("softinteract") is false for it, yet UnitName,
+--     UnitGUID ("GameObject-...") and the cursor ("Cursor_Mail_32") answer. T:Interact.
 local Kit = WuxianKit
 local guide = Kit:Extension("guide")
 
@@ -48,7 +58,11 @@ local byId = setmetatable({}, { __mode = "v" })      -- id -> frame
 local skip = setmetatable({}, { __mode = "k" })      -- frames left out of every tree (the guide's own)
 local nextId, physH = 0, 768
 
-local function Live(f) return f and not f:IsForbidden() and f:IsShown() end
+-- a frame's yes / no, which the game may keep secret: unreadable counts as no
+local function Yes(v) return not isS(v) and v and true or false end
+
+local function Live(f) return f and not f:IsForbidden() and Yes(f:IsShown()) end
+T.Live = Live
 
 local function IdOf(f)
 	local id = ids[f]
@@ -109,7 +123,7 @@ local function Scan(f, ty)
 		local r = regs[i]
 		local rt = r:GetObjectType()
 		if rt == "FontString" then
-			if not own and not secret and nfs < 3 and r:IsShown() then
+			if not own and not secret and nfs < 3 and Yes(r:IsShown()) then
 				local x = r:GetText()
 				if isS(x) then
 					secret = true
@@ -125,10 +139,10 @@ local function Scan(f, ty)
 					role, checked = "check", checked or false
 				elseif a:find("tickradial", 1, true) then
 					role, checked = "radio", checked or false
-				elseif r:IsShown() and (a:find("checkmark", 1, true) or a:find("radialtick", 1, true)) then
+				elseif Yes(r:IsShown()) and (a:find("checkmark", 1, true) or a:find("radialtick", 1, true)) then
 					checked = true
 				end
-				if r:IsShown() and a:lower():find("select", 1, true) then selected = true end
+				if Yes(r:IsShown()) and a:lower():find("select", 1, true) then selected = true end
 			end
 		end
 	end
@@ -147,15 +161,20 @@ end
 
 local function Walk(f, parent, i, depth, out)
 	if #out >= MAX_NODES or depth > MAX_DEPTH then return end
-	if f:IsForbidden() or skip[f] or not f:IsShown() then return end
+	if f:IsForbidden() or skip[f] or not Yes(f:IsShown()) then return end
 	local ty = f:GetObjectType()
 	if ty == "ScrollingMessageFrame" then return end      -- chat and the combat log: what other players say is no UI
 	local text, st, role, checked, selected = Scan(f, ty)
 	local x, y, w, h, sr = RectOf(f)
+	local strata, level = f:GetFrameStrata(), f:GetFrameLevel()
 	local n = { id = IdOf(f), depth = depth, type = ty, key = KeyOf(f, parent, i), text = text, role = role or ROLE[ty],
 		checked = checked, selected = selected, x = x, y = y, w = w, h = h, secret = (st or sr) and true or nil, frame = f,
-		z = (STRATA[f:GetFrameStrata()] or 3) * 100000 + f:GetFrameLevel(), mouse = f:IsMouseEnabled() and true or nil }
-	if f.IsEnabled and not f:IsEnabled() then n.disabled = true end
+		z = (not isS(strata) and STRATA[strata] or 3) * 100000 + (not isS(level) and level or 0),
+		mouse = Yes(f:IsMouseEnabled()) or nil }
+	if f.IsEnabled then
+		local enabled = f:IsEnabled()
+		if not isS(enabled) and not enabled then n.disabled = true end
+	end
 	out[#out + 1] = n
 	local kids = { f:GetChildren() }
 	for j = 1, #kids do Walk(kids[j], f, j, depth + 1, out) end
@@ -309,7 +328,7 @@ function T:Forget(root) prev[IdOf(root)] = nil end
 -- a container: a direct child of UIParent that takes no mouse and is as large as the screen (or has no size), there
 -- only to hold windows
 local function IsContainer(c)
-	if c:GetParent() ~= UIParent or c:IsMouseEnabled() then return false end
+	if c:GetParent() ~= UIParent or Yes(c:IsMouseEnabled()) then return false end
 	local ok, _, _, w, h = pcall(c.GetRect, c)
 	if not ok or not w or isS(w) or isS(h) then return false end
 	local W, H = UIParent:GetWidth(), UIParent:GetHeight()
@@ -320,7 +339,7 @@ end
 local function WindowLike(c)
 	local ok, _, _, w, h = pcall(c.GetRect, c)
 	if not ok or not w or isS(w) or isS(h) or w < 60 or h < 60 then return false end
-	return (c:IsMouseEnabled() or select("#", c:GetChildren()) >= 4) and true or false
+	return (Yes(c:IsMouseEnabled()) or select("#", c:GetChildren()) >= 4) and true or false
 end
 
 -- a window by the game's own account: a panel it lays out or closes with Escape, a bag, or one with a close button
@@ -338,7 +357,10 @@ end
 
 function T:Name(c)
 	local k = KeyOf(c, c:GetParent())
-	if k:sub(1, 1) == "#" then k = "(" .. c:GetObjectType() .. " " .. c:GetFrameStrata() .. ")" end
+	if k:sub(1, 1) == "#" then
+		local strata = c:GetFrameStrata()
+		k = "(" .. c:GetObjectType() .. " " .. (isS(strata) and "?" or strata) .. ")"
+	end
 	return k
 end
 
@@ -346,12 +368,15 @@ end
 local function Tops()
 	local out = {}
 	local function take(c)
-		if not skip[c] and not c:IsForbidden() and c:IsShown() and c:GetFrameStrata() ~= "TOOLTIP" then out[#out + 1] = c end
+		if not skip[c] and Live(c) then
+			local strata = c:GetFrameStrata()
+			if isS(strata) or strata ~= "TOOLTIP" then out[#out + 1] = c end
+		end
 	end
 	local kids = { UIParent:GetChildren() }
 	for i = 1, #kids do
 		local c = kids[i]
-		if not c:IsForbidden() and c:IsShown() and IsContainer(c) then
+		if Live(c) and IsContainer(c) then
 			local gk = { c:GetChildren() }
 			for j = 1, #gk do take(gk[j]) end
 		else
@@ -439,8 +464,52 @@ local function ExportView(v, full, limit)
 		empty = empty > 0 and empty or nil, more = more > 0 and more or nil, nodes = nodes }
 end
 
+-- T:Interact(): what in the world the game marks for interacting now (the icon over an NPC the character faces, a
+-- mailbox drawn brighter), or nil: { name?, kind ("npc" / "object" / "player" / "pet"), id? (the NPC's or the
+-- object's), cursor? (the icon, by the game's name of it: Pickup is the money bag of a merchant or an auctioneer,
+-- Speak, Quest, Mail), ready? (true: the icon is lit, the character is near enough to interact; false: it is grey,
+-- too far), secret? (its name is unreadable) }.
+-- It has no place on the screen: the icon is drawn in the world, not by a frame
+local KIND = { Creature = "npc", Vehicle = "npc", Pet = "pet", GameObject = "object", Player = "player" }
+local probe
+
+function T:Interact()
+	local u = "softinteract"
+	if not (UnitExists and UnitGUID) then return end
+	local name, guid = UnitName(u), UnitGUID(u)
+	if not (UnitExists(u) or guid) then return end       -- a thing of the world is no unit that exists, yet it has a GUID
+	local out = {}
+	if guid and not isS(guid) then
+		local kind = guid:match("^(%a+)%-")
+		out.kind = KIND[kind] or (kind and kind:lower()) or nil
+		out.id = tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+	end
+	if name == nil or isS(name) then
+		out.secret = true
+	else
+		local ok, whole = pcall(GetUnitName, u, true)     -- a player's name has two parts on this client
+		out.name = out.kind == "player" and ok and whole and not isS(whole) and whole or name
+	end
+	if SetUnitCursorTexture then
+		if not probe then
+			local f = CreateFrame("Frame")
+			f:Hide()
+			probe = f:CreateTexture()
+		end
+		probe:SetTexture(nil)
+		local ok, set = pcall(SetUnitCursorTexture, probe, u, 0, true)
+		local tex = ok and set and probe:GetTexture()
+		if type(tex) == "string" and not isS(tex) then
+			local cursor = tex:match("_(%a+)_%d+$") or tex
+			local far = cursor:match("^Unable(%u.*)$")         -- the grey one: too far to interact
+			out.cursor, out.ready = far or cursor, not far
+		end
+	end
+	return out
+end
+
 -- T:Snapshot{ window?, full?, limit? }: the open windows now as plain data:
--- { v, screen = { w, h, unit }, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } } }
+-- { v, screen = { w, h, unit }, interact?, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } } }
 -- window: only the one of that name; full: every node, not only the telling ones; limit: nodes per window (80, to 400)
 function T:Snapshot(o)
 	o = o or {}
@@ -448,6 +517,7 @@ function T:Snapshot(o)
 	local pw, ph = GetPhysicalScreenSize()
 	local out = { v = T.VERSION, screen = { w = pw, h = ph, unit = ph / 768 * UIParent:GetEffectiveScale() }, windows = {} }
 	local menu = T:Menu()
+	if not o.window then out.interact = T:Interact() end
 	if menu and not o.window then out.menu = ExportView(T:Read(menu), o.full, limit) end
 	local wins = T:Windows()
 	for i = #wins, 1, -1 do                    -- the newest first
@@ -495,12 +565,25 @@ local function Tell(kind, info)
 end
 
 -- T:Subscribe(fn): fn(kind, info) while watching: "open" / "close" { window, name }, "menu" { open },
--- "change" { window, name, view } (a root read anew and different), "op" { n, clicked } (a mouse press began one)
+-- "change" { window, name, view } (a root read anew and different), "op" { n, clicked } (a mouse press began one),
+-- "interact" (what T:Interact gives, {} when nothing is marked any more)
 function T:Subscribe(fn) W.subs[#W.subs + 1] = fn end
 
 local function Emit(kind, name, counts)
 	guide:Emit("ui", { kind = kind, window = name, op = W.ops, added = counts and counts[1] or nil,
 		removed = counts and counts[2] or nil, changed = counts and counts[3] or nil })
+end
+
+-- what the game marks for interacting changed (W.near: the last one seen, for the inspector)
+local function Near(quiet)
+	local it = T:Interact()
+	local sig = it and ((it.name or "?") .. "|" .. (it.id or "") .. "|" .. (it.cursor or "") .. "|" .. tostring(it.ready)) or ""
+	if sig == W.nearSig then return end
+	W.nearSig, W.near = sig, it
+	if quiet or not W.on then return end
+	Tell("interact", it or {})
+	guide:Emit("ui", { kind = "interact", op = W.ops, name = it and it.name or nil, id = it and it.id or nil,
+		cursor = it and it.cursor or nil, ready = it and it.ready })
 end
 
 -- one root read; a change goes into this operation's account of the root, to the subscribers, and (gathered for half a
@@ -661,6 +744,8 @@ end
 local function Start()
 	if W.on then return end
 	W.on, W.wins, W.tops, W.views, W.acc, W.pending, W.panel, W.menu = true, {}, {}, {}, {}, {}, nil, nil
+	W.nearSig = nil
+	Near(true)
 	Scan2(true)
 	W.ticker = C_Timer.NewTicker(max(0.2, min(tonumber(guide:Get("poll")) or 0.3, 2)), Tick)
 end
@@ -700,15 +785,20 @@ end
 guide:On("GLOBAL_MOUSE_DOWN", function() OnMouse(false) end)
 guide:On("GLOBAL_MOUSE_UP", function() OnMouse(true) end)
 guide:On("PLAYER_ENTERING_WORLD", function() T:Refresh() end)
+if not C_EventUtils or C_EventUtils.IsEventValid("PLAYER_SOFT_INTERACT_CHANGED") then
+	guide:On("PLAYER_SOFT_INTERACT_CHANGED", function() Near() end)
+end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- what the agent can do with it, and the player's options
 
 guide:Event("ui", { doc = "while the UI is watched (the option, or guide.tree with `watch`): a window opened or closed "
 	.. "(kind open / close, window its name), a menu opened or closed (kind menu, window open / closed), a window "
-	.. "changed (kind change, with how many nodes were added, removed, changed; gathered for half a second); op counts "
-	.. "the player's mouse presses",
-	data = { kind = "string", window = "string", op = "number", added = "number", removed = "number", changed = "number" } })
+	.. "changed (kind change, with how many nodes were added, removed, changed; gathered for half a second), what the "
+	.. "game marks for interacting changed (kind interact, with its name, id, cursor and ready as guide.tree gives "
+	.. "`interact`; none of them: nothing is marked any more); op counts the player's mouse presses",
+	data = { kind = "string", window = "string", op = "number", added = "number", removed = "number", changed = "number",
+		name = "string", id = "number", cursor = "string", ready = "boolean" } })
 
 guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolean?", limit = "number?", watch = "number?" },
 	doc = "the UI now, as data: the open windows (the game's panels, bags, mail ...), newest first, and an open drop-down "
@@ -719,7 +809,11 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "telling nodes (controls, rows, texts); full = true gives every frame. window: only that one; limit: nodes per "
 		.. "window (80, up to 400; `more` says how many were left out). A ref goes to guide.highlight / note / tour as "
 		.. "`frame`. watch = seconds (up to 600): keep watching that long and emit guide.ui on changes. Only what is on "
-		.. "the screen is there: a scrolled list holds the lines showing",
+		.. "the screen is there: a scrolled list holds the lines showing. interact (when there is one): what in the "
+		.. "world the game marks for interacting, the icon over an NPC the character faces or a mailbox drawn brighter: "
+		.. "{name, kind (npc, object, player, pet), id? (the NPC's or the object's), cursor? (the icon by the game's "
+		.. "name: Pickup is a merchant's or an auctioneer's money bag, Speak, Quest, Mail), ready? (true: lit, near "
+		.. "enough to interact; false: grey, too far), secret?}; it is drawn in the world and has no rect",
 	run = function(_, a)
 		if a.watch then T:Lease(a.watch) end
 		return T:Snapshot(a)

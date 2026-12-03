@@ -17,7 +17,10 @@ local L = Kit:Words {
 		CONTROLS = "可操作的控件", BLOCKED = "（另有 %d 个被挡住，没列）", NEWTEXT = "新出现的文字",
 		ROWS = "列表 %d 行", EMPTY = "，空格 %d 个", MORE = "（还有 %d 行）", MORE_CONTROLS = "（还有更多）",
 		BUTTONS = "%d 个按钮：", SECRET = "（读不到）", DISABLED = "（不可用）", SELECTED = "[选中] ",
-		NONE = "打开一个窗口（背包、拍卖行、信箱），或点一下任意面板。" },
+		NONE = "打开一个窗口（背包、拍卖行、信箱），或点一下任意面板。",
+		NEAR = "可交互目标：%s", NEAR_NONE = "可交互目标：无", NEAR_ICON = "图标 %s", ICON_Pickup = "钱袋", ICON_Speak = "对话", ICON_Quest = "任务", ICON_Mail = "信箱",
+		NEAR_READY = "可交互", NEAR_FAR = "距离不够（灰色）",
+		KIND_npc = "NPC", KIND_object = "物体", KIND_player = "玩家", KIND_pet = "宠物" },
 	enUS = { TITLE = "UI tree", OPT = "Inspector", OPT_HINT = "Lists the controls, states and places read in every open "
 			.. "window. Also /wk tree.",
 		HELP = "open or close the UI tree's inspector", CLOSE = "Close", OPS = "operation %d", WHEEL = "wheel to scroll",
@@ -26,13 +29,16 @@ local L = Kit:Words {
 		CONTROLS = "controls", BLOCKED = " (%d more are blocked, not listed)", NEWTEXT = "new texts",
 		ROWS = "%d rows", EMPTY = ", %d empty", MORE = "(%d more rows)", MORE_CONTROLS = "(more)",
 		BUTTONS = "%d buttons: ", SECRET = " (unreadable)", DISABLED = " (disabled)", SELECTED = "[selected] ",
-		NONE = "Open a window (bags, the auction house, the mailbox), or click any panel." },
+		NONE = "Open a window (bags, the auction house, the mailbox), or click any panel.",
+		NEAR = "interact: %s", NEAR_NONE = "interact: none", NEAR_ICON = "icon %s", ICON_Pickup = "money bag", ICON_Speak = "speak", ICON_Quest = "quest", ICON_Mail = "mail",
+		NEAR_READY = "in reach", NEAR_FAR = "too far (grey)",
+		KIND_npc = "NPC", KIND_object = "object", KIND_player = "player", KIND_pet = "pet" },
 }
 
 local GREEN, RED, YELLOW, GREY, GOLD, BLUE = "|cff40ff40", "|cffff6060", "|cffffff40", "|cff999999", "|cffffd100", "|cff40c0ff"
 local win, note, noteAt
 
-local function Live(f) return f and not f:IsForbidden() and f:IsShown() end
+local Live = T.Live
 
 -- the first n characters of a UTF-8 text
 local function Short(s, n)
@@ -164,10 +170,27 @@ local function Section(t, c, v, current)
 	t[#t + 1] = " "
 end
 
+-- what the game marks for interacting: its name, what it is and its id, the icon over it
+local ICON, KINDS = { Pickup = L.ICON_Pickup, Speak = L.ICON_Speak, Quest = L.ICON_Quest, Mail = L.ICON_Mail }, { npc = L.KIND_npc, object = L.KIND_object, player = L.KIND_player,
+	pet = L.KIND_pet }
+
+local function NearLine()
+	local it = W.near
+	if not it then return GREY .. L.NEAR_NONE .. "|r" end
+	local s = it.secret and L.SECRET or Plain(it.name or "?")
+	if it.kind then s = s .. GREY .. "  " .. (KINDS[it.kind] or it.kind) .. (it.id and (" #" .. it.id) or "") .. "|r" end
+	if it.cursor then
+		s = s .. GREY .. "  " .. L.NEAR_ICON:format(it.cursor .. (ICON[it.cursor] and ("（" .. ICON[it.cursor] .. "）") or "")) .. "|r"
+	end
+	if it.ready ~= nil then s = s .. "  " .. (it.ready and (GREEN .. L.NEAR_READY) or (GREY .. L.NEAR_FAR)) .. "|r" end
+	return BLUE .. L.NEAR:format("|r" .. s)
+end
+
 local function Render()
 	if not (win and win:IsShown()) then return end
 	local t = {}
 	t[#t + 1] = GREY .. L.OPS:format(W.ops) .. "  ·  " .. L.WHEEL .. "|r"
+	t[#t + 1] = NearLine()
 	if note and GetTime() - noteAt < 10 then t[#t + 1] = note end
 	local m, a = W.menu, W.panel
 	if a == m then a = nil end
