@@ -996,7 +996,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | 文件 | 负责 |
 |---|---|
 | `Tree.lua` | 遍历、节点、窗口的认定、遮挡、快照与查找、跟踪；能力 `guide.tree`、`guide.find`，事件 `guide.ui`，选项 `watch`、`poll` |
-| `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱 |
+| `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱、商人 |
 | `Inspector.lua` | 调试窗口；选项 `inspector`、命令 `/wk tree` |
 
 ### 节点
@@ -1074,7 +1074,7 @@ end)
 
 - 按登记的先后问，第一个有答复的算数。
 - 只读，不改任何东西；`data` 里只放数字、字符串、布尔。
-- 现有的：`bag`（格子按钮的 `GetBagID` + `GetID` → `C_Container.GetContainerItemInfo`）、`auction`（行上的 `rowData`）、`mail`（`MailItem<n>` → `GetInboxHeaderInfo`，`OpenMailAttachmentButton<n>` → `GetInboxItem`，`SendMailAttachment<n>` → `GetSendMailItem`）。
+- 现有的：`bag`（格子按钮的 `GetBagID` + `GetID` → `C_Container.GetContainerItemInfo`）、`auction`（行上的 `rowData`）、`mail`（`MailItem<n>` → `GetInboxHeaderInfo`，`OpenMailAttachmentButton<n>` → `GetInboxItem`，`SendMailAttachment<n>` → `GetSendMailItem`）、`merchant`（`MerchantItem<n>`：图标按钮的 `GetID` 是货物序号 → `C_MerchantFrame.GetItemInfo`、`GetMerchantItemID`，货币与物品花费取 `GetMerchantItemCostItem`；购回页与 `MerchantBuyBackItem` → `GetBuybackItemInfo`；`usable`、`purchasable` 照游戏给的值写，只在为否时出现）。
 - 没有适配器的面板也能读：控件、文字、位置、状态都有，只是图标背后的内容没有。新面板先看调试窗口里缺什么，再补适配器。
 
 没有适配器也成立的两条通用规则：没有文字的按钮，把它子节点的文字拼成它的文字，算一行；金、银、铜三个兄弟节点合成一个价格。

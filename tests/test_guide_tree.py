@@ -166,6 +166,50 @@ class Tree(unittest.TestCase):
         _, nodes = self.panel(s)
         self.assertEqual((nodes["Wolf"]["role"], nodes["Wolf"]["data"]), ("row", {"level": 12}))
 
+    def test_a_merchant(self):
+        # a line of goods is a named frame holding a name, an icon button (its id is the index) and a price in buttons:
+        # the adapter makes it one row with what the game knows of the thing; an empty line stays out
+        s = self.start()
+        s.lua.execute(rb"""
+            local goods = { { name = "Light Shot", price = 10, stackCount = 200, numAvailable = -1, isUsable = true, isPurchasable = true },
+                { name = "Hunter's Musket", price = 1324, stackCount = 1, numAvailable = 2, isUsable = false, isPurchasable = false },
+                { name = "Tabard", price = 0, stackCount = 1, numAvailable = -1, isUsable = true, isPurchasable = true, hasExtendedCost = true } }
+            C_MerchantFrame = { GetItemInfo = function(i) return goods[i] end, GetBuybackItemID = function(i) return 8170 end }
+            function GetMerchantItemID(i) return 2500 + i end
+            function GetMerchantItemCostInfo(i) return 1 end
+            function GetMerchantItemCostItem(i, k) return 1, 30, nil, "Honor" end
+            function GetNumBuybackItems() return 1 end
+            function GetBuybackItemInfo(i) if i == 1 then return "Rugged Leather", 1, 500, 20 end end
+            MerchantFrame = TestPanel
+            for i = 1, 4 do
+                local line = place(CreateFrame("Frame", "MerchantItem" .. i, TestPanel), 120, 400 - i * 20, 180, 18)
+                line:CreateFontString():SetText(goods[i] and goods[i].name or "")
+                local b = place(CreateFrame("Button", "MerchantItem" .. i .. "ItemButton", line), 120, 400 - i * 20, 18, 18)
+                b:SetID(i)
+                place(CreateFrame("Button", "MerchantItem" .. i .. "MoneyFrameCopperButton", line), 140, 400 - i * 20, 30, 10):SetText("10")
+            end
+            local back = place(CreateFrame("Frame", "MerchantBuyBackItem", TestPanel), 320, 220, 60, 40)
+            place(CreateFrame("Button", "MerchantBuyBackItemItemButton", back), 320, 220, 40, 40)
+        """)
+        def goods():
+            win = self.panel(s)[0]["windows"][0]
+            return win, {n["key"]: (n["text"], n["data"]) for n in win["nodes"] if n.get("role") == "row" and "Merchant" in n["key"]}
+        win, rows = goods()
+        self.assertEqual(rows["MerchantItem1"], ("Light Shot x200 | 0g 0s 10c", {"merchant": 1, "itemID": 2501, "price": 10, "count": 200}))
+        self.assertEqual(rows["MerchantItem2"], ("Hunter's Musket | 0g 13s 24c | stock 2", {
+            "merchant": 2, "itemID": 2502, "price": 1324, "count": 1, "stock": 2, "usable": False, "purchasable": False}))
+        self.assertEqual(rows["MerchantItem3"], ("Tabard | 30 Honor", {"merchant": 3, "itemID": 2503, "price": 0, "count": 1, "cost": "30 Honor"}))
+        self.assertEqual(rows["MerchantBuyBackItem"], ("Rugged Leather x20 | 0g 5s 0c", {"buyback": 1, "itemID": 8170, "price": 500, "count": 20}))
+        self.assertNotIn("MerchantItem4", rows)
+        keys = [n["key"] for n in win["nodes"]]
+        self.assertNotIn("MerchantItem1ItemButton", keys)                           # folded into its row
+        self.assertNotIn("MerchantItem1MoneyFrameCopperButton", keys)
+        # the buy-back tab: the same lines show what was sold
+        s.lua.execute(b"MerchantFrame.selectedTab = 2")
+        rows = goods()[1]
+        self.assertEqual(rows["MerchantItem1"], ("Rugged Leather x20 | 0g 5s 0c", {"buyback": 1, "itemID": 8170, "price": 500, "count": 20}))
+        self.assertNotIn("MerchantItem2", rows)
+
     def test_watching(self):
         s = self.start()
         watch = lambda: py(s.lua.eval(b"WuxianKit.UITree.watch.on"))

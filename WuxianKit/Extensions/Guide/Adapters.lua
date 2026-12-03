@@ -5,7 +5,8 @@
 -- It sets node.text (what a player would call the thing) and node.data (plain values only), and answers "row" when the
 -- node is one line of a list (its children fold into it), "empty" for an empty slot. It reads; it changes nothing.
 --
--- Here: bag slots, an auction's row, the mailbox (inbox lines, a letter's attachments, attachments being sent).
+-- Here: bag slots, an auction's row, the mailbox (inbox lines, a letter's attachments, attachments being sent), a
+-- merchant's goods and what was sold to them.
 local Kit = WuxianKit
 local T = Kit.UITree
 local Clean, Coin = T.Clean, T.Coin
@@ -80,4 +81,54 @@ T:Adapter("mail", function(n, f)
 		n.data = { attach = tonumber(sm), itemID = itemID, count = count }
 		return "row"
 	end
+end)
+
+-- a merchant: a line of goods is a frame named MerchantItem<n> holding a name, an icon button (its id is the index
+-- on this page's list) and a price in three buttons; on the buy-back tab the same lines show what was sold. The slot
+-- beside the repair buttons (MerchantBuyBackItem) is the last thing sold
+local function Cost(index)                  -- what a thing costs besides money: "30 Honor, 2 Token"
+	if not (GetMerchantItemCostInfo and GetMerchantItemCostItem) then return end
+	local parts = {}
+	for i = 1, GetMerchantItemCostInfo(index) or 0 do
+		local _, value, link, currency = GetMerchantItemCostItem(index, i)
+		local name = currency or (link and link:match("%[(.-)%]"))
+		if value and not isS(value) and value > 0 then parts[#parts + 1] = value .. " " .. Clean(name or "?") end
+	end
+	return #parts > 0 and table.concat(parts, ", ") or nil
+end
+
+local function Buyback(n, index)
+	if not GetBuybackItemInfo then return end
+	local name, _, price, count = GetBuybackItemInfo(index)
+	if not name then return end
+	n.text = Stack(name, count) .. " | " .. Coin(price or 0)
+	n.data = { buyback = index, price = price, count = count,
+		itemID = C_MerchantFrame and C_MerchantFrame.GetBuybackItemID and C_MerchantFrame.GetBuybackItemID(index) or nil }
+	return "row"
+end
+
+T:Adapter("merchant", function(n, f)
+	local key = n.key
+	if key == "MerchantBuyBackItem" then
+		local last = GetNumBuybackItems and GetNumBuybackItems() or 0
+		return last > 0 and Buyback(n, last) or nil
+	end
+	if not key:match("^MerchantItem%d+$") then return end
+	local btn = _G[key .. "ItemButton"]
+	local index = btn and btn:GetID()
+	if not index or isS(index) or index <= 0 then return end
+	if MerchantFrame and MerchantFrame.selectedTab == 2 then return Buyback(n, index) end
+	local info = C_MerchantFrame and C_MerchantFrame.GetItemInfo and C_MerchantFrame.GetItemInfo(index)
+	if not (info and info.name) then return end
+	local price, cost = info.price or 0, info.hasExtendedCost and Cost(index) or nil
+	n.text = Stack(info.name, info.stackCount)
+	if price > 0 or not cost then n.text = n.text .. " | " .. Coin(price) end
+	if cost then n.text = n.text .. " | " .. cost end
+	local left = (info.numAvailable or -1) >= 0 and info.numAvailable or nil
+	if left then n.text = n.text .. " | stock " .. left end
+	n.data = { merchant = index, itemID = GetMerchantItemID and GetMerchantItemID(index) or nil, price = price,
+		count = info.stackCount, stock = left, cost = cost }
+	if info.isUsable == false then n.data.usable = false end
+	if info.isPurchasable == false then n.data.purchasable = false end   -- the game's word, as it gives it
+	return "row"
 end)
