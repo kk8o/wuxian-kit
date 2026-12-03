@@ -49,6 +49,9 @@ Extensions\Chat\Chat.lua
 Extensions\Gate\Gate.lua
 Extensions\Data\Data.lua
 Extensions\Guide\Guide.lua
+Extensions\Guide\Tree.lua
+Extensions\Guide\Adapters.lua
+Extensions\Guide\Inspector.lua
 Extensions\Sense\Sense.lua
 Extensions\Game\Game.lua
 Extensions\Game\Combat.lua

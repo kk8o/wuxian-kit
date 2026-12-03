@@ -23,7 +23,25 @@ local L = Kit:Words {
 
 local Clear                                -- below: everything the guide shows, put away
 
-local guide = Kit:Extension("guide", { title = L"TITLE", version = Kit.VERSION, docs = "Extensions/Guide", teardown = function() Clear() end })
+-- the UI tree (Tree.lua, Adapters.lua, Inspector.lua; loaded after this file) is part of the guide: it starts and stops
+-- with it
+local guide = Kit:Extension("guide", { title = L"TITLE", version = Kit.VERSION, docs = "Extensions/Guide",
+	defaults = { inspector = false },
+	setup = function()
+		local tree = Kit.UITree
+		if tree then
+			tree:Refresh()
+			if tree.Inspect then tree.Inspect() end
+		end
+	end,
+	teardown = function()
+		Clear()
+		local tree = Kit.UITree
+		if tree then
+			tree:Stop()
+			if tree.Inspect then tree.Inspect() end
+		end
+	end })
 
 local SECONDS, MOST, PAD = 30, 600, 3
 local marks, note, tour = {}, nil, nil     -- the highlight frames (a pool), the note frame, the tour going on
@@ -42,8 +60,16 @@ local function Put(fs, raw)
 	return n
 end
 
--- a frame by its global name or a path from one, or nil and why
+-- a frame by its global name or a path from one, or by a node of the UI tree ("ui:<id>", a `ref` of guide.tree or
+-- guide.find: how an unnamed frame, such as a line of a list, is pointed at); or nil and why
 local function Target(path)
+	local id = path:match("^ui:(%d+)$")
+	if id then
+		local f = Kit.UITree and Kit.UITree:Frame(id)
+		if not f then return nil, ("no node %s now (read guide.tree or guide.find again)"):format(path) end
+		if f.IsForbidden and f:IsForbidden() then return nil, ("%s is forbidden to addons"):format(path) end
+		return f
+	end
 	local obj
 	for part in path:gmatch("[^%.]+") do
 		if obj == nil then obj = _G[part] elseif type(obj) == "table" then obj = obj[part] else obj = nil end
@@ -97,6 +123,7 @@ local function Mark()
 	m.text:SetPoint("CENTER")
 	S.Hyperlinks(m.box, false)
 	m:SetScript("OnUpdate", Pulse)
+	if Kit.UITree then Kit.UITree:Skip(m) end            -- the guide's own frames are no part of the UI it reads
 	marks[#marks + 1] = m
 	return m
 end
@@ -134,6 +161,7 @@ local Close, Next
 local function Note()
 	if note then return note end
 	note = CreateFrame("Frame", "WuxianKitGuideNote", UIParent)
+	if Kit.UITree then Kit.UITree:Skip(note) end
 	note:SetFrameStrata("TOOLTIP")
 	note:SetClampedToScreen(true)
 	note:SetSize(320, 90)

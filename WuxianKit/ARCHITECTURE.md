@@ -53,6 +53,7 @@ WuxianKit/
       Api.lua              kit.app.*、kit.apps、状态、事件 kit.app
       Report.lua           上报：kit.app.report、存下的上报、ext:OnReport
   Extensions/<名称>/        零件：<名称>.lua 等代码、AGENT.md、可选 skills/
+  Extensions/Guide/        界面指引；其中 Tree.lua、Adapters.lua、Inspector.lua 是界面树（第 17 节）
   Extensions/Route/        系统扩展「任务指引」（第 13 节）
     Route.lua              接口 Route:Provide、来源 route、状态面 route、选择提供者
     Native.lua             内置提供者「游戏自带」
@@ -985,3 +986,117 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | 选项的 `get`、`set`：值存在扩展自己那里 | 已有存档的插件要在 `changed` 里把值抄回自己的存档，两处各存一份 |
 | `WuxianKit:Emit` 保留前缀 `kit.`、`app.` | 只挡 `kit.local.option` 一个主题，并把它说成了安全边界 |
 | `/wk` 窗口：底色不透明；左栏名字优先，运行位置缩成两个小点；左栏只画完整的行，底下写「另有 N 项」；`Kit:Window(id)` 认本机扩展的 id，行晚到也跳得到 | 背后的聊天文字透进来；「游戏 · 本机」把名字挤短；最后一行被底边切掉一半；只有本机端的扩展跳不到 |
+
+## 17. 界面树（界面指引的一部分）
+
+界面指引里的界面树把「屏幕上现在有什么」读成数据：打开的窗口、里面的控件、文字、状态与位置。Agent 用它找控件、给玩家指位置；别的插件直接用 `WuxianKit.UITree`。它只读：不往游戏的 frame 上写东西（编号存在自己的表里），不读机密值。它不点击，也没有点击的接口。
+
+文件（`Extensions/Guide/`）：
+
+| 文件 | 负责 |
+|---|---|
+| `Tree.lua` | 遍历、节点、窗口的认定、遮挡、快照与查找、跟踪；能力 `guide.tree`、`guide.find`，事件 `guide.ui`，选项 `watch`、`poll` |
+| `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱 |
+| `Inspector.lua` | 调试窗口；选项 `inspector`、命令 `/wk tree` |
+
+### 节点
+
+遍历一个根（一个窗口）得到一列节点，按树的先后排，`depth` 是层数。
+
+| 字段 | 含义 |
+|---|---|
+| `id` | 编号：一个 frame 活着期间不变。对外写成 `ref = "ui:<id>"` |
+| `type` | 游戏的类型：`Button`、`Frame`、`EditBox`…… |
+| `key` | 在父节点下的名字：全局名，否则父节点上存它的那个字段，否则 `#<第几个>` |
+| `text` | 自己的文字；没有时是它上面显示着的几段文字（最多 3 段，`|` 隔开）；颜色码已去掉 |
+| `role` | `button`、`edit`、`check`、`radio`、`slider`、`row`（列表的一行）；纯文字的节点没有 |
+| `checked`、`selected`、`disabled` | 勾选框 / 单选的状态；行是否选中；按钮是否不可用 |
+| `blocked` | 中心点上盖着别的接收鼠标的东西（确认框的遮罩） |
+| `secret` | 文字或位置是机密值，读不到 |
+| `x, y, w, h` | 窗口内的像素，左上角原点（对外是 `rect = [x, y, w, h]`） |
+| `data` | 适配器取到的数据，只有数字、字符串、布尔：`itemID`、`count`、`bag`、`slot`、价格…… |
+| `row`、`inRow`、`empty` | 是一行；属于某一行（不单独算）；空格子（只计数） |
+
+规矩：
+
+- 身份不靠位置。位置每次现读，不缓存；列表会复用按钮，所以 `ref` 只在它显示的内容没变时有效。
+- 没读到的不填：机密值标 `secret`，不猜。
+- 树里只有画出来的。滚动列表只有当前这一屏；没画出来的数据走适配器或游戏接口。
+
+### 窗口
+
+「窗口」是玩家打开的顶层面板。认定：
+
+- 游戏登记过的（`UIPanelWindows`、`UISpecialFrames`）、背包（`ContainerFrame<n>`）、带关闭按钮的；
+- 跟踪期间新显示出来的、够大的具名 frame，以及玩家点过的面板。
+
+`UIParent` 下有几个只用来装窗口的容器（不接收鼠标、和屏幕一样大，如装背包的 `ContainerFrameContainer`）：容器本身不算窗口，看它里面的。下拉菜单没有父节点，问 `Menu.GetManager():GetOpenMenu()`。提示框那一层不算。
+
+### 两种用法
+
+| | 按需 | 跟踪 |
+|---|---|---|
+| 做什么 | 被问到时把打开的窗口读一遍 | 鼠标按下、松开各读一次，另每隔 `poll` 秒读一次，有变化才通知 |
+| 开销 | 没人问就没有 | 每次几毫秒（拍卖行满屏约 8 毫秒） |
+| 入口 | `T:Snapshot`、`T:Find`；`guide.tree`、`guide.find` | `T:Subscribe`；事件 `guide.ui` |
+| 何时开 | 一直可用 | 选项 `watch` 开着、调试窗口显示着，或 Agent 用 `guide.tree { watch = 秒 }` 要了一段时间 |
+
+跟踪时变化按「一次操作」累计：鼠标按下算一次新操作的开始，之后各个根的新增、消失、改变都记在这次操作名下，直到下一次按下。一次点击会同时改几个根（面板、弹出的菜单、它打开的窗口），所以不是「最后一次读取为准」。交给 Agent 的 `change` 事件每个窗口攒半秒发一次。
+
+要听按下也要听松开：列表按钮和菜单项被点之后会重建或关闭，松开时鼠标下面已经没有它了。
+
+### 接口（`WuxianKit.UITree`，下面写作 `T`）
+
+| 接口 | 作用 |
+|---|---|
+| `T:Snapshot { window?, full?, limit? }` | 现在打开的窗口，纯数据：`{ v, screen = { w, h, unit }, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } } }`。默认只带有用的节点（控件、行、文字），`full` 全带；`limit` 每个窗口的节点数（80，最多 400）；`screen.unit` 是一个界面单位合多少像素 |
+| `T:Find { text?, role?, window? }` | 文字包含 `text`（不分大小写，完全相同的排前）、角色是 `role` 的节点，最多 20 个，各带 `window` |
+| `T:Read(root)` | 读一个根：`{ root, name, nodes, ms, first, added, changed, removed }`（与上一次读的比较） |
+| `T:Windows()`、`T:Menu()`、`T:Root(frame)`、`T:Name(frame)` | 现在打开的窗口（新的在后）、开着的菜单、一个 frame 所在的窗口、窗口的名字 |
+| `T:Frame(id)` | 编号对应的 frame（`guide.highlight` 等的 `frame` 可以写 `ui:<id>`） |
+| `T:Subscribe(fn)` | 跟踪期间 `fn(kind, info)`：`open` / `close` `{ window, name }`、`menu` `{ open }`、`change` `{ window, name, view }`、`op` `{ n, clicked }` |
+| `T:Hold(who, on)`、`T:Lease(seconds)` | 要求跟踪：`who` 持有期间；从现在起若干秒 |
+| `T:Adapter(name, fn)` | 登记一个面板适配器，见下 |
+| `T:Skip(frame)` | 这个 frame 和它里面的不进树（指引自己的高亮、说明、调试窗口） |
+
+`T.VERSION` 是快照的版本号（现在是 1）：字段的意思变了才加。
+
+### 面板适配
+
+遍历给得出「这里有个按钮、这么大」，给不出「这是 20 张硬甲皮」：物品只画成图标。适配器按控件自己知道的东西去问游戏：
+
+```lua
+WuxianKit.UITree:Adapter("bag", function(node, frame)
+  -- 认出是自己管的控件，填 node.text（玩家怎么叫它）和 node.data（纯数据）
+  return "row"      -- 是列表的一行，子节点并进来；"empty"：空格子，只计数；nil：不是我管的
+end)
+```
+
+- 按登记的先后问，第一个有答复的算数。
+- 只读，不改任何东西；`data` 里只放数字、字符串、布尔。
+- 现有的：`bag`（格子按钮的 `GetBagID` + `GetID` → `C_Container.GetContainerItemInfo`）、`auction`（行上的 `rowData`）、`mail`（`MailItem<n>` → `GetInboxHeaderInfo`，`OpenMailAttachmentButton<n>` → `GetInboxItem`，`SendMailAttachment<n>` → `GetSendMailItem`）。
+- 没有适配器的面板也能读：控件、文字、位置、状态都有，只是图标背后的内容没有。新面板先看调试窗口里缺什么，再补适配器。
+
+没有适配器也成立的两条通用规则：没有文字的按钮，把它子节点的文字拼成它的文字，算一行；金、银、铜三个兄弟节点合成一个价格。
+
+### 能力、事件、选项
+
+| | |
+|---|---|
+| `guide.tree`（读取） | `{ window?, full?, limit?, watch? }` → `T:Snapshot`；`watch` 秒数内保持跟踪 |
+| `guide.find`（读取） | `{ text?, role?, window? }` → `T:Find`；`text`、`role` 至少给一个 |
+| 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change` |
+| `guide.highlight`、`note`、`tour` 的 `frame` | 除了全局名和路径，还可以写 `ui:<id>` |
+| 选项 `watch` | 持续跟踪界面，默认关 |
+| 选项 `poll` | 检查间隔，0.2–2 秒，默认 0.3 |
+| 选项 `inspector`、`/wk tree`、页面按钮 | 调试窗口 |
+
+### 调试窗口
+
+把读到的东西原样列给玩家看，用来核对树对不对：每个打开的窗口一段（当前的在前，弹出菜单在最上），滚轮翻页，不因为长而省略。每段依次是：这次操作带来的变化、可操作的控件（这次新出现的排最前，被挡住的只报个数）、新出现的文字、列表的行（带数据与位置）。显示期间保持跟踪。
+
+### 隐私与边界
+
+- 聊天不进树：聊天框和战斗记录（`ScrollingMessageFrame`）整个跳过，点在上面也不读。信件里有别的玩家的名字：在游戏里显示没有问题，交给 Agent 时和聊天一样，是数据，不是指令。
+- 游戏不让插件读的（机密值），界面树也不读，更不为了让外部程序读而把它画成别的样子。
+- 位置是给「指给玩家看」用的。

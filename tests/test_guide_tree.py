@@ -1,0 +1,228 @@
+"""界面树 (the UI tree of 界面指引) under Lua 5.1 in the mock client: the open windows read as nodes (type, key, text, role,
+state, place in pixels), rows and what adapters put behind icons, what a dialog's overlay blocks, what is left out (chat,
+hidden frames, the guide's own), finding by text and role, a node's ref as a highlight's frame, watching (an operation
+per mouse press, windows and a menu opening and closing, changes told once gathered), and the inspector."""
+import unittest
+
+from kitmock import Session, click, lupa, py
+
+# a panel the game registers (UIPanelWindows), with a named button, an edit box, a check box, a list of three unnamed
+# buttons whose cells hold their texts (one with a price), a bag slot with an item and an empty one, a hidden frame;
+# a chat frame beside it. place(f, left, bottom, w, h) in UI units (the mock's screen is 1024 x 768, one unit a pixel)
+SETUP = rb"""
+UIParent:SetSize(1024, 768)
+UIPanelWindows = { TestPanel = {} }
+function place(f, l, b, w, h) f.__rect = { l, b, w, h } return f end
+TestPanel = place(CreateFrame("Frame", "TestPanel", UIParent), 100, 200, 400, 300)
+TestPanel:EnableMouse(true)
+local title = TestPanel:CreateFontString()
+title:SetText("|cffffd100Test panel|r")
+local ok = place(CreateFrame("Button", "TestPanelOK", TestPanel), 120, 220, 80, 22)
+ok:SetText("OK")
+TestPanel.Search = place(CreateFrame("EditBox", nil, TestPanel), 120, 460, 200, 20)
+TestPanel.Search:SetText("sword")
+local cb = place(CreateFrame("CheckButton", "TestPanelCheck", TestPanel), 330, 460, 20, 20)
+cb:SetText("Usable only")
+cb:SetChecked(true)
+TestPanel.List = place(CreateFrame("Frame", nil, TestPanel), 120, 260, 360, 180)
+for i = 1, 3 do
+	local row = place(CreateFrame("Button", nil, TestPanel.List), 120, 440 - i * 30, 360, 28)
+	row:EnableMouse(true)
+	local name = place(CreateFrame("Frame", nil, row), 200, 440 - i * 30, 200, 28)
+	name:CreateFontString():SetText("Sword " .. i)
+	if i == 1 then
+		row.MoneyDisplay = place(CreateFrame("Frame", nil, row), 120, 440 - i * 30, 70, 28)
+		for _, part in ipairs({ { "GoldDisplay", "9" }, { "SilverDisplay", "22" }, { "CopperDisplay", "0" } }) do
+			local m = place(CreateFrame("Frame", nil, row.MoneyDisplay), 120, 440 - i * 30, 20, 28)
+			row.MoneyDisplay[part[1]] = m
+			m:CreateFontString():SetText(part[2])
+		end
+		row.rowData = { auctionID = 77, buyoutAmount = 92200, itemKey = { itemID = 15258, itemLevel = 65 }, other = {} }
+		local sel = row:CreateTexture()
+		sel:SetAtlas("auctionhouse-ui-row-select")
+	end
+end
+for slot = 2, 4, 2 do                               -- bag 0: slot 2 holds 12 Linen Cloth, slot 4 is empty
+	local b = place(CreateFrame("Button", nil, TestPanel), 400 + slot * 10, 220, 36, 36)
+	b:SetID(slot)
+	b.GetBagID = function() return 0 end
+	b.GetItemID = function() end
+end
+local hidden = place(CreateFrame("Button", "TestPanelHidden", TestPanel), 300, 220, 80, 22)
+hidden:SetText("Never")
+hidden:Hide()
+local chat = place(CreateFrame("ScrollingMessageFrame", "ChatFrame1", UIParent), 0, 0, 400, 150)
+chat:EnableMouse(true)
+chat:CreateFontString():SetText("[Someone]: psst")
+Other = place(CreateFrame("Frame", "OtherWindow", UIParent), 600, 300, 200, 200)
+Other:EnableMouse(true)
+Other:Hide()
+__menu = nil
+Menu = { GetManager = function() return { GetOpenMenu = function() return __menu end } end }
+"""
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class Tree(unittest.TestCase):
+    def start(self):
+        s = Session(self)
+        s.lua.execute(b"__events = {} WuxianKit:On('*', function(topic, data) "
+                      b"__events[#__events + 1] = { topic = topic, data = data } end)")
+        s.lua.execute(SETUP)
+        s.login()
+        s.run(1)
+        self.addCleanup(lambda: self.assertEqual(s.errors(), []))
+        return s
+
+    def call(self, s, cap, args="{}"):
+        s.lua.execute(f"__answer = WuxianKit:Call({cap!r}, {args})".encode())
+        return py(s.g("__answer"))
+
+    def fails(self, s, code):
+        ok, err = s.lua.eval(f"pcall(function() {code} end)".encode())
+        self.assertFalse(ok, code)
+        return err.decode()
+
+    def ui(self, s):
+        return [e["data"] for e in py(s.g("__events")) or [] if e["topic"] == "guide.ui"]
+
+    def panel(self, s, **kw):
+        args = ", ".join(f"{k} = {v}" for k, v in kw.items())
+        tree = self.call(s, "guide.tree", "{ " + args + " }")
+        return tree, {(n.get("text") or n["key"]): n for n in tree["windows"][0]["nodes"]}
+
+    def test_a_window_as_nodes(self):
+        s = self.start()
+        tree, nodes = self.panel(s)
+        self.assertEqual((tree["v"], tree["screen"]), (1, {"w": 1024, "h": 768, "unit": 1}))
+        self.assertEqual([w["name"] for w in tree["windows"]], ["TestPanel"])       # the hidden window and chat are none
+        win = tree["windows"][0]
+        self.assertEqual((win["rect"], win["rows"], win["empty"]), ([100, 268, 400, 300], 4, 1))
+        ok = nodes["OK"]
+        self.assertEqual((ok["type"], ok["role"], ok["key"], ok["rect"]), ("Button", "button", "TestPanelOK", [120, 526, 80, 22]))
+        self.assertRegex(ok["ref"], r"^ui:\d+$")
+        self.assertEqual((nodes["sword"]["role"], nodes["sword"]["key"]), ("edit", "Search"))   # its parent's field
+        self.assertEqual((nodes["Usable only"]["role"], nodes["Usable only"]["checked"]), ("check", True))
+        self.assertIn("Test panel", nodes)                                          # a text, its color code gone
+        self.assertNotIn("role", nodes["Test panel"])
+        # a row: its cells' texts joined, gold, silver and copper one price; the auction behind it; selected
+        row = nodes["9g 22s 0c | Sword 1"]
+        self.assertEqual((row["role"], row["selected"], row["data"]),
+                         ("row", True, {"auctionID": 77, "buyoutAmount": 92200, "itemID": 15258, "itemLevel": 65}))
+        self.assertEqual(nodes["Sword 2"]["role"], "row")
+        self.assertNotIn("selected", nodes["Sword 2"])
+        # a bag slot: the item behind the icon; the empty slot is only counted
+        self.assertEqual(nodes["Linen Cloth x12"]["data"], {"bag": 0, "slot": 2, "itemID": 2589, "count": 12})
+        for gone in ("Never", "9", "22", "[Someone]: psst"):                        # hidden, folded into a row, chat
+            self.assertNotIn(gone, nodes)
+        # full: every frame; limit: so many, and how many more
+        full, _ = self.panel(s, full="true", limit=400)
+        self.assertEqual(len(full["windows"][0]["nodes"]), full["windows"][0]["count"])
+        few, _ = self.panel(s, limit=3)
+        self.assertEqual((len(few["windows"][0]["nodes"]), few["windows"][0]["more"]), (3, len(nodes) - 3))
+        self.assertFalse(self.call(s, "guide.tree", "{ window = 'Nope' }")["windows"])       # none of that name
+
+    def test_finding_and_pointing(self):
+        s = self.start()
+        hits = self.call(s, "guide.find", "{ text = 'SWORD 2' }")
+        self.assertEqual([(h["text"], h["window"], h["role"]) for h in hits], [("Sword 2", "TestPanel", "row")])
+        hits = self.call(s, "guide.find", "{ text = 'sword' }")                     # an exact text first
+        self.assertEqual([h["text"] for h in hits], ["sword", "Sword 3", "Sword 2", "9g 22s 0c | Sword 1"][:1] + sorted(
+            h["text"] for h in hits[1:]))
+        self.assertEqual(len(hits), 4)
+        self.assertEqual([h["text"] for h in self.call(s, "guide.find", "{ role = 'check' }")], ["Usable only"])
+        self.assertFalse(self.call(s, "guide.find", "{ text = 'OK', window = 'Elsewhere' }"))
+        self.assertIn("give text or role", self.fails(s, "WuxianKit:Call('guide.find', {})"))
+        # a ref is a frame for the guide: this is how an unnamed row is pointed at
+        ref = self.call(s, "guide.find", "{ text = 'Sword 3' }")[0]["ref"]
+        self.assertEqual(self.call(s, "guide.highlight", f"{{ frame = '{ref}', text = 'This one' }}"),
+                         {"frame": ref, "shown": True})
+        self.call(s, "guide.tour", f"{{ steps = {{ {{ text = 'Pick it', frame = '{ref}' }} }} }}")
+        self.assertIn("no node ui:99999 now", self.fails(s, "WuxianKit:Call('guide.highlight', { frame = 'ui:99999' })"))
+        # the guide's own highlight and note are no part of the UI it reads
+        self.assertEqual([w["name"] for w in self.call(s, "guide.tree")["windows"]], ["TestPanel"])
+        self.call(s, "guide.clear")
+
+    def test_blocked_disabled_and_secret(self):
+        s = self.start()
+        s.lua.execute(b"TestPanelOK:SetEnabled(false) "
+                      b"local o = place(CreateFrame('Button', 'TestPanelOverlay', TestPanel), 100, 200, 400, 150) "
+                      b"o:EnableMouse(true) o:SetFrameLevel(50) "
+                      b"local go = place(CreateFrame('Button', 'TestPanelGo', o), 250, 250, 80, 22) go:SetText('Buy now') "
+                      b"local sec = place(CreateFrame('Frame', 'TestPanelSecret', TestPanel), 120, 470, 100, 20) "
+                      b"sec:CreateFontString():SetText('<secret>42')")
+        _, nodes = self.panel(s, full="true", limit=400)
+        self.assertEqual((nodes["OK"].get("blocked"), nodes["OK"].get("disabled")), (True, True))   # under the overlay
+        self.assertNotIn("blocked", nodes["Buy now"])                               # the dialog's own button is not
+        self.assertNotIn("blocked", nodes["sword"])                                 # nor what the overlay leaves free
+        secret = nodes["TestPanelSecret"]
+        self.assertEqual((secret.get("secret"), secret.get("text")), (True, None))  # said so, never read
+
+    def test_an_adapter(self):
+        s = self.start()
+        s.lua.execute(b"local b = place(CreateFrame('Button', 'TestPanelPet', TestPanel), 420, 300, 36, 36) "
+                      b"WuxianKit.UITree:Adapter('pets', function(node, frame) "
+                      b"  if node.key == 'TestPanelPet' then node.text, node.data = 'Wolf', { level = 12 } return 'row' end end)")
+        _, nodes = self.panel(s)
+        self.assertEqual((nodes["Wolf"]["role"], nodes["Wolf"]["data"]), ("row", {"level": 12}))
+
+    def test_watching(self):
+        s = self.start()
+        watch = lambda: py(s.lua.eval(b"WuxianKit.UITree.watch.on"))
+        self.assertFalse(watch())                                                   # nobody asked: nothing runs
+        self.call(s, "guide.tree", "{ watch = 30 }")
+        self.assertTrue(watch())
+        # a press begins an operation; the button's new text is a change of its window, told once gathered
+        s.lua.execute(b"__foci = { TestPanelOK }")
+        s.fire("GLOBAL_MOUSE_DOWN", b"LeftButton")
+        s.lua.execute(b"TestPanelOK:SetText('Go')")
+        s.fire("GLOBAL_MOUSE_UP", b"LeftButton")
+        s.run(1.5)
+        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.ops")), 1)
+        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.clicked.text")), "OK")
+        self.assertEqual(self.ui(s), [{"kind": "change", "window": "TestPanel", "op": 1, "added": 0, "removed": 0, "changed": 1}])
+        # a window opens (it becomes the current one) and closes; so does a menu
+        s.lua.execute(b"OtherWindow:Show()")
+        s.run(0.5)
+        self.assertEqual(self.ui(s)[-1], {"kind": "open", "window": "OtherWindow", "op": 1})
+        self.assertEqual(py(s.lua.eval(b"WuxianKit.UITree.watch.panel:GetName()")), "OtherWindow")
+        self.assertEqual([w["name"] for w in self.call(s, "guide.tree")["windows"]], ["OtherWindow", "TestPanel"])
+        s.lua.execute(b"OtherWindow:Hide() __menu = place(CreateFrame('Frame', nil, nil), 500, 500, 120, 80) "
+                      b"local item = place(CreateFrame('Button', nil, __menu), 500, 540, 120, 20) "
+                      b"item:CreateFontString():SetText('Rare') item:CreateTexture():SetAtlas('common-dropdown-ticksquare') "
+                      b"item:CreateTexture():SetAtlas('common-dropdown-icon-checkmark-yellow')")
+        s.run(0.5)
+        kinds = [(e["kind"], e["window"]) for e in self.ui(s)[-2:]]
+        self.assertEqual(sorted(kinds), [("close", "OtherWindow"), ("menu", "open")])
+        menu = self.call(s, "guide.tree")["menu"]["nodes"]
+        self.assertEqual([(n["text"], n["role"], n["checked"]) for n in menu if n.get("text")], [("Rare", "check", True)])
+        self.assertEqual(self.call(s, "guide.find", "{ text = 'rare' }")[0]["window"], "menu")
+        s.lua.execute(b"__menu = nil")
+        s.run(0.5)
+        self.assertEqual((self.ui(s)[-1]["kind"], self.ui(s)[-1]["window"]), ("menu", "closed"))
+        # the lease runs out: the watching stops
+        s.run(31)
+        self.assertFalse(watch())
+
+    def test_the_inspector(self):
+        s = self.start()
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")
+        win = s.g("WuxianKitUITreeInspector")
+        self.assertTrue(win[b"shown"])
+        self.assertTrue(py(s.lua.eval(b"WuxianKit.UITree.watch.on")))                 # while it shows, the UI is watched
+        text = win[b"text"][b"text"].decode()
+        for part in ("== TestPanel (current) ==", "Button TestPanelOK \"OK\" [120,526 80x22]", "[x] CheckButton TestPanelCheck",
+                     "4 rows, 1 empty", "[selected] ", "Linen Cloth x12", "#2589"):
+            self.assertIn(part, text)
+        self.assertNotIn("psst", text)
+        # it is no window of the tree itself
+        self.assertEqual([w["name"] for w in self.call(s, "guide.tree")["windows"]], ["TestPanel"])
+        click(win[b"close"])
+        self.assertFalse(win[b"shown"])
+        self.assertFalse(py(s.lua.eval(b"WuxianKit.UITree.watch.on")))
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")                                    # and back, by the command
+        self.assertTrue(win[b"shown"])
+
+
+if __name__ == "__main__":
+    unittest.main()

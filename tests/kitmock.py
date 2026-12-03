@@ -146,6 +146,33 @@ function Region:SetHyperlinksEnabled(v) self.hyperlinks = v and true or false en
 function Region:SetMouseMotionEnabled(v) self.motion = v and true or false end
 function Region:GetObjectType() return self.kind end
 function Region:GetName() return self.__name end
+-- what the UI tree reads of a frame (Extensions/Guide/Tree.lua): its children and regions, its place (__rect = { left,
+-- bottom, width, height } in UI units, set by a test; else from its size), its strata and level, whether it takes the
+-- mouse, a texture's atlas, an id
+function Region:GetChildren() return unpack(self.__kids or {}) end
+function Region:GetRegions() return unpack(self.__regions or {}) end
+function Region:GetParent() return self.parent end
+function Region:IsForbidden() return self.forbidden or false end
+function Region:GetRect()
+	if self.__rect then return unpack(self.__rect) end
+	return self.left or 100, self.bottom or 600, self.w or 0, self.h or 0
+end
+function Region:GetEffectiveScale() return 1 end
+function Region:SetFrameStrata(strata) self.strata = strata end
+function Region:GetFrameStrata() return self.strata or (self.parent and self.parent:GetFrameStrata()) or "MEDIUM" end
+function Region:SetFrameLevel(level) self.level = level end
+function Region:GetFrameLevel()
+	if self.level then return self.level end              -- as in the client: one above its parent's
+	return self.parent and self.parent:GetFrameLevel() + 1 or 0
+end
+function Region:EnableMouse(on) self.mouse = on and true or false end
+function Region:IsMouseEnabled() return self.mouse or false end
+function Region:SetAtlas(atlas) self.atlas = atlas end
+function Region:GetAtlas() return self.atlas end
+function Region:SetID(id) self.id = id end
+function Region:GetID() return self.id or 0 end
+function Region:SetNonSpaceWrap() end
+function Region:SetSpacing() end
 -- a click: nothing on a disabled button; a check button turns over first (as in the client)
 function Region:Click(which)
 	if self.enabled == false then return end
@@ -154,6 +181,11 @@ function Region:Click(which)
 end
 
 UIParent = new("Frame")
+WorldFrame = new("Frame")
+-- the screen in pixels (one UI unit is one pixel here), the frames under the mouse (__foci, set by a test), a clock in ms
+function GetPhysicalScreenSize() return 1024, 768 end
+function GetMouseFoci() return __foci or {} end
+function debugprofilestop() return clock * 1000 end
 UISpecialFrames = {}
 tinsert = table.insert
 __locale = "enUS"
