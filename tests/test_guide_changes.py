@@ -311,6 +311,42 @@ class Changes(unittest.TestCase):
         # without since, the earlier error does not count
         self.assertEqual(sorted(self.call(s, "guide.wait", "{ ['until'] = { popup = true } }")), ["seq", "wait"])
 
+    def test_waits_under_way(self):
+        s = self.start()
+        self.assertEqual(self.lua(s, "T:Waits()"), {})
+        s.lua.execute(b"__since = T.seq __w1 = T:Wait({ popup = true }, 30, nil, __since) __w2 = T:Wait({ menu = true }, 5)")
+        s.run(2)
+        waits = self.lua(s, "T:Waits()")
+        self.assertEqual([(w["id"], w["cond"], w.get("since"), w["timeout"]) for w in waits],
+                         [(self.lua(s, "__w1"), {"popup": True}, self.lua(s, "__since"), 30), (self.lua(s, "__w2"), {"menu": True}, None, 5)])
+        self.assertTrue(all(w["waited"] >= 1 for w in waits))
+        answer = self.call(s, "guide.waits")
+        self.assertEqual([w["id"] for w in answer["waits"]], [w["id"] for w in waits])
+        s.lua.execute(b"T.state.menu = { open = true } T:Push('menu', false, { open = true })")
+        self.assertEqual([w["cond"] for w in self.lua(s, "T:Waits()")], [{"popup": True}])
+        s.run(40)                                                                    # timed out: gone
+        self.assertEqual(self.lua(s, "T:Waits()"), {})
+
+    def test_reviews(self):
+        s = self.start()
+        self.assertEqual(self.call(s, "guide.reviews"), {"count": 0, "reviews": {}})
+        s.lua.execute(b"T.state.menu = { open = true } __seq = T:Push('menu', false, { open = true }).seq")
+        seq = self.lua(s, "__seq")
+        mark = self.lua(s, f"T:Review('unwanted', {seq}, 'opened by itself')")
+        self.assertEqual((mark["kind"], mark["seq"], mark["note"]), ("unwanted", seq, "opened by itself"))
+        self.assertEqual(self.bare(mark["item"]), {"slot": "menu", "from": False, "to": {"open": True}})
+        self.assertEqual(mark["state"]["menu"], {"open": True})
+        missed = self.lua(s, "T:Review('missed')")
+        self.assertNotIn("item", missed)
+        self.assertEqual(missed["seq"], self.lua(s, "T.seq"))
+        self.assertIn("kind is", self.fails(s, "T:Review('nope', 1)"))
+        got = self.call(s, "guide.reviews")
+        self.assertEqual((got["count"], [r["kind"] for r in got["reviews"]]), (2, ["unwanted", "missed"]))
+        s.lua.execute(b"for i = 1, 210 do T:Review('late') end")                    # the oldest dropped
+        self.assertEqual(self.lua(s, "#T:Reviews()"), 200)
+        s.lua.execute(b"T:ClearReviews()")
+        self.assertEqual(self.call(s, "guide.reviews")["count"], 0)
+
     def test_the_source_and_the_facet(self):
         s = self.start()
         m = py(s.lua.eval(b"WuxianKit:Manifest()"))

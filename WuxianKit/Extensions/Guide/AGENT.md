@@ -39,13 +39,20 @@ changes. It only reads: nothing here clicks or types.
   `from` / `to` for a slot (a window's has `name`), or what happened: `message` (`level` error or info, `text`: the
   game's red or yellow line, such as not enough money), `input` (a mouse press: `button`, `path`, `x`, `y`), `nodes`
   (a window's controls changed, while watched), `wait`. `lost` says how many are gone (it keeps 500): read the state
-  again. `slots` narrows it: `{"since": 120, "slots": ["interaction", "message"]}`.
+  again. `slots` narrows it: `{"since": 120, "slots": ["interaction", "message"]}`. A state slot's item has `by`: what
+  moved it, an event's name (`PLAYER_INTERACTION_MANAGER_FRAME_SHOW`) or a hook's (`OnShow`, `Menu.OpenMenu`,
+  `OnEditFocusGained`, `PanelTemplates_SetTab`, `next frame`).
 - `wk_guide_wait` with `{"until": {"interaction": "Merchant"}, "timeout": 30}`: wait for a state. Conditions:
   `interaction`, `soft`, `window` (open; with `tab`), `closed`, `menu`, `popup`, `focus`, `cursor` (each `true`,
   `false` or a name), `message` ("error", "info" or `true`), `any` (a list: one of them). A red error message ends it
   as failed unless `errors: false`. Read `seq` before the player acts and pass `since`: what came in between counts.
   It answers `{ok, item?}` when it ends at once, else `{wait: id}`; then wait on the event `guide.waited` (`events`)
   or read `wk_guide_changes` from that `seq`.
+- `wk_guide_waits` with `{}`: the waits not ended yet (`id`, `cond`, `since`, `waited`, `timeout`).
+- `wk_guide_reviews` with `{}`: what the player marked in the state machines' debugger (`/wk sm`, 状态机调试): `kind`
+  wrong, late, unwanted (a change that should not have come) or missed (the game changed and no slot did), `seq`, the
+  `item` marked and the `state` then. Each is a bug of the UI tree: read them when the player says the guide got the UI
+  wrong.
 - `wk_guide_tree` with `{}`: the open windows, newest first, an open drop-down menu and the HUD, with `seq`,
   `interaction`, `soft` and `player` on top. Each window has `name`, `rect`, `rows`, `nodes`, and `interaction`,
   `area`, `esc`, `tabs` when the game says. Each node: `ref` (`ui:<number>`), `path` (a stable name: a global name, or

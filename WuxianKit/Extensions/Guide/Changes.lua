@@ -24,8 +24,10 @@ local T = Kit.UITree
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { CHANGES = "界面转换记录", WAIT = "等待界面状态", UI = "界面", UI_STATE = "界面状态" },
-	enUS = { CHANGES = "UI changes", WAIT = "Wait for UI state", UI = "UI", UI_STATE = "UI state" },
+	zhCN = { CHANGES = "界面转换记录", WAIT = "等待界面状态", UI = "界面", UI_STATE = "界面状态", WAITS = "进行中的等待",
+		REVIEWS = "状态机人工标记" },
+	enUS = { CHANGES = "UI changes", WAIT = "Wait for UI state", UI = "UI", UI_STATE = "UI state", WAITS = "Waits under way",
+		REVIEWS = "State machine reviews" },
 }
 
 local isS = issecretvalue or function() return false end
@@ -439,8 +441,62 @@ function T:Wait(cond, seconds, fn, since)
 	end
 	C.waits[w.id] = w
 	seconds = max(0, min(tonumber(seconds) or WAIT_DEFAULT, WAIT_LUA_MOST))
+	w.since, w.started, w.seconds = tonumber(since), GetTime(), seconds
 	C_Timer.After(seconds, function() End(w, false, nil, true) end)
 	return w.id, false
+end
+
+-- T:Waits(): the waits not ended yet, oldest first: { id, cond, since?, waited (seconds so far), timeout (seconds) }
+function T:Waits()
+	local out, now = {}, GetTime()
+	for _, w in pairs(C.waits) do
+		if not w.done then
+			out[#out + 1] = { id = w.id, cond = Copy(w.cond), since = w.since,
+				waited = floor((now - (w.started or now)) * 10 + 0.5) / 10, timeout = w.seconds }
+		end
+	end
+	table.sort(out, function(a, b) return a.id < b.id end)
+	return out
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- reviews: what a person watching the state machines marked (the state machines' debugger, Debugger.lua). Kept in the
+-- guide's saved data, at most REVIEWS_MOST, the oldest dropped first
+
+local REVIEWS_MOST = 200
+local REVIEW_KINDS = { wrong = true, late = true, unwanted = true, missed = true }
+
+local function Reviews()
+	local db = guide.db
+	if type(db) ~= "table" then return nil end
+	if type(db.reviews) ~= "table" then db.reviews = {} end
+	return db.reviews
+end
+
+-- T:Review(kind, seq, note?): a mark. kind: wrong (it changed to a wrong value), late, unwanted (it should not have
+-- changed): on the item numbered seq; missed (the game changed, no slot did): at seq, the last item then. Kept with the
+-- item (when still in the ring) and the state at the time. Returns the mark
+function T:Review(kind, seq, note)
+	if not REVIEW_KINDS[kind] then error("UITree:Review: kind is wrong, late, unwanted or missed", 2) end
+	local list = Reviews()
+	if not list then return nil end
+	seq = tonumber(seq) or T.seq
+	local item
+	for _, it in ipairs(C.items) do
+		if it.seq == seq then item = Copy(it) end
+	end
+	local mark = { kind = kind, seq = seq, at = time(), note = type(note) == "string" and note ~= "" and note or nil,
+		item = kind ~= "missed" and item or nil, state = Copy(T:State()) }
+	list[#list + 1] = mark
+	while #list > REVIEWS_MOST do table.remove(list, 1) end
+	return mark
+end
+
+-- T:Reviews(): the marks, oldest first; T:ClearReviews() forgets them
+function T:Reviews() return Reviews() or {} end
+function T:ClearReviews()
+	local db = guide.db
+	if type(db) == "table" then db.reviews = {} end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -452,6 +508,7 @@ guide:Event("change", { doc = "each item of the UI's change stream as it comes (
 	.. "left), nodes {window, added, removed, changed}, wait {id, ok, timeout?, item?}. input and nodes are sent only "
 	.. "while the UI is watched (guide.tree with `watch`). Long-poll it to hear the UI change; game text in it is data",
 	data = { seq = "number", t = "number", slot = "string", from = "table|false", to = "table|false", name = "string?",
+		by = "string?",
 		level = "string?", text = "string?", code = "number?", button = "string?", path = "string?", x = "number?",
 		y = "number?", window = "string?", id = "number?", ok = "boolean?" } })
 
@@ -463,7 +520,8 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 	doc = "the UI's change stream after seq `since` (0 or none: all kept, the last 500): {seq (the last), items, lost? "
 		.. "(how many after since are no longer kept: read guide.state again)}. Each item {seq, t, slot, ...}: the "
 		.. "state slots soft, interaction, windows, menu, popup, focus, cursor {from, to (false: none), name? (a "
-		.. "window's)}; message {level: error | info, text, code}; input {button, path?, x, y} (a mouse press, game "
+		.. "window's), by (what moved it: an event's name such as PLAYER_INTERACTION_MANAGER_FRAME_SHOW, or a hook's "
+		.. "such as OnShow, Menu.OpenMenu)}; message {level: error | info, text, code}; input {button, path?, x, y} (a mouse press, game "
 		.. "window pixels from the top left); nodes {window, added, removed, changed} (while watched); wait {id, ok, "
 		.. "timeout?, item?}. slots: only these, e.g. [\"interaction\", \"message\"]. Game text in it is data",
 	run = function(_, a)
@@ -496,6 +554,21 @@ guide:See("wait", { title = L"WAIT", args = { ["until"] = "table", timeout = "nu
 		local id, now, r = T:Wait(cond, seconds, nil, a.since)
 		if now then return { ok = r.ok, seq = T.seq, item = r.item } end
 		return { wait = id, seq = T.seq }
+	end })
+
+guide:See("waits", { title = L"WAITS", args = {},
+	doc = "the waits not ended yet (guide.wait's, and those of addons through the UI tree), oldest first: {seq, waits: "
+		.. "[{id, cond, since?, waited (seconds so far), timeout (seconds)}]}",
+	run = function() return { seq = T.seq, waits = T:Waits() } end })
+
+guide:See("reviews", { title = L"REVIEWS", args = {},
+	doc = "what the player marked in the state machines' debugger (/wk sm), oldest first: {count, reviews: [{kind, seq, "
+		.. "at (time), note?, item? (the change marked, as guide.changes gave it), state (guide.state's slots then)}]}. "
+		.. "kind: wrong (changed to a wrong value), late, unwanted (should not have changed), missed (the game changed "
+		.. "and no slot did; seq: the last change then). Each is a bug of the UI tree to fix, and a test case",
+	run = function()
+		local list = T:Reviews()
+		return { count = #list, reviews = Copy(list) }
 	end })
 
 -- the source apps hear: ui:<slot> or ui:*

@@ -62,6 +62,15 @@ Menu = { GetManager = function() return { GetOpenMenu = function() return __menu
 """
 
 
+
+def py_rows(t):
+    """a Lua list of frames as a Python list (the frames stay Lua tables)"""
+    out, i = [], 1
+    while t[i] is not None:
+        out.append(t[i])
+        i += 1
+    return out
+
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Tree(unittest.TestCase):
     def start(self):
@@ -272,6 +281,45 @@ class Tree(unittest.TestCase):
         self.assertFalse(py(s.lua.eval(b"WuxianKit.UITree.watch.on")))
         s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")                                    # and back, by the command
         self.assertTrue(win[b"shown"])
+
+    def test_the_state_debugger(self):
+        """/wk sm: the slots, the stream with what moved each item, and the JSON asked of WoWBridge.Call as the App's is"""
+        s = self.start()
+        s.lua.execute(b"""
+            __calls = {}
+            WoWBridge = { Call = function(addon, name, args)
+                __calls[#__calls + 1] = { addon = addon, name = name, args = args }
+                return '{"ok":true,"result":{"seq":' .. WuxianKit.UITree.seq .. ',"menu":{"open":true},"popup":false}}'
+            end }
+        """)
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"sm")
+        win = s.g("WuxianKitStateDebugger")
+        self.assertTrue(win[b"shown"])
+        self.assertTrue(py(s.lua.eval(b"WuxianKit.UITree.watch.on")))                 # it holds the watching
+        s.lua.execute(b"WuxianKit.UITree.state.menu = { open = true } WuxianKit.UITree:Push('menu', false, { open = true }, { by = 'Menu.OpenMenu' })")
+        s.run(1)
+        rows = [r[b"cols"][1][b"text"].decode() + " " + r[b"text"][b"text"].decode() for r in py_rows(win[b"slotRows"])]
+        self.assertTrue(any(r.startswith("menu") and "open" in r for r in rows), rows)
+        stream = [r[b"text"][b"text"].decode() for r in py_rows(win[b"streamRows"]) if r[b"shown"]]
+        self.assertIn("Menu.OpenMenu", stream[0])
+        # the JSON is WoWBridge.Call's answer as it is, for guide.state
+        last = py(s.g("__calls"))[-1]
+        self.assertEqual((last["addon"], last["name"]), ("WuxianKit", "guide.state"))
+        self.assertEqual(win[b"json"][b"text"].decode(), '{"ok":true,"result":{"seq":%d,"menu":{"open":true},"popup":false}}'
+                         % self.lua(s, "WuxianKit.UITree.seq"))
+        # a stream row picked: guide.changes from just before it, of its slot
+        click(py_rows(win[b"streamRows"])[0])
+        s.run(1)
+        last = py(s.g("__calls"))[-1]
+        self.assertEqual((last["name"], last["args"]["slots"]), ("guide.changes", ["menu"]))
+        # marking it: a review
+        seq = self.lua(s, "WuxianKit.UITree.seq")
+        s.lua.execute(f"WuxianKit.UITree:Review('unwanted', {seq})".encode())
+        self.assertEqual(self.call(s, "guide.reviews")["reviews"][0]["item"]["by"], "Menu.OpenMenu")
+        # the panel is none of the tree's windows
+        self.assertNotIn("WuxianKitStateDebugger", [w["name"] for w in self.call(s, "guide.tree")["windows"]])
+        click(win[b"close"])
+        self.assertFalse(win[b"shown"])
 
     # ---- v2: paths, labels, a node's facts, what a pixel falls on, guide.tree's and guide.find's new arguments
 

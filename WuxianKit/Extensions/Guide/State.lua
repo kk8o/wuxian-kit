@@ -57,13 +57,14 @@ local function Push(slot, from, to, extra)
 	if T.Push then T:Push(slot, from, to, extra) end
 end
 
--- a slot takes a value; a different one is a change (quiet: a look at the game as it is, not recorded)
-local function Set(slot, value, quiet)
+-- a slot takes a value; a different one is a change (quiet: a look at the game as it is, not recorded). by: what moved
+-- it (an event's name, a hook's), kept in the change as `by`
+local function Set(slot, value, quiet, by)
 	if value == nil then value = false end
 	local was = S[slot]
 	if Same(was, value) then return end
 	S[slot] = value
-	if not quiet then Push(slot, was, value) end
+	if not quiet then Push(slot, was, value, by and { by = by } or nil) end
 end
 
 local function Text(v)                       -- a text as data, or nil (none, or secret: say so apart)
@@ -219,7 +220,7 @@ local function ReadFocus(except)
 end
 
 local function Gained(box)
-	if guide.active then Set("focus", { path = PathOf(box) }) end
+	if guide.active then Set("focus", { path = PathOf(box) }, false, "OnEditFocusGained") end
 end
 
 -- a box lost the keyboard: to another box (the game may say so already), else to none. Another box that gained it
@@ -228,9 +229,9 @@ local function Lost(box)
 	if not guide.active then return end
 	local now = ReadFocus(box)
 	if now then
-		Set("focus", now)
+		Set("focus", now, false, "OnEditFocusLost")
 	elseif S.focus and S.focus.path == PathOf(box) then
-		Set("focus", false)
+		Set("focus", false, false, "OnEditFocusLost")
 	end
 end
 
@@ -339,29 +340,29 @@ local function IndexOf(name)
 	end
 end
 
-local function Opened(f, name, quiet)
+local function Opened(f, name, quiet, by)
 	if IndexOf(name) then return end
 	HookBoxes(f)
 	local e = Entry(f, name)
 	S.windows[#S.windows + 1] = e
-	if not quiet then Push("windows", false, e, { name = name }) end
+	if not quiet then Push("windows", false, e, { name = name, by = by }) end
 end
 
-local function Closed(name)
+local function Closed(name, by)
 	local i = IndexOf(name)
 	if not i then return end
 	local e = table.remove(S.windows, i)
-	Push("windows", e, false, { name = name })
+	Push("windows", e, false, { name = name, by = by })
 end
 
 -- a window's entry read anew (its tab changed, T:Window told more): one change when it differs
-local function Renew(f, name)
+local function Renew(f, name, by)
 	local i = IndexOf(name)
 	if not i then return end
 	local old, new = S.windows[i], Entry(f, name)
 	if Same(old, new) then return end
 	S.windows[i] = new
-	Push("windows", old, new, { name = name })
+	Push("windows", old, new, { name = name, by = by })
 end
 
 local hooked = {}                            -- name -> the frame its OnShow / OnHide are hooked on
@@ -372,13 +373,13 @@ local function Hook(name)
 	if not f or hooked[name] == f then return f, false end
 	hooked[name] = f
 	f:HookScript("OnShow", function(self)
-		if guide.active then Opened(self, name) end
+		if guide.active then Opened(self, name, false, "OnShow") end
 	end)
 	f:HookScript("OnHide", function(self)
 		if not guide.active then return end
 		-- OnHide also comes when only a parent hid (the whole UI put away with Alt+Z): the window is still open
 		if Yes(self:IsShown()) then return end
-		Closed(name)
+		Closed(name, "OnHide")
 	end)
 	return f, true
 end
@@ -440,7 +441,7 @@ local function ReadMenu()
 	local m = T:Menu()
 	if m and not menus[m] and type(m.HookScript) == "function" then
 		menus[m] = true
-		m:HookScript("OnHide", function() MenuMoved() end)   -- a menu closed by a click elsewhere, without CloseMenu
+		m:HookScript("OnHide", function() MenuMoved("OnHide") end)   -- a menu closed by a click elsewhere, without CloseMenu
 	end
 	-- visible, not only shown: a menu may close by its parent hiding, and a child stays "shown" then
 	return m and Yes(m:IsVisible()) and { open = true } or false
@@ -448,14 +449,14 @@ end
 -- read now, and once more next frame: when a menu hides (a click elsewhere), the manager still holds it as open until it
 -- has finished closing (seen in the game: the slot stayed open while IsAnyMenuOpen said no)
 local later = false
-function MenuMoved()
+function MenuMoved(by)
 	if not guide.active then return end
-	Set("menu", ReadMenu())
+	Set("menu", ReadMenu(), false, by)
 	if not later and C_Timer then
 		later = true
 		C_Timer.After(0, function()
 			later = false
-			if guide.active then Set("menu", ReadMenu()) end
+			if guide.active then Set("menu", ReadMenu(), false, "next frame") end
 		end)
 	end
 end
@@ -466,7 +467,7 @@ local function HookMenu()
 	if type(mgr) ~= "table" then return end
 	menuHooked = true
 	for _, m in ipairs({ "OpenMenu", "OpenContextMenu", "CloseMenu", "CloseMenus" }) do
-		if type(mgr[m]) == "function" then hooksecurefunc(mgr, m, MenuMoved) end
+		if type(mgr[m]) == "function" then hooksecurefunc(mgr, m, function() MenuMoved("Menu." .. m) end) end
 	end
 end
 
@@ -516,12 +517,12 @@ local function HookPopups()
 				if not guide.active then return end
 				Unorder(self)
 				popOrder[#popOrder + 1] = self
-				Set("popup", ReadPopup())
+				Set("popup", ReadPopup(), false, "OnShow")
 			end)
 			f:HookScript("OnHide", function(self)
 				if not guide.active or Yes(self:IsShown()) then return end
 				Unorder(self)
-				Set("popup", ReadPopup())
+				Set("popup", ReadPopup(), false, "OnHide")
 			end)
 		end
 	end
@@ -529,7 +530,7 @@ local function HookPopups()
 	if not popHooked.show and type(StaticPopup_Show) == "function" then
 		popHooked.show = true
 		hooksecurefunc("StaticPopup_Show", function()
-			if guide.active then Set("popup", ReadPopup()) end
+			if guide.active then Set("popup", ReadPopup(), false, "StaticPopup_Show") end
 		end)
 	end
 end
@@ -544,7 +545,7 @@ local function HookAll(quiet)
 	HookPopups()
 	for _, name in ipairs(Names()) do
 		local f, new = Hook(name)
-		if new and not quiet and guide.active and Live(f) then Opened(f, name) end
+		if new and not quiet and guide.active and Live(f) then Opened(f, name, false, "ADDON_LOADED") end
 	end
 end
 
@@ -565,7 +566,7 @@ if type(PanelTemplates_SetTab) == "function" then
 	hooksecurefunc("PanelTemplates_SetTab", function(f)
 		if not guide.active then return end
 		local name = NameOf(f)
-		if name and hooked[name] == f then Renew(f, name) end
+		if name and hooked[name] == f then Renew(f, name, "PanelTemplates_SetTab") end
 	end)
 end
 
@@ -580,21 +581,21 @@ end)
 -- what is found open is the state as it is, no change
 guide:On("ADDON_LOADED", function() HookAll(not entered) end)
 if Valid("PLAYER_SOFT_INTERACT_CHANGED") then
-	guide:On("PLAYER_SOFT_INTERACT_CHANGED", function() Set("soft", ReadSoft()) end)
+	guide:On("PLAYER_SOFT_INTERACT_CHANGED", function() Set("soft", ReadSoft(), false, "PLAYER_SOFT_INTERACT_CHANGED") end)
 end
 if Valid("PLAYER_INTERACTION_MANAGER_FRAME_SHOW") then
 	guide:On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, _, code)
-		if type(code) == "number" then Set("interaction", Interaction(code)) end
+		if type(code) == "number" then Set("interaction", Interaction(code), false, "PLAYER_INTERACTION_MANAGER_FRAME_SHOW") end
 	end)
 end
 if Valid("PLAYER_INTERACTION_MANAGER_FRAME_HIDE") then
 	-- only the interaction it names ends: a new one may have begun before the old one's HIDE
 	guide:On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, _, code)
-		if S.interaction and (code == nil or S.interaction.code == code) then Set("interaction", false) end
+		if S.interaction and (code == nil or S.interaction.code == code) then Set("interaction", false, false, "PLAYER_INTERACTION_MANAGER_FRAME_HIDE") end
 	end)
 end
 if Valid("CURSOR_CHANGED") then
-	guide:On("CURSOR_CHANGED", function() Set("cursor", ReadCursor()) end)
+	guide:On("CURSOR_CHANGED", function() Set("cursor", ReadCursor(), false, "CURSOR_CHANGED") end)
 end
 -- the guide turned on again: what happened while it was off was not heard, so every slot is read anew
 Kit:On("kit.extension", function(_, d)
@@ -667,7 +668,7 @@ function T:Window(name, info)
 	T.registry[name] = type(info) == "table" and info or {}
 	local f = Hook(name)
 	if f and guide.active and Live(f) then
-		if IndexOf(name) then Renew(f, name) else Opened(f, name) end
+		if IndexOf(name) then Renew(f, name, "T:Window") else Opened(f, name, false, "T:Window") end
 	end
 end
 

@@ -10,7 +10,7 @@ local W = T.watch
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TITLE = "界面树", OPT = "调试窗口", OPT_HINT = "列出每个打开的窗口里读到的控件、状态与位置。也可以用 /wk tree。",
+	zhCN = { TITLE = "界面树", SM = "状态机", OPT = "调试窗口", OPT_HINT = "列出每个打开的窗口里读到的控件、状态与位置。也可以用 /wk tree。",
 		HELP = "打开或关闭界面树的调试窗口", CLOSE = "关闭", OPS = "第 %d 次操作", WHEEL = "滚轮翻页",
 		WINDOWS = "窗口 %d：%s", OPENED = "打开：%s", CLOSED = "关闭：%s", MENU = "弹出菜单", CURRENT = "（当前）",
 		NODES = "节点 %d", CLICKED = "点击：%s", SINCE = "本次操作后  新出现 %d  消失 %d  改变 %d",
@@ -21,7 +21,7 @@ local L = Kit:Words {
 		NEAR = "可交互目标：%s", NEAR_NONE = "可交互目标：无", NEAR_ICON = "图标 %s", ICON_Pickup = "钱袋", ICON_Speak = "对话", ICON_Quest = "任务", ICON_Mail = "信箱",
 		NEAR_READY = "可交互", NEAR_FAR = "距离不够（灰色）",
 		KIND_npc = "NPC", KIND_object = "物体", KIND_player = "玩家", KIND_pet = "宠物" },
-	enUS = { TITLE = "UI tree", OPT = "Inspector", OPT_HINT = "Lists the controls, states and places read in every open "
+	enUS = { TITLE = "UI tree", SM = "States", OPT = "Inspector", OPT_HINT = "Lists the controls, states and places read in every open "
 			.. "window. Also /wk tree.",
 		HELP = "open or close the UI tree's inspector", CLOSE = "Close", OPS = "operation %d", WHEEL = "wheel to scroll",
 		WINDOWS = "%d windows: %s", OPENED = "opened: %s", CLOSED = "closed: %s", MENU = "Menu", CURRENT = " (current)",
@@ -252,6 +252,8 @@ local function Build()
 	win.title:SetPoint("TOPLEFT", 12, -10)
 	win.close = S.Button(win, L.CLOSE, false, function() guide.db.inspector = false; win:Hide() end)
 	win.close:SetPoint("TOPRIGHT", -8, -6)
+	win.sm = S.Button(win, L.SM, false, function() if T.ToggleStateDebugger then T.ToggleStateDebugger() end end)
+	win.sm:SetPoint("RIGHT", win.close, "LEFT", -6, 0)
 	win.scroll = CreateFrame("ScrollFrame", nil, win)
 	win.scroll:SetPoint("TOPLEFT", 10, -34)
 	win.scroll:SetPoint("BOTTOMRIGHT", -10, 10)

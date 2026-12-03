@@ -102,10 +102,12 @@ class State(unittest.TestCase):
         v = self.state(s)[name]
         return [] if v == {} else v
 
-    def changes(self, s, since=0, slots=None):
+    def changes(self, s, since=0, slots=None, by=False):
+        """the items after since, without seq and t; without by unless asked (test_what_moved_a_slot checks it)"""
         arg = "nil" if slots is None else "{ " + ", ".join(repr(x) for x in slots) + " }"
         items = py(s.lua.eval(f"WuxianKit.UITree:Changes({since}, {arg}).items".encode())) or []
-        return [{k: v for k, v in i.items() if k not in ("seq", "t")} for i in items]
+        drop = ("seq", "t") if by else ("seq", "t", "by")
+        return [{k: v for k, v in i.items() if k not in drop} for i in items]
 
     def seq(self, s):
         return py(s.lua.eval(b"WuxianKit.UITree.seq"))
@@ -154,6 +156,22 @@ class State(unittest.TestCase):
         s.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 17)
         self.assertEqual(self.slot(s, "interaction"), {"type": "MailInfo", "code": 17, "unit": {
             "guid": "GameObject-0-59708-1-4576511-173221-0005A4ACF0", "kind": "object", "id": 173221, "secret": True}})
+
+    def test_what_moved_a_slot(self):
+        """each change of a state slot says what moved it (by): an event's name or a hook's"""
+        s = self.start()
+        s.lua.execute(VENDOR)
+        s.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 5)
+        s.lua.execute(b"MerchantFrame:Show()")
+        s.lua.execute(b"__mgr:OpenMenu()")
+        s.lua.execute(b"__mgr:CloseMenu()")
+        s.lua.execute(b"MerchantFrame:Hide()")
+        s.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 5)
+        # CloseMenu hides the menu before its own hook runs: the menu's OnHide is what moved the slot
+        got = [(i["slot"], i.get("by")) for i in self.changes(s, by=True)]
+        self.assertEqual(got, [("interaction", "PLAYER_INTERACTION_MANAGER_FRAME_SHOW"), ("windows", "OnShow"),
+                               ("menu", "Menu.OpenMenu"), ("menu", "OnHide"), ("windows", "OnHide"),
+                               ("interaction", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE")])
 
     def test_windows(self):
         s = self.start()
