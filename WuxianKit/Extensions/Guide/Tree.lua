@@ -638,6 +638,33 @@ local function InfoOf(c)
 	if ok and type(info) == "table" then return info end
 end
 
+-- T:Panel(name, fn(frame) -> table or nil): how a window (by its global name) is set now, asked of the game when it
+-- is read: what it searches for, the category it shows, its filters (the auction house's). Not a node: what a panel
+-- keeps beside its controls, which an agent needs before it can tell the player how to set it back. Plain values
+-- (numbers, strings, booleans, lists of them); it reads, it changes nothing
+T.panels = T.panels or {}
+function T:Panel(name, fn) self.panels[name] = fn end
+
+local function Plainly(v, depth)
+	local tv = type(v)
+	if v == nil or isS(v) then return end
+	if tv == "number" or tv == "string" or tv == "boolean" then return v end
+	if tv ~= "table" or depth > 3 or v.GetObjectType then return end
+	local out = {}
+	for k, x in pairs(v) do
+		if (type(k) == "string" or type(k) == "number") and not isS(k) then out[k] = Plainly(x, depth + 1) end
+	end
+	return out
+end
+
+local function PanelOf(c)
+	local name = NameOf(c)
+	local fn = name and T.panels[name]
+	if not fn then return end
+	local ok, st = pcall(fn, c)
+	if ok and type(st) == "table" then return Plainly(st, 1) end
+end
+
 ------------------------------------------------------------------------------------------------------------------------
 -- as data for an agent
 
@@ -709,6 +736,7 @@ local function ExportView(v, o)
 	local out = { name = v.name, ref = "ui:" .. IdOf(v.root), rect = x and { x, y, w, h } or nil, count = #v.nodes,
 		rows = rows, empty = empty > 0 and empty or nil, more = more > 0 and more or nil }
 	if not o.brief then out.nodes = nodes end
+	out.state = PanelOf(v.root)
 	local info = InfoOf(v.root)
 	if info then
 		for k, val in pairs(info) do
@@ -1475,7 +1503,9 @@ guide:Event("ui", { doc = "while the UI is watched (the option, or guide.tree wi
 guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolean?", limit = "number?", watch = "number?",
 		hud = "boolean?", brief = "boolean?", fields = "table?", depth = "number?", include = "table?", since = "number?" },
 	doc = "the UI now: {v, seq, screen, soft, interaction, player (map, x, y, facing ..., as guide.state), "
-		.. "interact?, menu?, windows, hud?}. Windows newest first, each {name, ref, rect, count, rows, empty?, more?, nodes, interaction?, area?, esc?, tabs?}; node {ref, path, type, "
+		.. "interact?, menu?, windows, hud?}. Windows newest first, each {name, ref, rect, count, rows, empty?, more?, "
+		.. "nodes, interaction?, area?, esc?, tabs?, state? (how the panel is set: the auction house's search, category, "
+		.. "levels, filters)}; node {ref, path, type, "
 		.. "role?, key, text? (on the screen), label? (an adapter's name for it), rect [x, y, w, h] (game window pixels, "
 		.. "top-left), checked?, selected?, disabled?, blocked?, secret?, offscreen?, data? (game ids, raw values)}. "
 		.. "Default: telling nodes only; full: all. window: one (a HUD part by name); limit: nodes per window (80, max "

@@ -111,6 +111,51 @@ class Adapters(unittest.TestCase):
         self.assertEqual((nodes["TestPanelPet"]["role"], nodes["TestPanelPet"]["data"]), ("row", {"level": 12}))
         self.assertEqual(self.raw(s, "TestPanel")["TestPanelPet"]["label"], "Wolf")
 
+    def test_how_a_panel_is_set(self):
+        # the auction house opened again with the last search's settings (seen in the game: a level range of 1-1, poor
+        # quality, 杂货 > 皮革, the little x by the filter button): the window's state tells them, read of the game
+        s = self.start()
+        s.lua.execute(rb"""
+Enum.AuctionHouseFilter = { None = 0, UncollectedOnly = 1, UsableOnly = 2, PoorQuality = 6, CommonQuality = 7,
+	ArtifactQuality = 12 }
+AuctionCategories = { { name = "Weapons" }, { name = "Armor" }, { name = "Containers" }, { name = "Consumables" },
+	{ name = "Tradeskill", subCategories = { { name = "Parts" }, { name = "Cloth" }, { name = "|cffffffffLeather|r" } } } }
+UIPanelWindows.AuctionHouseFrame = { area = "doublewide" }
+local ah = place(CreateFrame("Frame", "AuctionHouseFrame", UIParent), 40, 140, 800, 540)
+ah:EnableMouse(true)
+ah.displayMode = { "CategoriesList", "SearchBar", "BrowseResultsFrame" }
+ah.SearchBar = CreateFrame("Frame", nil, ah)
+ah.SearchBar.SearchBox = CreateFrame("EditBox", nil, ah.SearchBar)
+ah.SearchBar.SearchBox:SetText("")
+local fb = CreateFrame("Button", nil, ah.SearchBar)
+ah.SearchBar.FilterButton = fb
+fb.GetLevelRange = function() return 1, 1 end
+fb.GetFilters = function() return { [1] = false, [2] = false, [6] = true, [7] = false, [12] = true } end
+fb.ClearFiltersButton = CreateFrame("Button", nil, fb)
+fb.ResetButton = CreateFrame("Button", nil, fb)
+fb.ResetButton:Hide()
+ah.CategoriesList = CreateFrame("Frame", nil, ah)
+ah.CategoriesList.GetSelectedCategory = function() return 5, 3, nil end
+""")
+        s.run(1)
+        tree = self.call(s, "guide.tree", "{ window = 'AuctionHouseFrame', brief = true }")
+        self.assertEqual(tree["windows"][0]["state"], {
+            "search": "", "minLevel": 1, "maxLevel": 1, "filters": ["PoorQuality", "ArtifactQuality"], "filtered": True,
+            "category": [5, 3], "categoryNames": ["Tradeskill", "Leather"],
+            "display": ["CategoriesList", "SearchBar", "BrowseResultsFrame"]})
+        # the default: no x, nothing picked
+        s.lua.execute(b"AuctionHouseFrame.SearchBar.FilterButton.ClearFiltersButton:Hide() "
+                      b"AuctionHouseFrame.SearchBar.FilterButton.GetFilters = function() return {} end "
+                      b"AuctionHouseFrame.CategoriesList.GetSelectedCategory = function() return nil end")
+        state = self.call(s, "guide.tree", "{ window = 'AuctionHouseFrame', brief = true }")["windows"][0]["state"]
+        self.assertEqual((state["filtered"], len(state["filters"]), state["category"]), (False, 0, False))
+        # another addon's panel; one that fails or answers nothing leaves no state
+        s.lua.execute(b"WuxianKit.UITree:Panel('TestPanel', function(f) return { page = 2, sort = { 'name', 'up' } } end)")
+        test = "{ window = 'TestPanel', brief = true }"
+        self.assertEqual(self.call(s, "guide.tree", test)["windows"][0]["state"], {"page": 2, "sort": ["name", "up"]})
+        s.lua.execute(b"WuxianKit.UITree:Panel('TestPanel', function(f) error('no') end)")
+        self.assertNotIn("state", self.call(s, "guide.tree", test)["windows"][0])
+
     def test_bag_slots(self):
         # a bag slot: the item's name is the label, the count only in the data; an empty slot is counted, its data
         # says which slot it is; both take the template's clicks

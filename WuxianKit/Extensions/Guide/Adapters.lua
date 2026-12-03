@@ -205,6 +205,72 @@ T:Adapter("auction", function(n, f)
 	n.data = d                              -- its text comes from its cells (the tree folds them): no answer here
 end)
 
+-- the auction house as it is set: the search text, the category picked on the left, the level range and the filters
+-- (Enum.AuctionHouseFilter's names, as the game keeps them on the filter button), whether they differ from the default
+-- (the little x by the filter button shows), and what it displays (its displayMode: the parts showing). A player who
+-- opens it again finds the last search's settings: this is what to read before telling them how to start afresh
+local FILTER_NAMES
+local function FilterName(v)
+	if not FILTER_NAMES then
+		FILTER_NAMES = {}
+		for k, x in pairs(Enum and Enum.AuctionHouseFilter or {}) do FILTER_NAMES[x] = k end
+	end
+	return FILTER_NAMES[v] or v
+end
+
+local function Shown(f) return type(f) == "table" and f.IsShown and Yes(f:IsShown()) or false end
+
+T:Panel("AuctionHouseFrame", function(ah)
+	local st = {}
+	local bar = ah.SearchBar
+	local box = bar and bar.SearchBox
+	if box and box.GetText then
+		local text = box:GetText()
+		if Plain(text) then st.search = text end
+	end
+	local fb = bar and bar.FilterButton
+	if fb then
+		if fb.GetLevelRange then
+			local lo, hi = fb:GetLevelRange()
+			if Plain(lo) and Plain(hi) then st.minLevel, st.maxLevel = lo, hi end
+		end
+		if fb.GetFilters then
+			local on, list = fb:GetFilters(), {}
+			if type(on) == "table" then
+				for v, yes in pairs(on) do
+					if type(v) == "number" and yes == true then list[#list + 1] = v end
+				end
+				table.sort(list)
+				for i, v in ipairs(list) do list[i] = FilterName(v) end
+				st.filters = list
+			end
+		end
+		st.filtered = Shown(fb.ClearFiltersButton) or Shown(fb.ResetButton)
+	end
+	local cl = ah.CategoriesList
+	if cl and cl.GetSelectedCategory then
+		local a, b, c = cl:GetSelectedCategory()
+		local path, names = {}, {}
+		local node = { subCategories = AuctionCategories }
+		for _, i in ipairs({ a, b, c }) do
+			if type(i) ~= "number" then break end
+			path[#path + 1] = i
+			node = node and node.subCategories and node.subCategories[i]
+			names[#names + 1] = node and Name(node.name) or false
+		end
+		st.category = #path > 0 and path or false
+		if #path > 0 then st.categoryNames = names end
+	end
+	if type(ah.displayMode) == "table" then
+		local parts = {}
+		for _, p in ipairs(ah.displayMode) do
+			if type(p) == "string" then parts[#parts + 1] = p end
+		end
+		st.display = parts
+	end
+	return st
+end)
+
 -- the mailbox: an inbox line is a frame named MailItem<n> whose icon button has no text; a letter's attachments are
 -- icons; so are the ones being sent. A letter is called by its subject; who sent it and the money are data
 T:Adapter("mail", function(n, f)

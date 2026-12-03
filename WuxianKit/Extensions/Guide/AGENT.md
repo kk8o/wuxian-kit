@@ -52,7 +52,11 @@ changes. It only reads: nothing here clicks or types.
   one built from it), `type`, `role` (button, edit, check, radio, slider, row), `key`, `text` (what is written on it),
   `label` (the name the guide gives what is behind an icon), `rect` `[x, y, w, h]` in window pixels from the top-left,
   `checked`, `selected`, `disabled`, `blocked` (something lies over it), `secret` (the game hides it), `offscreen`,
-  `data` (game ids and raw values: `itemID`, `count`, `bag`, `slot`, a price, `empty` ...). Options: `window` (one
+  `data` (game ids and raw values: `itemID`, `count`, `bag`, `slot`, a price, `empty` ...). A window's `state` is how
+  the panel is set now, as the game keeps it: the auction house's `search`, `category` and `categoryNames` (the one
+  picked on the left), `minLevel`, `maxLevel`, `filters` (`Enum.AuctionHouseFilter` names such as `PoorQuality`),
+  `filtered` (they differ from the default: the little x by the filter button shows) and `display`. It opens with
+  the last search's settings: read `state` before you tell the player how to set it. Options: `window` (one
   window), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
   were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,
   `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number).

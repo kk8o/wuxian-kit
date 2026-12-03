@@ -1207,6 +1207,7 @@ end)
 - 空格子：仍答 `"empty"`，但填好 `data`（`{ bag, slot, empty = true }`、`{ action, empty = true }`），`include` 带 `empty` 时列出。
 - 物品格、动作格、商人货物的图标按钮：`node.clicks = { "LeftButtonUp", "RightButtonUp" }`（暴雪模板里注册的；商人货物的写在按钮节点上，不在行上，用 `guide.node` 看）。
 - 商人货物的 `data.cost` 暂时仍是拼好的字符串（如 `"30 Honor"`），多种花费的结构待实测后定。
+- 面板现状：`T:Panel(name, fn(frame))` 登记一个窗口（全局名）现在怎么设着，读树时问游戏，放进窗口的 `state`（纯数据，读失败就没有）。拍卖行：`search`、`category` 与 `categoryNames`（左侧目录选中的，`CategoriesList:GetSelectedCategory` 与 `AuctionCategories`）、`minLevel` / `maxLevel` 与 `filters`（过滤器按钮的 `GetLevelRange`、`GetFilters`，名字取 `Enum.AuctionHouseFilter`）、`filtered`（过滤器旁的小 X 显示着：和默认不同）、`display`（`displayMode`）。拍卖行重开时带着上次的搜索设置，要指导玩家从头设时先读它。
 - 常驻界面再加微型菜单（`MicroMenuContainer`：按钮的 `label` 是提示文字去掉按键，`data.bind` 是按键）与小地图（`MinimapCluster`，从窗口改为常驻）。
 
 #### 指引（`Guide.lua`）
