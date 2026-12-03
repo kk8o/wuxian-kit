@@ -1061,6 +1061,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | 接口 | 作用 |
 |---|---|
 | `T:Interact()` | 游戏现在标出的可交互目标（玩家走近时 NPC 头上亮起的图标），没有则 nil：`{ name?, kind, id?, cursor?, ready?, secret? }`。`kind` 是 `npc`、`object`、`player`、`pet`；`id` 是 NPC 或物体的编号；`cursor` 是那个图标在游戏里的名字（`Pickup` 是商人、拍卖师的钱袋）；`ready` 为真是图标亮着（够交互距离），为假是灰色（距离不够）：游戏给的图标名带 `Unable` 前缀就是灰色。只有角色朝向对准的目标才会被标出。信箱这类物体没有图标、只是变亮，`UnitExists("softinteract")` 答否，但名字、GUID（`GameObject-…`）和图标名（`Mail`）照样读得到。图标由客户端画在世界里，不是 frame：读的是单位 `softinteract` 与 `SetUnitCursorTexture`，没有屏幕位置 |
+| 节点的 `offscreen` | 显示着但整个在屏幕之外的节点（主动作条的翻页数字与箭头在屏幕左边缘外 26 像素）：只在 `full` 时给出并带这个标记，默认不带、查找不到 |
 | `T:Pin(name)`、`T:Pinned()` | 登记一个常驻界面（frame 的全局名）；现在显示着的常驻界面 |
 | `T.Guid(guid)` | GUID 是什么（`npc`、`object`、`player`、`pet`）和 NPC 或物体的编号 |
 | `T:Snapshot { window?, full?, limit?, hud? }` | 现在打开的窗口，纯数据：`{ v, screen = { w, h, unit }, interact?, menu?, windows = { { name, ref, rect, count, rows, empty?, more?, nodes } }, hud? = { 同样的结构，每个常驻界面一份 } }`。`hud = false` 不带常驻界面；`window` 也可以是常驻界面的名字。`interact` 即 `T:Interact()`（不限定窗口时带）。默认只带有用的节点（控件、行、文字），`full` 全带；`limit` 每个窗口的节点数（80，最多 400）；`screen.unit` 是一个界面单位合多少像素 |

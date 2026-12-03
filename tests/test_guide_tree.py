@@ -151,6 +151,7 @@ class Tree(unittest.TestCase):
                       b"local go = place(CreateFrame('Button', 'TestPanelGo', o), 250, 250, 80, 22) go:SetText('Buy now') "
                       b"local sec = place(CreateFrame('Frame', 'TestPanelSecret', TestPanel), 120, 470, 100, 20) "
                       b"sec:CreateFontString():SetText('<secret>42') "
+                      b"place(CreateFrame('Button', 'TestPanelOff', TestPanel), -30, 300, 20, 20):SetText('Page up') "
                       b"local shy = place(CreateFrame('Button', 'TestPanelShy', TestPanel), 420, 420, 40, 20) "
                       b"shy.IsEnabled = function() return '<secret>' end shy.IsMouseEnabled = shy.IsEnabled "
                       b"shy.GetFrameLevel = shy.IsEnabled shy.GetFrameStrata = shy.IsEnabled "
@@ -160,6 +161,10 @@ class Tree(unittest.TestCase):
         self.assertEqual((nodes["OK"].get("blocked"), nodes["OK"].get("disabled")), (True, True))   # under the overlay
         self.assertNotIn("blocked", nodes["Buy now"])                               # the dialog's own button is not
         self.assertNotIn("blocked", nodes["sword"])                                 # nor what the overlay leaves free
+        # a frame wholly outside the screen is there (with full, marked), but is not told by default and never found
+        self.assertEqual(nodes["Page up"]["offscreen"], True)
+        self.assertNotIn("Page up", self.panel(s)[1])
+        self.assertEqual(self.call(s, "guide.find", "{ text = 'page up' }"), {})
         # a yes / no the game keeps secret (a unit frame's parts) counts as no: such a frame is not blocking, not
         # disabled; one whose showing cannot be read is left out
         self.assertNotIn("disabled", nodes["TestPanelShy"])

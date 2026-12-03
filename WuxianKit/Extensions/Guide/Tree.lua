@@ -27,6 +27,8 @@
 --     player): they are the HUD, named in T.pinned, read like a window and given beside the windows (`hud`). A click
 --     in one counts as an operation but does not make it the current window. A unit's health and power are secret
 --     even out of combat (the player's maximum is not); its name, level, class and GUID are not.
+--   * A shown frame can lie wholly outside the screen (the main action bar's page number and arrows, 26 pixels left
+--     of the edge): such a node is `offscreen`, given only with `full`, and never found.
 --   * A unit frame's parts (the target's, once the player has a target) answer IsMouseEnabled and the like with a
 --     secret boolean, in the open world too: testing one raises. Every yes / no of a frame goes through Yes(): what
 --     cannot be read counts as no.
@@ -61,7 +63,7 @@ local MAX_NODES, MAX_DEPTH = 800, 14
 local ids = setmetatable({}, { __mode = "k" })       -- frame -> its id, for as long as the frame lives
 local byId = setmetatable({}, { __mode = "v" })      -- id -> frame
 local skip = setmetatable({}, { __mode = "k" })      -- frames left out of every tree (the guide's own)
-local nextId, physH = 0, 768
+local nextId, physW, physH = 0, 1024, 768
 
 -- a frame's yes / no, which the game may keep secret: unreadable counts as no
 local function Yes(v) return not isS(v) and v and true or false end
@@ -176,6 +178,8 @@ local function Walk(f, parent, i, depth, out)
 		checked = checked, selected = selected, x = x, y = y, w = w, h = h, secret = (st or sr) and true or nil, frame = f,
 		z = (not isS(strata) and STRATA[strata] or 3) * 100000 + (not isS(level) and level or 0),
 		mouse = Yes(f:IsMouseEnabled()) or nil }
+	-- wholly outside the screen (the main action bar keeps its page arrows left of the edge): there, but not to be seen
+	if x and (x + w <= 0 or y + h <= 0 or x >= physW or y >= physH) then n.off = true end
 	if f.IsEnabled then
 		local enabled = f:IsEnabled()
 		if not isS(enabled) and not enabled then n.disabled = true end
@@ -297,7 +301,7 @@ local prev = {}                              -- root id -> { node id -> its sign
 -- lists, against the read before; first: there was none)
 function T:Read(root)
 	local t0 = debugprofilestop and debugprofilestop() or 0
-	physH = select(2, GetPhysicalScreenSize())
+	physW, physH = GetPhysicalScreenSize()
 	local nodes = {}
 	Walk(root, root:GetParent(), 0, 0, nodes)
 	Enrich(nodes)
@@ -474,7 +478,8 @@ end
 -- one node as plain data: { ref, type, role?, key, text?, rect?, checked?, selected?, disabled?, blocked?, secret?, data? }
 local function Export(n)
 	local e = { ref = "ui:" .. n.id, type = n.type, role = n.role, key = n.key, text = n.text, checked = n.checked,
-		selected = n.selected, disabled = n.disabled, blocked = n.blocked, secret = n.secret, data = n.data }
+		selected = n.selected, disabled = n.disabled, blocked = n.blocked, secret = n.secret, offscreen = n.off,
+		data = n.data }
 	if n.x then e.rect = { n.x, n.y, n.w, n.h } end
 	return e
 end
@@ -482,7 +487,7 @@ T.Export = Export
 
 -- whether a node is worth telling by default: a control (not an unnamed, textless one), a row, or a text of its own
 local function Telling(n)
-	if n.inRow or n.empty then return false end
+	if n.inRow or n.empty or n.off then return false end
 	if n.row then return true end
 	if n.role then return n.text ~= nil or n.role == "edit" or n.key:sub(1, 1) ~= "#" end
 	return n.text ~= nil
@@ -596,7 +601,7 @@ function T:Find(q)
 		local name = c == menu and "menu" or T:Name(c)
 		if not q.window or name == q.window then
 			for _, n in ipairs(T:Read(c).nodes) do
-				if not n.inRow and not n.empty and (not q.role or n.role == q.role)
+				if not n.inRow and not n.empty and not n.off and (not q.role or n.role == q.role)
 					and (not want or (n.text and n.text:lower():find(want, 1, true))) and (want or q.role) then
 					local e = Export(n)
 					e.window = name
@@ -860,7 +865,7 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 	doc = "the UI now, as data: the open windows (the game's panels, bags, mail ...), newest first, and an open drop-down "
 		.. "menu. Each window {name, ref, rect, count, rows, empty?, more?, nodes}; each node {ref, type, role?, key, text?, "
 		.. "rect [x, y, w, h] in window pixels from the top-left, checked?, selected?, disabled?, blocked? (something "
-		.. "lies over it), secret? (unreadable), data? (what is behind an icon: itemID, count, bag, slot, price ...)}. role: "
+		.. "lies over it), secret? (unreadable), offscreen? (wholly outside the screen: only with full), data? (what is behind an icon: itemID, count, bag, slot, price ...)}. role: "
 		.. "button, edit, check, radio, slider, row (a line of a list: text is its cells joined). By default only the "
 		.. "telling nodes (controls, rows, texts); full = true gives every frame. window: only that one; limit: nodes per "
 		.. "window (80, up to 400; `more` says how many were left out). A ref goes to guide.highlight / note / tour as "

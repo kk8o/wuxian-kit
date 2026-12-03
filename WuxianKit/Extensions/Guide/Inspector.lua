@@ -72,7 +72,7 @@ local function Line(n, mark)
 	return s
 end
 
-local function Control(n) return n.role and not n.row and not n.inRow and not n.empty end
+local function Control(n) return n.role and not n.row and not n.inRow and not n.empty and not n.off end
 
 local function Section(t, c, v, current)
 	local nodes = v.nodes
