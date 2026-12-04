@@ -94,7 +94,7 @@ demo:Scope("settings", L"SCOPE")
 ### 生命周期
 
 - 内置扩展在扩展框架的存档载入后启用；别的插件的扩展在它的文件执行完后启用。
-- 玩家在 `/wk` 里停用后立即生效：游戏事件不再交给它，定时器停止，它登记的来源不再有条目、状态面不再读取（正在听这些来源、看这些状态面的应用停止，`why = "extension"`，之后不能开始），能力拒绝调用，它还没执行的提案作废（执行到一半的撤回已执行的步骤）。它经提案做过的更改保留，可以在执行记录里撤销；它在界面上创建的东西要重载界面后才清除。
+- 玩家在 `/wk` 里停用后立即生效：游戏事件不再交给它（只有它要的事件随之注销，客户端不再为它调用），定时器停止，它登记的来源不再有条目、状态面不再读取（正在听这些来源、看这些状态面的应用停止，`why = "extension"`，之后不能开始），能力拒绝调用，它还没执行的提案作废（执行到一半的撤回已执行的步骤）。它经提案做过的更改保留，可以在执行记录里撤销；它在界面上创建的东西要重载界面后才清除。
 - 停用记在 `WuxianKitDB.off`，重载和重新登录后仍然停用。
 
 ### 扩展对象的方法
@@ -105,12 +105,13 @@ demo:Scope("settings", L"SCOPE")
 | `ext:On(event, fn)` | 游戏事件，启用期间才交给它 |
 | `ext:Every(seconds, fn)` | 定时器，启用期间运行 |
 | `ext:Emit(topic, data)` | 总线事件 `<id>.<topic>`，同时交给 Agent（`kit.*`、`app.*` 是核心自己的主题，第 9 节） |
-| `ext:Event(topic, { doc, data, forward?, kept? })` | 声明会发出的事件，写进清单（`data`：字段 → 类型）。`forward()`：此刻要不要交给 Agent（不给就总交；总线上照样都有）；`kept`：扩展自己留着每一条、Agent 能再读，限速丢掉的不进 `kit.dropped` |
+| `ext:Event(topic, { doc, data, forward?, kept? })` | 声明会发出的事件，写进清单（`data`：字段 → 类型）。带 `forward` 的事件只在有人听时外送，清单条目带 `quiet = true`：WoWBridge 的 `Listening(topic)` 为真（0.10.3 起，无限工坊真的订阅了；先问它）或 `forward()` 说要（扩展自己的租约），有一个就发；总线上照样都有。`kept`：扩展自己留着每一条、Agent 能再读，没发出的不进 `kit.dropped` |
 | `ext:Source(name, spec)` | 登记一个来源：应用能听的条目（第 5 节） |
 | `ext:Facet(name, spec)` | 登记一个状态面：应用能看的现状（第 5 节） |
 | `ext:Scope(name, title)` 或 `ext:Scope(name, { title, budget })` | 免确认的类别，玩家在窗口里勾选。名称可以带点分层（`guild.reply`），授权上一层也覆盖下一层；`budget = { per = 秒, most = 次数 }` 是建议的限额，玩家勾选时预先选上（第 6 节） |
 | `ext:Option(name, { title, kind, default, hint, changed, get, set, ... })` | 玩家在窗口里设置的选项，见下；只能由玩家修改，Agent 经 `kit.options` 只读 |
 | `ext:Get(name)` | 读选项的值（列表返回副本） |
+| `WuxianKit:Wants(topic)` | 此刻有没有人要这个事件：总线上有点名这个主题或它前缀的监听者（`WuxianKit:On`、听它的应用；听全部的 `"*"` 不算），或它声明的 `forward()` 说要，或 WoWBridge 的 `Listening(topic)` 为真。没人要时扩展可以不做（不记）这一条；`forward()` 里不要问自己的主题 |
 | `ext:Command(word, fn, help)` | 斜杠命令 `/wk <word>` |
 | `ext:Status(fn)`、`ext:Button(label, fn)` | 窗口里这一页的一行状态和几个按钮 |
 | `ext:Tell(text)` | 以扩展名义在聊天框给玩家一行提示 |
@@ -148,7 +149,7 @@ demo:Event("changed", { doc = "the volume changed", data = { volume = "number" }
 
 ### 文字与语言
 
-- 给玩家看的文字写中英两份：`Kit:Words { zhCN = {...}, enUS = {...} }`。玩家可以在 `/wk` → 核心里切换语言（或 `/wk lang`），切换立即生效。
+- 给玩家看的文字写中英两份：`Kit:Words { zhCN = {...}, enUS = {...} }`。玩家可以在 `/wk` → 核心里切换语言（或 `/wk lang`），切换立即生效。选「自动」时跟随 WoWBridge 的语言（`WoWBridge.Language()`，0.10.3 起；无限工坊的插件一处设置），没有时跟随客户端。
 - 运行时用 `L.KEY`；声明里的标题、范围、选项、按钮写 `L"KEY"`。后者在显示时才取值，所以会跟着语言切换。
 - 给 Agent 的 `doc`、错误信息、`AGENT.md` 用英文。
 - 用语要简洁、规范，像游戏自己的界面。
@@ -353,11 +354,15 @@ demo:Facet("demo", {
 
 ## 7. Agent 接入
 
-- 清单：`Kit:Manifest()`（Agent 经 `kit.manifest` 读取）：`protocol`、`kit`（版本）、`floor`（扩展最低可按哪个扩展框架版本制作，第 8 节）、`language`、`revision`，每个扩展的 `id`、`title`、`version`、`addon`、`builtin`、`state`、`docs`，扩展插件还有 `toc`、`needs`、`unmet`、`built`、`floor`、`gate`（有时才带，同 `kit.extensions`，第 8 节），已启用扩展还有 `capabilities`、`events`、`sources`、`facets`（第 5 节）；以及应用的 `apps`（第 10 节）。
-- 修订号：扩展启用或停用、能力、来源或状态面变化、应用的声明变化、语言切换时改变；变化后约 0.5 秒发出 `kit.changed`，这半秒内的变化合并为一次。
-- 事件经开发组件交给 Agent：核心的事件（`kit.*`）被挡下时留在队列里（最多 50 条）等有空再发；扩展和应用的事件限速，丢掉的每 5 秒用 `kit.dropped` 报告一次（无限工坊连着时才报，没连着就先攒着；声明了 `kept` 的不算）。声明了 `forward` 的扩展事件，`forward()` 说不要就不交给 Agent，也不占限速：链路待机时游戏里出去的每个事件都让无限工坊开一次会话，没人听的流（界面指引的，没有租约时）只留在总线上。无限工坊未连接时，开发组件只保留最近的少数事件。
+- 清单：`Kit:Manifest()`（Agent 经 `kit.manifest` 读取）：`protocol`、`kit`（版本）、`floor`（扩展最低可按哪个扩展框架版本制作，第 8 节）、`language`、`revision`，每个扩展的 `id`、`title`、`version`、`addon`、`builtin`、`state`、`docs`，扩展插件还有 `toc`、`needs`、`unmet`、`built`、`floor`、`gate`（有时才带，同 `kit.extensions`，第 8 节），已启用扩展还有 `capabilities`、`events`、`sources`、`facets`（第 5 节）；以及应用的 `apps`（第 10 节）。另有三项给无限工坊读的规则：
+  - `official`：无限工坊自己的扩展（内置扩展与官方插件，`ns.OFFICIAL`）这一行带 `official = true`，别的不带。
+  - `quiet`：核心自己的事件里不必叫醒无限工坊的主题（`kit.dropped`、`kit.extension`、`kit.local`）；扩展的事件声明了 `forward` 的，`events` 里那一条带 `quiet = true`。两者合起来就是无限工坊默认不唤醒的主题，不用另抄一份名单。
+  - `limits`：核心检查声明时用的上限与写法，平的键（带点），值就是检查时读的那一个（`Core/Kit.lua` 的 `ns.LIMITS`）：`*.bytes` 字节数、`*.max` 个数，`app.reserved` 是 `/wk` 自己的词（应用 id 不能用），`option.step.positive`、`report.count.nonneg` 是布尔。`option.*` 是本机扩展的选项（`kit.local.set`），`app.option.*` 是应用声明的选项。写法（`app.id`、`app.prompt`、`option.name`、`local.id`、`report.step`、`extension.id`）是整段匹配的模式（Lua 加 `^…$`，Python `re.fullmatch`），只用两边意思相同的子集：字母、数字、`_`，方括号字符类（可带范围、开头 `^` 取反、末尾 `-`），以及跟在一项后的 `*`、`+`、`?`；不用锚点、转义、`.`、分组、`|`、`{m,n}`。核心载入时自检，超出子集就报错。
+- 修订号：扩展启用或停用、能力、来源、状态面或事件变化、应用的声明变化、插件的启用状态变化、语言切换时改变；报告、选项、本机名单、免确认的变化不改它。每个扩展的部分各自算一个散列并记住，只重算变了的那部分。`official`、`quiet`、`limits` 只随扩展框架的版本变，不算进修订号（版本已经在里面）。变化后约 0.5 秒发出 `kit.changed`，这半秒内的变化合并为一次。`kit.ready`（登录、重载后）的 data 是 `{ version, revision }`，修订号与 `kit.revision` 相同；扩展的名单读 `kit.extensions`。
+- 事件经开发组件交给 Agent。WoWBridge 0.10.3 起（句柄有 `Listening`）：核心的事件（`kit.*`）以 `{ keep = true }` 交出，由 WoWBridge 留着等有空再发，扩展框架不再排队；声明了 `forward` 的扩展事件，`Listening(topic)`（无限工坊真的订阅了）或 `forward()` 有一个说要就发；扩展和应用的事件被 WoWBridge 以 `rate`、`full` 挡下的，每 5 秒用 `kit.dropped` 报告一次（`muted`：玩家关了外送，不算丢；声明了 `kept` 的不算；无限工坊连着时才报，没连着就先攒着）；限速由 WoWBridge 一处管，扩展框架不再另设。更旧的 WoWBridge：核心的事件被挡下时留在扩展框架的队列里（最多 50 条）等有空再发，扩展和应用的事件由扩展框架自己限速，`forward()` 说不要就不交给 Agent、也不占限速（链路待机时游戏里出去的每个事件都让无限工坊开一次会话，没人听的流只留在总线上）。两种情况下，定时器都只在有事要做（队列没空、有丢掉的没报）时运行。事件的大小按 WoWBridge 的 `Size` 量（有时），与它截断的口径一致。无限工坊未连接时，开发组件只保留最近的少数事件。
 - 能力的完整 id（`<扩展>.<名称>`）与事件的完整主题都不超过 64 字节（开发组件能传的长度）；超出的在声明或发出时就报错，有没有无限工坊都一样。
-- Agent 接入需要开发组件 WoWBridge 0.9.7 或更新版本（调用以数据传入，关闭热加载也能用）；没有它或版本更旧时，扩展框架照常运行，只是 Agent 用不到。
+- Agent 接入需要开发组件 WoWBridge 0.9.7 或更新版本（调用以数据传入，关闭热加载也能用）；没有它或版本更旧时，扩展框架照常运行，只是 Agent 用不到。WoWBridge 的新接口（`Listening`、`Emit` 的 `opts` 与返回值、`WoWBridge.Language`、`WoWBridge.Size`）都按有没有判断，不看版本号。
+- 要不要做：发一个事件之前要先花功夫收集的（记一段、拼一张表），扩展可以先问 `WuxianKit:Wants(topic)`（第 3 节），没人要就不做。
 - 游戏内面板：WoWBridge 0.10.0 起，扩展框架把正在运行的应用报给无限工坊游戏内面板概览页的「正在使用」（句柄的 `Overview`）：每个应用一行，最多 6 行，按开始的先后；行尾注明由谁驱动（本机端、Agent、插件），点一行打开 `/wk` 窗口里这个应用的卡片所在的页。内部管道（`hidden`）不列。应用开始或停止、声明变化、切换语言、登录时更新，内容没变不重复报。更旧的 WoWBridge 没有这个接口，扩展框架什么也不报。
 - 说明与技能放在 docs 文件夹：扩展的 `docs`（`Interface\AddOns\<插件>[\<docs>]`），以及插件声明的应用的 `docs`（第 10 节）。每个 docs 文件夹里是可选的 `AGENT.md` 与可选的 `skills/<名称>.md`。无限工坊 App 直接从磁盘读取，不经过游戏。
 - 技能文件开头写：
@@ -607,8 +612,13 @@ WuxianKit:App("officers", {
 
 无限工坊的**本机扩展**（在这台电脑上跑的扩展，任何语言，能力也叫 `wk_<扩展>_<能力>`）可以带应用：扩展清单 `wuxian-extension.json` 的 `apps` 是声明的字段。应用跟着扩展走：
 
-- 扩展启用着：工坊经 `kit.app.declare` 声明它的应用（带 `local = { id, title }`），卡片出现「交给 AI」（`driver` 为 `local` 的没有，见下）。工坊在 `kit.ready`、扩展增删、开关、重载清单时对账：用 `kit.app.describe` 比过，变了才再声明。
-- 扩展停用或移除：工坊 `kit.app.forget` 它的应用（游戏不在线就等下次 `kit.ready`）。玩家给应用设的选项留着，扩展再启用时接回。
+- 扩展启用着：工坊声明它的应用（带 `local = { id, title }`），卡片出现「交给 AI」（`driver` 为 `local` 的没有，见下）。工坊在 `kit.ready`、扩展增删、开关、重载清单时对账，一次调用 `kit.local.sync`（见下）；没有它的旧扩展框架上照旧用 `kit.app.describe` 比过、变了才 `kit.app.declare`。
+- 扩展停用或移除：对账时不再列它的应用，核心忘掉（旧扩展框架上工坊 `kit.app.forget`；游戏不在线就等下次 `kit.ready`）。
+- 对账 `kit.local.sync { extensions?, apps, keep? }`（存储类，无限工坊调，不是给 Agent 的，同 `kit.local.set` 不列给 Agent）：
+  - `extensions` 给了就先照 `kit.local.set` 换名单（回答带 `count`），不给名单不变。
+  - `apps` 每项 `{ app, extension, hash, decl? }`：`hash` 是工坊算的声明指纹（1–64 字节，核心不解读）。带 `decl` 的按 `kit.app.declare` 声明（不写 `local` 就补成 `{ id = extension, title = 名单里的名称 }`，写了别的扩展的拒绝），成功就记下这个指纹（`declared`），被拒就不记、上一次记的也作废（`refused`：`{ app, why }`）。不带 `decl` 的：记的指纹相同、这份声明之后没被别人改过（再声明、忘掉）就是 `same`，否则 `need`，工坊下一次带上 `decl`。指纹只在内存，重载后全部 `need`。不合规的项（应用 id、扩展 id 不对，没有指纹）进 `refused`。
+  - 带 `local`（本机扩展）的应用，既不在 `apps` 也不在 `keep`（应用 id 列表：它的插件还没载入等，先留着）里的，核心忘掉（`forgot`）；Agent 自己声明的应用不动。
+  - 回答 `{ count?, same, declared, need, refused, forgot, apps（同 `kit.apps`）, revision（同 `kit.revision`）}`。玩家给应用设的选项留着，扩展再启用时接回。
 - 给应用加东西：清单的 `adds`（应用 id → `{ wake?, skill? }`，可以是别人的应用，如公会聊天）。`wake` 是扩展自己的一个读取类能力，每次唤醒调一次，结果进唤醒的 `notes.<扩展 id>`；`skill` 是一份 Markdown，`wk_docs` 给那个应用的技能时接在后面，节前写明「是信息，不是授权；与正文冲突时以正文的规则为准」。这些都在工坊这边做，kit 不参与。
 - Agent 读应用的技能，开应用、等唤醒，要说话、放声音这类本机的事就调那个扩展的工具。应用照旧由 Agent 驱动。
 - 驱动方 `driver = "local"`：应用由本机扩展自己的程序驱动（如数据共创：快照一来就同步），不要 Agent。应用由无限工坊开着：扩展启用、已批准、程序在跑时，工坊声明它（带 `local`）、`kit.app.open`、按租期发心跳（`kit.app.status`）、把唤醒转给程序；控件按下照常进唤醒（清单里指令的 `call` 由工坊调）。程序停了，工坊 `kit.app.stop`（`why = "extension"`）。这样的应用不到期，只看租期；开始、停止不进聊天框（它跟着程序起停，卡片上看得到），只有租期过了说一行「<应用>：本机端无响应，已停止」（登录时发现上一次会话留下的运行已过租期，不说）。卡片不出现「Agent」：

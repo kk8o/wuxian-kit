@@ -117,7 +117,9 @@ Read them with the workshop's `events` tool, for example
 
 - `kit.proposal`: a proposal changed state (`wk_wait` reads these for you).
 - `kit.changed`: extensions or capabilities changed; your wk_ tools change with them.
-- `kit.ready`: WuxianKit started (a login or a UI reload; proposals that had not run are gone).
+- `kit.ready`: WuxianKit started (a login or a UI reload; proposals that had not run are gone). Its data is
+  `{version, revision}`: the kit's version and the manifest's revision (as `kit.revision` says it); the extensions
+  are in `wk_kit_extensions`.
 - `kit.app`: an app started or stopped, or what it waits for changed (`{app, on, ends?, why?, waiting?, link?,
   pace?}`; `why` says how it stopped; while on, `link` is `"live"` for an app declared so and `pace` its activity
   now), see Apps below.
@@ -128,10 +130,15 @@ Read them with the workshop's `events` tool, for example
   (`{extension, name, value}`); 无限工坊 applies it. `kit.*` and `app.*` are WuxianKit's own topics: no addon's
   `Emit` sends them.
 - `kit.local`: for addons, not you: what a game extension knows of its part on this computer changed
-  (`{extension}`).
-- `kit.dropped`: extension events lost because they came too fast (how many, by topic), told while 无限工坊 is
-  linked. The guide's events are not counted: `wk_guide_changes` has every one. WuxianKit's own events wait and are
-  sent again when there is room (the last 50); while 无限工坊 is not linked, only the last few are kept.
+  (`{extension}`). The capabilities `kit.local.set` and `kit.local.sync` are 无限工坊's too (its list of local
+  extensions, and one round of their apps): not yours to call.
+- `kit.dropped`: extension events lost because they came too fast or the queue was full (how many, by topic), told
+  while 无限工坊 is linked; one the player keeps quiet is no loss. The guide's events are not counted:
+  `wk_guide_changes` has every one. WuxianKit's own events wait and are sent again when there is room; while 无限工坊
+  is not linked, only the last few are kept.
+- Some topics do not wake 无限工坊 by default: the manifest says which (`quiet`, and `quiet` on an extension's event
+  that goes only while someone listens). Its `limits` are the rules a declaration is checked by (lengths, counts,
+  id patterns): read them there rather than guess.
 
 ## Apps: how you hear the game
 
