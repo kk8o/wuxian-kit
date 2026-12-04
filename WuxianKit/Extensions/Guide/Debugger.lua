@@ -95,7 +95,7 @@ local function Label(slot, v)
 			if type(st.search) == "string" and st.search ~= "" then parts[#parts + 1] = "\"" .. st.search .. "\"" end
 			if #parts > 0 then choice = table.concat(parts, " > ") end
 			-- a search's phase, not its count: the graph's states stay few
-			for _, k in ipairs({ "buy", "sell" }) do
+			for _, k in ipairs({ "buy", "sell", "take" }) do
 				if type(st[k]) == "table" then
 					choice = (choice and (choice .. " · ") or "") .. k .. " " .. tostring(st[k].phase)
 				end

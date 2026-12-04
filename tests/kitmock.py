@@ -237,6 +237,10 @@ ChatFrame2.AddMessage = function(self, text) end
 ERR_AUCTION_STARTED = "已开始拍卖。"
 ERR_AUCTION_COMMODITY_WON_S = "你赢得了对%s的竞标（%d）"
 ERR_AUCTION_DATABASE_ERROR = "内部拍卖错误"
+-- an item put into the bags from elsewhere (a letter's attachment taken)
+LOOT_ITEM_PUSHED_SELF = "你获得了物品：%s"
+LOOT_ITEM_PUSHED_SELF_MULTIPLE = "你获得了物品：%sx%d"
+LOOT_ITEM_SELF = "你获得了战利品：%s"
 GameTooltip = setmetatable({ kind = "GameTooltip", shown = false, scripts = {}, events = {} }, Region)
 function GameTooltip:SetOwner(owner) self.owner, self.link = owner, nil end
 function GameTooltip:GetOwner() return self.owner end

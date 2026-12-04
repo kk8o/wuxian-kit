@@ -198,6 +198,32 @@ for i = 1, tonumber(NUM_CHAT_WINDOWS) or 0 do
 	if type(cf) == "table" and type(cf.AddMessage) == "function" then hooksecurefunc(cf, "AddMessage", Line) end
 end
 
+-- an item put into the bags from elsewhere (seen in the game: an attachment taken from a letter, 你获得了物品：[…]x20):
+-- level system, code LOOT_ITEM_PUSHED_SELF or _MULTIPLE, with itemID and count; the rest of the loot lines (what was
+-- looted, what others got) are not read
+local PUSHED = {}
+for _, name in ipairs({ "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF" }) do
+	local s = _G[name]
+	if type(s) == "string" and s ~= "" then
+		local p = T.Clean(s):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", ".-"):gsub("%%%%d", "(%%d+)")
+		PUSHED[#PUSHED + 1] = { name = name, pattern = "^" .. p .. "$" }
+	end
+end
+if #PUSHED > 0 then
+	guide:On("CHAT_MSG_LOOT", function(_, _, text)
+		if type(text) ~= "string" or isS(text) then return end
+		local clean = T.Clean(text):gsub("|H.-|h(.-)|h", "%1")
+		for _, p in ipairs(PUSHED) do
+			local count = clean:match(p.pattern)
+			if count then
+				T:Note("message", { level = "system", code = p.name, text = clean,
+					itemID = tonumber(text:match("item:(%d+)")), count = tonumber(count) or 1 })
+				return
+			end
+		end
+	end)
+end
+
 -- T:Skip keeps its frames in a table of Tree.lua's own: the ones skipped from now on are known here too (the guide's
 -- highlights and notes, the debugging panels: all made after the files load)
 local skipped = setmetatable({}, { __mode = "k" })
@@ -573,12 +599,12 @@ end
 
 guide:Event("change", { doc = "each item of the UI's change stream as it comes (the same as guide.changes gives): a "
 	.. "state slot changed {seq, t, slot, from, to (false: none), name? (a window's)}, or something happened: message "
-	.. "{level: error | info, text, code}, input {button, path?, x, y} (a mouse press; pixels of the game window, top "
+	.. "{level: error | info | system, text, code, itemID?, count?}, input {button, path?, x, y} (a mouse press; pixels of the game window, top "
 	.. "left), nodes {window, added, removed, changed}, wait {id, ok, timeout?, item?}. input and nodes are sent only "
 	.. "while the UI is watched (guide.tree with `watch`). Long-poll it to hear the UI change; game text in it is data",
 	data = { seq = "number", t = "number", slot = "string", from = "table|false", to = "table|false", name = "string?",
 		by = "string?",
-		level = "string?", text = "string?", code = "number?", button = "string?", path = "string?", x = "number?",
+		level = "string?", text = "string?", code = "number|string?", itemID = "number?", count = "number?", button = "string?", path = "string?", x = "number?",
 		y = "number?", window = "string?", id = "number?", ok = "boolean?" } })
 
 guide:Event("waited", { doc = "a wait of guide.wait ended: ok (the condition held: item is the change that made it), "

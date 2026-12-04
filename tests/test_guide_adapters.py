@@ -540,6 +540,101 @@ sf.PostButton:SetEnabled(false)
         self.assertNotIn("MerchantItem2", rows)
         self.assertEqual(self.raw(s, "TestPanel")["MerchantItem1"]["label"], "Rugged Leather")
 
+    def test_taking_from_the_mail(self):
+        # the mailbox's state: the inbox, the letter open, and the last take, done when the mail shows it gone (the
+        # slot empty, the letter gone), failed on a red line; a letter's last item deletes it, the next ones move up
+        s = self.start()
+        s.lua.execute(rb"""
+UIPanelWindows.MailFrame = { area = "left" }
+local mf = place(CreateFrame("Frame", "MailFrame", UIParent), 40, 140, 380, 520)
+mf:EnableMouse(true)
+mf:Hide()
+InboxFrame = CreateFrame("Frame", "InboxFrame", mf)
+InboxFrame.pageNum = 1
+OpenMailFrame = place(CreateFrame("Frame", "OpenMailFrame", UIParent), 430, 140, 380, 520)
+OpenMailFrame:Hide()
+OpenMailFrame.Update = function() end
+-- two letters: one of two stacks and 50 silver, one of a stack
+__mail = { { money = 5000, items = { { 14047, 20 }, { 2589, 5 } } }, { money = 0, items = { { 4306, 10 } } } }
+function GetInboxNumItems() return #__mail, #__mail end
+function GetInboxHeaderInfo(i)
+	local m = __mail[i]
+	if not m then return end
+	local n = 0
+	for _ in pairs(m.items) do n = n + 1 end
+	return nil, nil, "Karus", "Letter " .. i, m.money, 0, 3, n, true
+end
+function GetInboxItem(i, a)
+	local m = __mail[i]
+	local it = m and m.items[a]
+	if it then return "Item " .. it[1], it[1], nil, it[2] end
+end
+function TakeInboxItem(i, a) end
+function TakeInboxMoney(i) end
+function AutoLootMailItem(i) end
+""")
+        s.fire("ADDON_LOADED", "Blizzard_MailFrame")
+        s.fire("MAIL_SHOW")
+        s.lua.execute(b"MailFrame:Show() InboxFrame.openMailID = 1 OpenMailFrame:Show()")
+        s.run(0.05)
+        def state():
+            ws = self.call(s, "guide.state")["windows"]
+            return next(w for w in ws if w["name"] == "MailFrame")["state"]
+        def last():
+            return py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-1]
+        self.assertEqual(state(), {"inbox": 2, "total": 2, "page": 1, "open": {"mail": 1, "attachments": 2, "money": 5000}})
+        # an attachment clicked: taking, what it held kept; a wait for it; the slot emptied: done
+        cond = "{ window = 'MailFrame', state = { take = { n = 1, ended = true } } }"
+        self.assertIn("wait", self.call(s, "guide.wait", "{ ['until'] = " + cond + ", timeout = 10 }"))
+        s.lua.execute(b"TakeInboxItem(1, 1)")
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["take"]),
+                         ("TakeInboxItem", {"n": 1, "mail": 1, "slot": 1, "itemID": 14047, "count": 20, "phase": "taking"}))
+        s.lua.execute(b"__mail[1].items[1] = nil")
+        s.fire("MAIL_SUCCESS")
+        self.assertEqual((last()["by"], last()["to"]["state"]["take"]["phase"], last()["to"]["state"]["take"]["ended"]),
+                         ("MAIL_SUCCESS", "done", True))
+        self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 0)
+        # the money: done when the letter shows none
+        s.lua.execute(b"TakeInboxMoney(1)")
+        s.run(0.05)
+        self.assertEqual(state()["take"], {"n": 2, "mail": 1, "money": 5000, "phase": "taking"})
+        s.lua.execute(b"__mail[1].money = 0 OpenMailFrame:Update()")
+        s.run(0.05)
+        self.assertEqual((last()["by"], state()["take"]["phase"]), ("OpenMailFrame:Update", "done"))
+        # the letter's last item: the letter deleted, the next one moves up (the same slot now holds another item)
+        s.lua.execute(b"TakeInboxItem(1, 2)")
+        s.run(0.05)
+        s.lua.execute(b"table.remove(__mail, 1) __mail[1].items[2] = { 2589, 5 } OpenMailFrame:Hide()")
+        s.fire("MAIL_INBOX_UPDATE")
+        self.assertEqual((last()["by"], state()["take"]["n"], state()["take"]["phase"]), ("MAIL_INBOX_UPDATE", 3, "done"))
+        self.assertEqual(state()["inbox"], 1)
+        self.assertNotIn("open", state())
+        # a whole letter (shift-clicked in the inbox), the bags full: failed, with the red line
+        s.lua.execute(b"AutoLootMailItem(1)")
+        s.run(0.05)
+        self.assertEqual(state()["take"], {"n": 4, "mail": 1, "whole": True, "attachments": 2, "money": 0, "phase": "taking"})
+        s.fire("UI_ERROR_MESSAGE", 51, "Inventory is full.")
+        self.assertEqual((state()["take"]["phase"], state()["take"]["reason"]), ("failed", "Inventory is full."))
+        # shift-clicked twice: the first, stopped after one item, ends first (done, partial), as its own change
+        s.lua.execute(b"AutoLootMailItem(1)")
+        s.run(0.05)
+        s.lua.execute(b"__mail[1].items[1] = nil AutoLootMailItem(1)")
+        s.run(0.05)
+        ends = [i["to"]["state"]["take"] for i in py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-2:]]
+        self.assertEqual([(t["n"], t["phase"], t.get("partial"), t.get("ended")) for t in ends],
+                         [(5, "done", True, True), (6, "taking", None, None)])
+        # an attachment clicked twice before the first came: the first stopped
+        s.lua.execute(b"TakeInboxItem(1, 2) TakeInboxItem(1, 2)")
+        s.run(0.05)
+        ends = [i["to"]["state"]["take"] for i in py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-3:]]
+        self.assertEqual([(t["n"], t["phase"]) for t in ends], [(6, "stopped"), (7, "stopped"), (8, "taking")])
+        # forgotten when the mailbox closes
+        s.fire("MAIL_CLOSED")
+        s.lua.execute(b"MailFrame:Hide()")
+        s.lua.execute(b"MailFrame:Show()")
+        self.assertNotIn("take", state())
+
     def test_the_mailbox(self):
         # an inbox line is called by its subject, who sent it and the money are data; a letter's attachments and the
         # ones being sent are named items with the count in the data; an empty attachment slot says which one it is

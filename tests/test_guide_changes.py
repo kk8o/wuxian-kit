@@ -137,6 +137,18 @@ class Changes(unittest.TestCase):
         self.assertEqual(got, [{"slot": "message", "level": "system", "code": "ERR_AUCTION_STARTED", "text": "已开始拍卖。"},
                                {"slot": "message", "level": "system", "code": "ERR_AUCTION_COMMODITY_WON_S",
                                 "text": "你赢得了对坏石头的竞标（1）"}])
+        # an item put into the bags from elsewhere (a letter's attachment): its id and count; looted items not read
+        n = len(self.items(s, slots="{ 'message' }"))
+        link = "|cffffffff|Hitem:14047::::::::60:::::|h[符文布]|h|r"
+        s.fire("CHAT_MSG_LOOT", "你获得了物品：" + link + "x20")
+        s.fire("CHAT_MSG_LOOT", "你获得了物品：" + link)
+        s.fire("CHAT_MSG_LOOT", "你获得了战利品：" + link)
+        got = [self.bare(i) for i in self.items(s, slots="{ 'message' }")[n:]]
+        self.assertEqual(got, [
+            {"slot": "message", "level": "system", "code": "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "text": "你获得了物品：[符文布]x20",
+             "itemID": 14047, "count": 20},
+            {"slot": "message", "level": "system", "code": "LOOT_ITEM_PUSHED_SELF", "text": "你获得了物品：[符文布]",
+             "itemID": 14047, "count": 1}])
 
     def test_mouse_presses(self):
         s = self.start()

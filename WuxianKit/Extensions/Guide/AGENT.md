@@ -31,7 +31,8 @@ changes. It only reads: nothing here clicks or types.
   `Trainer` ...) and who (`unit`); `windows` the open panels, first opened first (the
   opposite of `wk_guide_tree`, newest first) (`area`, `esc`: Escape closes it,
   `tab`, `state`: the panel's own choice, such as the auction house's `categoryNames`, `search`, `filters`, and its
-  search summaries `results` / `auctions`, `buy`, a purchase, and `sell`, a post); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
+  search summaries `results` / `auctions`, `buy`, a purchase, and `sell`, a post; the mailbox's `inbox`, `open` and
+  `take`); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
   the cursor holds), `soft` (what in the world the game marks for interacting), `hover` (while the UI is watched, see
   below: what the mouse stayed over for 0.15 s: `path`, `ref`, `window`; over the world `{world, unit}`; `false`
   while not watched, even with the mouse on something), `tooltip` (the game's
@@ -133,6 +134,20 @@ changes. It only reads: nothing here clicks or types.
     another item right-clicked in over it: that one starts the next `n`). `ended: true` once over. Wait for the
     next post as for a purchase: `{"window": "AuctionHouseFrame", "state": {"sell": {"n": <read + 1>, "ended":
     true}}}`.
+- The mailbox (`MailFrame`): its `state` has `inbox` and `total` (letters shown, and on the server), `page`, `open`
+  `{mail, attachments, money?, cod?}` (the letter open: its number in the inbox, how many items it holds, money in
+  copper) and `take`, the last thing taken from a letter: `{n, mail, slot?, itemID?, count?, money?, whole?,
+  attachments?, phase, partial?, reason?, ended?}`. The player clicks an attachment (`slot`, what it held kept), the letter's
+  money (`money`), or shift-clicks a letter in the inbox (`whole`: all of it); a letter with COD asks first (`popup`
+  `COD_CONFIRMATION`), and the take starts on yes. `phase` `taking`; `done` once the mail shows it gone (the slot
+  empty, the money 0, the letter empty or deleted: 0.4 s in the game; a letter's last item deletes it and the next
+  ones move up); `failed`: a red line came instead (`reason` its text, such as 物品栏已满。). Another take asked for
+  before it ended (a letter shift-clicked twice) ends it first: `done` with `partial: true` when some of it went,
+  `stopped` when nothing did. Wait for
+  `{"window": "MailFrame", "state": {"take": {"n": <read + 1>, "ended": true}}}`. The chat line 你获得了物品：… also
+  comes, as a `message` `system` `LOOT_ITEM_PUSHED_SELF` / `_MULTIPLE` with `itemID` and `count`. Its rows: the
+  inbox's lines `MailItem<n>` (`data` `{mail, sender, subject, items, read, money?, cod?}`), the letter's attachments
+  `OpenMailAttachmentButton<n>`.
   - Its controls: `AuctionHouseFrame.SearchBar.SearchBox` (the search box), `AuctionHouseFrame.SearchBar.FilterButton`
     (the filters) and its `ClearFiltersButton` (the little x that resets them). The other buttons by their text, as the
     client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,
