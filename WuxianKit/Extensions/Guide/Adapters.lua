@@ -500,7 +500,7 @@ T:On("message", function(item)
 	elseif item.level == "error" then
 		Answered("failed", item.text, "UI_ERROR_MESSAGE")
 	end
-end)
+end, true)                                          -- passive: read while its window is open (T.PanelOpen)
 
 -- the summaries: results (the browse list) while the list shows, auctions (one item's) while its buy frame shows
 local function Summaries(st, shows)
@@ -718,7 +718,7 @@ T:On("message", function(item)
 	if not take or take.ended or type(item) ~= "table" or item.level ~= "error" then return end
 	take.phase, take.ended, take.reason = "failed", true, item.text
 	Now("UI_ERROR_MESSAGE")
-end)
+end, true)                                          -- passive: read while its window is open (T.PanelOpen)
 
 T:Panel("MailFrame", function()
 	HookMail()
@@ -929,7 +929,7 @@ T:On("message", function(item)
 	if not deal or deal.ended or type(item) ~= "table" or item.level ~= "error" then return end
 	deal.phase, deal.ended, deal.reason = "failed", true, item.text
 	Now("UI_ERROR_MESSAGE")
-end)
+end, true)                                          -- passive: read while its window is open (T.PanelOpen)
 
 T:Panel("MerchantFrame", function()
 	HookMerchant()

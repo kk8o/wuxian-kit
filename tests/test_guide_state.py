@@ -91,6 +91,8 @@ class State(unittest.TestCase):
         s.lua.execute(SETUP)
         if before:
             s.lua.execute(before)
+        # an app hears ui:*: the stream records (test_guide_recording has it not recording)
+        s.lua.execute(b"WuxianKit.UITree:On('*', function() end)")
         s.login()
         s.run(1)
         self.addCleanup(lambda: self.assertEqual(s.errors(), []))

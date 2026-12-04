@@ -181,7 +181,9 @@ local function Heard(item)
 	Soon()
 end
 
-T:On("*", Heard)
+-- heard only while the panel shows (OnShow / OnHide below): a panel never opened costs nothing, and showing it holds
+-- the watching, so the stream records meanwhile
+local heard
 
 ------------------------------------------------------------------------------------------------------------------------
 -- the JSON the App gets (Debug.lua's pane asks WoWBridge.Call, the call its own requests go through)
@@ -469,6 +471,7 @@ local function Build()
 
 	win:SetScript("OnShow", function()
 		T:Hold("smdebug", true, true)                -- and the guide's events go to the agent while it shows (T:Heard)
+		heard = heard or T:On("*", Heard, true)
 		if not win.ticker and C_Timer and C_Timer.NewTicker then
 			win.ticker = C_Timer.NewTicker(0.5, function() Render() end)
 		end
@@ -478,6 +481,10 @@ local function Build()
 	end)
 	win:SetScript("OnHide", function()
 		T:Hold("smdebug", false)
+		if heard then
+			T:Off(heard)
+			heard = nil
+		end
 		if T.PanelsChanged then T.PanelsChanged() end
 		if win.ticker then
 			win.ticker:Cancel()
