@@ -259,11 +259,8 @@ end
 local function Call(p, name, ...)
 	local fn = p and p.adapter[name]
 	if type(fn) ~= "function" then return nil end
-	local ok, v = pcall(fn, ...)
-	if not ok then
-		geterrorhandler()(v)
-		return nil
-	end
+	local ok, v = ns.Try(fn, ...)
+	if not ok then return nil end
 	return v
 end
 

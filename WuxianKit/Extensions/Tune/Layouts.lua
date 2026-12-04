@@ -4,6 +4,12 @@
 -- before. The client numbers the layouts presets first, then the account's, then the character's; it shows a change of
 -- layout a moment later, so the steps wait for it. Measured on 1.60.1.70245: deleting the layout in use puts the
 -- client's first preset in use, whatever SaveLayouts was given, so undo puts the old one in use itself.
+-- Edit Mode is a known source of taint: addon code that calls C_EditMode.SetActiveLayout / SaveLayouts, then the client
+-- lays the frames out anew. Here that runs only as a step of a proposal (a Do: tune.layout.set, tune.layout.import, and
+-- their undo), so only once the player clicked Run or ticked the scope 编辑模式布局 (layouts) beforehand, and never in
+-- combat (the proposal waits for its end; Edit, below, refuses again in case combat began in between). What it calls
+-- are the client's C_EditMode functions with a copy of the layouts (GetLayouts), never Blizzard's frames or their
+-- tables; the risk that stays is the client's own (a layout put in use from addon code), the same as any layout addon.
 local Kit = WuxianKit
 
 local L = Kit:Words {
@@ -45,7 +51,13 @@ local function InUse()
 	return list[active] and list[active].name or nil
 end
 
+-- before anything that changes a layout: never in combat (the frames it moves may be protected)
+local function Edit()
+	if InCombatLockdown and InCombatLockdown() then error("not in combat: Edit Mode layouts change after it", 0) end
+end
+
 local function Use(name)
+	Edit()
 	local i = Index(name)
 	if i then C_EditMode.SetActiveLayout(i) end
 end
@@ -119,6 +131,7 @@ tune:Do("layout.import", { title = L"IMPORT", scope = "layouts", args = { name =
 	preview = function(_, a) return L.IMPORT_LINE:format(Kit:Escape(a.name), a.character and L.CHARACTER or L.ACCOUNT) end,
 	snapshot = function(_, a) return { name = a.name, active = InUse() } end,
 	apply = function(_, a)
+		Edit()
 		local info = C_EditMode.ConvertStringToLayoutInfo(a.text)
 		info.layoutName = a.name
 		info.layoutType = a.character and Enum.EditModeLayoutType.Character or Enum.EditModeLayoutType.Account
@@ -138,6 +151,7 @@ tune:Do("layout.import", { title = L"IMPORT", scope = "layouts", args = { name =
 		return false, ("the layout in use is %s"):format(tostring(now))
 	end,
 	restore = function(_, snap)                              -- as the client's own Delete does it: save, then tell it
+		Edit()
 		local saved, gone = C_EditMode.GetLayouts(), nil
 		for i = #saved.layouts, 1, -1 do
 			if saved.layouts[i].layoutName == snap.name then

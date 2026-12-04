@@ -127,14 +127,20 @@ local W = Kit:Words {
 	},
 }
 
-local ID_MAX, TITLE_MAX, HINT_MAX, LABEL_MAX, WORD_MAX = 24, 48, 120, 24, 32
-local OPTIONS_MOST, CHOICES_MOST, HEAR_MOST, SEE_MOST, LIST_MOST = 8, 8, 16, 8, 16
-local MINUTES, MINUTES_MOST, LEASE, LEASE_MOST = 120, 720, 600, 43200
+-- the numbers are the kit's limits (Kit.lua's ns.LIMITS, the manifest's `limits`): 无限工坊 checks by the same
+local LIM = ns.LIMITS
+local ID_MAX, TITLE_MAX, HINT_MAX, LABEL_MAX, WORD_MAX = LIM["app.id.bytes"], LIM["app.title.bytes"],
+	LIM["app.hint.bytes"], LIM["app.label.bytes"], LIM["app.word.bytes"]
+local OPTIONS_MOST, CHOICES_MOST, HEAR_MOST, SEE_MOST, LIST_MOST = LIM["app.option.max"], LIM["app.option.choices.max"],
+	LIM["app.hear.max"], LIM["app.see.max"], LIM["app.list.max"]
+local MINUTES, MINUTES_MOST, LEASE, LEASE_MOST = LIM["app.minutes"], LIM["app.minutes.max"], LIM["app.lease"],
+	LIM["app.lease.max"]
+local APP_ID, PROMPT = ns.Whole("app.id"), ns.Whole("app.prompt")   -- (an option's, a state's, a cmd's name too)
 -- how many apps there may be, by sort: an agent's kept, those a local extension brings (local), the temporary ones
-local MOST = { agent = 8, ["local"] = 16, temp = 4 }
+local MOST = { agent = LIM["app.agent.max"], ["local"] = LIM["app.local.max"], temp = LIM["app.temp.max"] }
 
 local CONTROL_ORDER = { "mute", "unmute", "less", "more", "test", "pause", "resume", "stop" }
-local CONTROLS_MOST = 12                                -- the core's and an app's own ({cmd, label}) together
+local CONTROLS_MOST = LIM["app.controls.max"]           -- the core's and an app's own ({cmd, label}) together
 local CONTROLS = {}
 for _, c in ipairs(CONTROL_ORDER) do CONTROLS[c] = true end
 local OPTION_KINDS = ns.OPTION_KINDS                    -- (Extension.lua's: an app's options are an extension's)
@@ -389,7 +395,7 @@ local function See(list, c)
 	if not IsList(list) or #list > SEE_MOST then Fail("see is a list of at most %d states (%s)", SEE_MOST, FacetNames()) end
 	local out, done = {}, {}
 	for _, name in ipairs(list) do
-		if type(name) ~= "string" or #name > ID_MAX or not name:match("^[a-z][a-z0-9_]*$") then
+		if type(name) ~= "string" or #name > ID_MAX or not name:match(APP_ID) then
 			Fail("see: %s is not a state's name (the states: %s)", ns.Text(name), FacetNames())
 		end
 		if not ns.facets[name] and not c.kept then Fail("see: no state %s (the states: %s)", name, FacetNames()) end
@@ -413,7 +419,7 @@ local function Controls(list, c)
 		if type(x) == "table" then                         -- the app's own: a button with its label, told as {cmd}
 			if c.agent then Only(x, { cmd = true, label = true }, ("controls[%d]"):format(i)) end
 			cmd = x.cmd
-			if type(cmd) ~= "string" or #cmd > ID_MAX or not cmd:match("^[a-z][a-z0-9_]*$") or CONTROLS[cmd]
+			if type(cmd) ~= "string" or #cmd > ID_MAX or not cmd:match(APP_ID) or CONTROLS[cmd]
 				or ns.CONTROL_WORDS[cmd] then
 				Fail("controls[%d].cmd: a word of the app's own (lowercase letters, digits, _, at most %d bytes), not "
 					.. "one of %s", i, ID_MAX, table.concat(CONTROL_ORDER, ", "))
@@ -454,7 +460,7 @@ local OPTION_FIELDS = { kind = true, title = true, default = true, hint = true, 
 	step = true, unit = true, order = true }
 
 local function Option(name, o, c)
-	if type(name) ~= "string" or #name > ID_MAX or not name:match("^[a-z][a-z0-9_]*$") then
+	if type(name) ~= "string" or #name > ID_MAX or not name:match(APP_ID) then
 		Fail("options: %s is not a name (lowercase letters, digits and _, at most %d bytes)", ns.Text(name), ID_MAX)
 	end
 	if c.data.pace ~= nil and (name == "activity" or name == "quiet") then
@@ -513,7 +519,7 @@ local function Options(t, c)
 end
 
 local function CheckId(id)
-	if type(id) ~= "string" or #id > ID_MAX or not id:match("^[a-z][a-z0-9_]*$") then
+	if type(id) ~= "string" or #id > ID_MAX or not id:match(APP_ID) then
 		Fail("an app's id is lowercase letters, digits and _, starting with a letter, at most %d bytes (not %s)", ID_MAX,
 			ns.Text(id))
 	end
@@ -678,7 +684,7 @@ Field { name = "options", type = "table?",
 Field { name = "prompt", type = "string?", list = true,
 	doc = "the name of the skill an AI client follows to drive it",
 	check = function(v)
-		if type(v) ~= "string" or #v > TITLE_MAX or not v:match("^[a-z0-9][a-z0-9_%-]*$") then
+		if type(v) ~= "string" or #v > LIM["app.prompt.bytes"] or not v:match(PROMPT) then
 			Fail("prompt is a skill's name (lowercase letters, digits, - and _)")
 		end
 		return v
@@ -698,7 +704,7 @@ Field { name = "local", type = "table?", status = true, list = true,
 	doc = ("{id, title}: the local extension of 无限工坊 the app comes with, a label on its card; such apps do not "
 		.. "count among the %d an agent keeps, at most %d of them"):format(MOST.agent, MOST["local"]),
 	check = function(v)
-		if type(v) ~= "table" or type(v.id) ~= "string" or #v.id > ID_MAX or not v.id:match("^[a-z][a-z0-9_]*$") then
+		if type(v) ~= "table" or type(v.id) ~= "string" or #v.id > ID_MAX or not v.id:match(APP_ID) then
 			Fail("local is {id, title}: the local extension of 无限工坊 the app comes with (id: lowercase letters, "
 				.. "digits, _, at most %d bytes)", ID_MAX)
 		end

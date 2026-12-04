@@ -732,6 +732,10 @@ end
 -- the clock, combat, load and logout
 
 local function Tick()
+	if waiting[1] == nil then                            -- (most seconds: nothing waits, and nothing is made)
+		if ns.UI then ns.UI.Tick() end
+		return
+	end
 	local now = time()
 	for _, id in ipairs({ unpack(waiting) }) do
 		local p = proposals[id]

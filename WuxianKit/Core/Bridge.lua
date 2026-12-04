@@ -8,21 +8,27 @@
 -- It binds to WoWBridge 0.9.7 or later only: the first whose calls come as data (an agent's call runs here as addon code,
 -- with hot loading off too); an older one leaves the core on its own (ns.bound false), as no WoWBridge does. Nothing
 -- WoWBridge does may break the core: every call into it is protected, and what it refuses is left out.
--- WoWBridge carries 10 events a second for an addon (20 at once) and drops the rest: the core's own events (kit.*,
--- a proposal's end above all) wait here (the last KEPT) and are sent again when there is room, and the extensions' (a
--- busy app) take at most FEED_RATE a second of it, so the core's find room; what was dropped is told every
--- DROPPED_EVERY seconds (kit.dropped), while 无限工坊 is linked (the tally waits till then), and not for an event its
--- extension keeps for the agent to read again (ext:Event's kept: the guide's change stream has every one). While
--- 无限工坊 is not linked, WoWBridge itself keeps only its last few events.
--- An extension's event whose forward() says no (ext:Event, Extension.lua) is not sent at all, and costs nothing of the
--- share: each event out of the game while the link stands by makes 无限工坊 open a session, so a stream nobody outside
--- listens to (the guide's, while no lease is on) stays on the bus.
+-- WoWBridge carries 10 events a second for an addon (20 at once) and drops the rest. The transport is WoWBridge's: from
+-- 0.10.3 (its handle has Listening, I1 of the plan of 12-05) handle:Emit says why ("sent", "queued", "muted", "rate",
+-- "full", "cut"), keeps the core's own events (kit.*, a proposal's end above all: opts.keep) until there is room, and
+-- says who listens (handle:Listening). An older one gets what this file did before: the core's events wait here (the
+-- last KEPT) and are sent again when there is room, and the extensions' take at most FEED_RATE a second, so the
+-- core's find room. Either way the extensions' events that did not go ("rate", "full"; one 无限工坊 keeps quiet is
+-- no drop) are told every DROPPED_EVERY seconds (kit.dropped), while 无限工坊 is linked (the tally waits till then),
+-- and not for an event its extension keeps for the agent to read again (ext:Event's kept: the guide's change stream
+-- has every one). While 无限工坊 is not linked, WoWBridge itself keeps only its last few events.
+-- An extension's event declared with a forward (ext:Event, Extension.lua) is sent only while someone outside listens:
+-- WoWBridge's Listening(topic) (无限工坊's real subscriptions, where it has it) or the forward() (the extension's own
+-- lease, the guide's); either is enough, Listening asked first. Each event out of the game while the link stands by makes 无限工坊 open a
+-- session, so a stream nobody outside listens to stays on the bus. WuxianKit:Wants (Kit.lua) asks the same.
 -- An app's wake (app.<id>) is neither kept here nor dropped: ns.SendWake answers whether it went, and its digest
 -- (Digest.lua) holds the items of one that did not and sends them again.
 --   ns.EVENT_DEPTH             the levels of tables WoWBridge writes of an event's data (it says so from 0.9.13:
 --                              8; before, 6); a table past them goes as the text "<table>"
 --   ns.WireSize(v, depth)      the bytes of v as WoWBridge writes an event's data (JSON, to `depth` levels:
---                              ns.EVENT_DEPTH)
+--                              ns.EVENT_DEPTH; WoWBridge.Size, from 0.10.3, says it for that depth)
+--   ns.Listening(topic)        whether 无限工坊 listens to the topic now (WoWBridge's handle:Listening): there only
+--                              with a WoWBridge that has it (0.10.3), nil otherwise
 --   ns.Forward(topic, data)    a bus event to the agent; for app.*: whether it went (true without WoWBridge)
 --   ns.SendWake(topic, data)   an app's wake to the agent, then to the bus; false (and told to nobody) when it did not go
 --   ns.Overview(rows)          the core's lines in WoWBridge's panel (its overview, 正在使用; Apps/Api.lua gives the
@@ -44,7 +50,10 @@ if type(WoWBridge) == "table" and type(WoWBridge.Bind) == "function" and Support
 end
 ns.bound = WB ~= nil
 ns.EVENT_DEPTH = WB and tonumber(WoWBridge.EVENT_DEPTH) or 6
+-- WoWBridge 0.10.3 (I1): Emit takes opts and says why, Listening; the transport is its alone then
+local CARRIES = WB ~= nil and type(WB.Listening) == "function"
 local FEED_RATE, FEED_BURST, KEPT, DROPPED_EVERY = 6, 12, 50, 5
+local KEEP = { keep = true }                             -- (Emit's opts for the core's events: one table, unchanged)
 local OPTIONS = { _title = "title", _ttl = "ttl", _after = "after" }
 local KIND_DOC = { see = "Read: runs at once, changes nothing.", keep = "Store: runs at once.",
 	point = "Guide: runs at once, changes no setting.", say = "Send: a proposal.", ["do"] = "Change: a proposal." }
@@ -118,16 +127,32 @@ local function Expose(cap)
 	if ok then exposed[cap.id] = cap end                  -- one WoWBridge refused stays out of the agent's reach
 end
 
--- an event to WoWBridge: "sent", "busy" (not now: try again) or "bad" (it refused this one: never again)
+-- an event to an older WoWBridge: "sent", "busy" (not now: try again) or "bad" (it refused this one: never again)
 local function Send(topic, data)
 	local ok, taken = pcall(WB.Emit, WB, topic, data)
 	if not ok then return "bad" end
 	return taken and "sent" or "busy"
 end
 
-local again = {}                                         -- the core's events WoWBridge could not take yet, in order
-local tokens, at = FEED_BURST, 0                        -- the extensions' share
-local dropped, droppedAt = {}, 0                        -- topic -> how many of the extensions' went unsent
+-- an event to WoWBridge 0.10.3: its why ("sent", "queued", "muted", "rate", "full", "cut"), or "bad" (it raised)
+local function Emit(topic, data, opts)
+	local ok, taken, why = pcall(WB.Emit, WB, topic, data, opts)
+	if not ok then return "bad" end
+	if type(why) == "string" then return why end
+	return taken and "sent" or "rate"
+end
+
+if CARRIES then
+	function ns.Listening(topic)
+		local ok, yes = pcall(WB.Listening, WB, topic)
+		return ok and yes == true
+	end
+end
+
+local again = {}                                         -- (an older WoWBridge) the core's events not taken yet
+local tokens, at = FEED_BURST, 0                        -- (an older WoWBridge) the extensions' share
+local dropped, droppedAt, dropping = {}, 0, false       -- topic -> how many of the extensions' went unsent
+local ticker                                            -- runs while there is work: events to send again, a tally
 
 -- the bytes of v as WoWBridge's Json.Encode writes it (an event's data goes to ns.EVENT_DEPTH levels; a table past them is
 -- "<table>"): a table with a sequence (or empty) is an array, another an object with its keys as texts; a text has its
@@ -158,14 +183,37 @@ local function WireSize(v, depth)
 end
 
 function ns.WireSize(v, depth)
-	return WireSize(v, depth or ns.EVENT_DEPTH)
+	depth = depth or ns.EVENT_DEPTH
+	local size = WB and depth == ns.EVENT_DEPTH and WoWBridge.Size   -- (WoWBridge's own count: one encoder decides)
+	if type(size) == "function" then
+		local ok, n = pcall(size, v)
+		if ok and ns.Finite(n) then return n end
+	end
+	return WireSize(v, depth)
 end
 
 local told                                               -- the wake ns.SendWake is telling the bus: it went already
 
+local Tick
+
+local function Work()                                   -- the ticker on, for what waits
+	if not ticker then ticker = C_Timer.NewTicker(0.25, Tick) end
+end
+
+local function Dropped(topic)
+	dropped[topic] = (dropped[topic] or 0) + 1
+	dropping = true
+	Work()
+end
+
+-- a wake through WoWBridge 0.10.3: it went unless WoWBridge did not take it now or keeps it quiet (the digest sends
+-- it again: a quiet one would wait as "the latest" and be replaced)
+local WENT = { sent = true, cut = true, queued = true }
+
 function ns.Forward(topic, data)
 	if topic:sub(1, 4) == "app." then                     -- a wake: it goes now or not at all, and its sender hears which
 		if not WB or (told ~= nil and told == data) then return true end
+		if CARRIES then return WENT[Emit(topic, data)] == true end
 		local now = GetTime()
 		tokens, at = math.min(FEED_BURST, tokens + (now - at) * FEED_RATE), now
 		if tokens < 1 or Send(topic, data) ~= "sent" then return false end
@@ -175,15 +223,25 @@ function ns.Forward(topic, data)
 	if not WB then return end
 	if topic == "kit.proposal" then data = Plainly(data) end
 	if topic:sub(1, 4) == "kit." then
+		if CARRIES then                                     -- WoWBridge keeps it until there is room
+			Emit(topic, data, KEEP)
+			return
+		end
 		if #again == 0 and Send(topic, data) ~= "busy" then return end
 		if #again >= KEPT then table.remove(again, 1) end
 		again[#again + 1] = { topic, data }
+		Work()
 		return
 	end
 	local spec = ns.emitted[topic]
-	if spec and spec.forward then
+	if spec and spec.forward and not (CARRIES and ns.Listening(topic)) then   -- either says someone listens
 		local ok, yes = pcall(spec.forward)
-		if ok and not yes then return end                 -- nobody outside listens now: the bus had it
+		if ok and not yes then return end               -- nobody outside listens now: the bus had it
+	end
+	if CARRIES then
+		local why = Emit(topic, data)
+		if (why == "rate" or why == "full") and not (spec and spec.kept) then Dropped(topic) end
+		return
 	end
 	local now = GetTime()
 	tokens, at = math.min(FEED_BURST, tokens + (now - at) * FEED_RATE), now
@@ -191,7 +249,7 @@ function ns.Forward(topic, data)
 	if sent == "sent" then
 		tokens = tokens - 1
 	elseif sent ~= "bad" and not (spec and spec.kept) then
-		dropped[topic] = (dropped[topic] or 0) + 1
+		Dropped(topic)
 	end
 end
 
@@ -212,17 +270,20 @@ if WB and type(WB.Overview) == "function" then
 	end
 end
 
-if WB then
-	C_Timer.NewTicker(0.25, function()
-		while again[1] and Send(again[1][1], again[1][2]) ~= "busy" do table.remove(again, 1) end
-		if next(dropped) and GetTime() - droppedAt >= DROPPED_EVERY and Kit:AgentOnline() then
-			local count = 0
-			for _, n in pairs(dropped) do count = count + n end
-			droppedAt = GetTime()
-			ns.EmitCore("kit.dropped", { count = count, topics = dropped })
-			dropped = {}
-		end
-	end)
+-- every quarter second while there is work: the core's events an older WoWBridge did not take, sent again in order;
+-- the tally of drops told (at most every DROPPED_EVERY seconds, once 无限工坊 is linked). Stops when nothing waits
+function Tick()
+	while again[1] and Send(again[1][1], again[1][2]) ~= "busy" do table.remove(again, 1) end
+	if dropping and GetTime() - droppedAt >= DROPPED_EVERY and Kit:AgentOnline() then
+		local count, topics = 0, dropped
+		for _, n in pairs(topics) do count = count + n end
+		droppedAt, dropped, dropping = GetTime(), {}, false
+		ns.EmitCore("kit.dropped", { count = count, topics = topics })
+	end
+	if not again[1] and not dropping and ticker then
+		ticker:Cancel()
+		ticker = nil
+	end
 end
 
 if WB then
@@ -241,10 +302,11 @@ if WB then
 	end)
 end
 
--- the agent hears that the core is up (after every login and /reload): its version and extensions
+-- the agent hears that the core is up (after every login and /reload): its version and the manifest's revision, no
+-- more (kit.extensions and kit.manifest have the rest: the event stays small, and goes before anyone asks)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:SetScript("OnEvent", function(self)
 	self:UnregisterAllEvents()
-	ns.EmitCore("kit.ready", { version = Kit.VERSION, extensions = ns.ExtensionList(), revision = ns.ManifestReady() })
+	ns.EmitCore("kit.ready", { version = Kit.VERSION, revision = ns.ManifestReady() })
 end)

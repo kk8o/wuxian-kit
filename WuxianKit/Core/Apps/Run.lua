@@ -100,10 +100,10 @@ local function Subscribe(app)
 		local name, what = Split(entry)
 		local src = name and ns.sources[name]
 		if src then
-			local ok, t = pcall(src.spec.on, src.ext, what, function(item)
+			local ok, t = ns.Try(src.spec.on, src.ext, what, function(item)
 				if src.ext.active then Deliver(app, name, item, false) end
 			end)
-			if ok then app.subs[#app.subs + 1] = { name = name, src = src, token = t } else geterrorhandler()(t) end
+			if ok then app.subs[#app.subs + 1] = { name = name, src = src, token = t } end
 		end
 	end
 	Watch(app)
@@ -260,10 +260,8 @@ local function Verdict(app, light)
 		if lacks then return lacks, W.NEEDS:format(ns.T(facet.ext.title)) end
 	end
 	if d.check and not light then
-		local ok, why = pcall(d.check, app)
-		if not ok then
-			geterrorhandler()(why)
-		elseif why ~= nil and why ~= false then
+		local ok, why = ns.Try(d.check, app)
+		if ok and why ~= nil and why ~= false then
 			return "stop", ns.Text(why), true
 		end
 	end

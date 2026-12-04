@@ -33,7 +33,7 @@ local Kit = ns.Kit
 -- writes 6 sends the tables at an item's levels 5 and 6 as "<table>": kit.app.recent has them)
 local KEEP_MAX, ITEM_TEXT, ITEM_DEPTH = 200, 500, 6
 local ITEM_TEXT_SHORT = 120                             -- the texts of an item that is too large
-local LEASE_MIN = 60
+local LEASE_MIN = ns.LIMITS["app.lease.min"]
 -- 8000 is WoWBridge's line; 200 is room for seq, reason, skipped, after, next and the items' brackets
 local WAKE_MAX, WRAP_MAX, ITEM_MAX = 7200, 5300, 1700
 local HELD = 4
@@ -157,9 +157,8 @@ local function Wake(host, s, reason)
 	local last = n > 0 and data.items[n].id
 	data.next = ns.Finite(last) and last or after
 	host.sending = true
-	local ok, went = pcall(host.Send, host, data)
+	local ok, went = ns.Try(host.Send, host, data)
 	host.sending = nil
-	if not ok then geterrorhandler()(went) end
 	if not (ok and went) then
 		s.retry, s.reason = now + 1, reason
 		return false
@@ -206,8 +205,8 @@ local function Gather(host, s, item)
 	local d, now = Hold(host, s, item), time()
 	s.first, s.last = s.first or now, now
 	if d.urgent and not s.urgentAt then
-		local ok, yes = pcall(d.urgent, host.ext, s.options, item)
-		if not ok then geterrorhandler()(yes) elseif yes then s.urgentAt = now end
+		local ok, yes = ns.Try(d.urgent, host.ext, s.options, item)
+		if ok and yes then s.urgentAt = now end
 	end
 	Due(host, s)
 end

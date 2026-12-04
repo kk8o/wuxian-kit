@@ -132,7 +132,8 @@ class Forward(unittest.TestCase):
         s = self.start()
         guide = next(e for e in self.call(s, "kit.manifest")["extensions"] if e["id"] == "guide")
         change = next(e for e in guide["events"] if e["topic"] == "guide.change")
-        self.assertEqual(set(change), {"topic", "doc", "data"})
+        self.assertEqual(set(change), {"topic", "doc", "data", "quiet"})        # (sent while one listens)
+        self.assertIs(change["quiet"], True)
 
     # ------------------------------------------------------------------------------------------------------------------
     # kit.dropped

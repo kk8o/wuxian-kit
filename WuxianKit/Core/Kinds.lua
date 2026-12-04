@@ -280,11 +280,20 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- the manifest (the Agent access spec): what 无限工坊's app turns into MCP tools, docs and prompts. protocol, the core's
 -- version, the language, every extension (the core first) with its state and docs (the folder under Interface\AddOns
--- of its AGENT.md and skills/); the capabilities, events and sources of those that are on; the apps (Core/Apps); a
--- revision that changes whenever any of it does (kit.changed tells it half a second after a change, with whatever
--- changed in that half second)
+-- of its AGENT.md and skills/); the capabilities, events and sources of those that are on; the apps (Core/Apps); the
+-- core's quiet topics and its limits; a revision that changes whenever any of it does (kit.changed tells it half a
+-- second after a change, with whatever changed in that half second).
+-- The revision is made of parts, each hashed once and kept until what it is made of changes (ns.Changed says which):
+-- the header (protocol, version, language), each extension's (its row, capabilities, events, sources, facets), the
+-- installed extensions not loaded, the apps. A change to one extension hashes that one again, not the ~40 KB of all.
+-- quiet, official and limits are not in it: they change only with the kit's version, which is.
 
 ns.PROTOCOL = 1
+
+-- the core's own topics 无限工坊 need not ring the game's doorbell for: noise unless someone listens (an extension's
+-- event with a forward is quiet too: its manifest entry says quiet = true). Never kit.ready, kit.changed, kit.proposal,
+-- kit.app, kit.option, kit.local.option (the App acts on them) nor app.* (the wakes)
+ns.QUIET = { "kit.dropped", "kit.extension", "kit.local" }
 
 local function Hash(s)                                   -- djb2, 8 hex digits
 	local h = 5381
@@ -308,54 +317,131 @@ local function Flat(v)
 	return "{" .. table.concat(out, ",") .. "}"
 end
 
-local function Revision(m)
-	local parts = { m.protocol, m.kit or "", m.language }
-	for _, e in ipairs(m.extensions) do
-		parts[#parts + 1] = table.concat({ e.id, e.version or "", e.state, e.title or "", e.docs or "" }, "\1")
-		for _, c in ipairs(e.capabilities or {}) do
-			parts[#parts + 1] = table.concat({ c.id, c.kind, c.title or "", c.doc, Specs(c.args), tostring(c.undoable),
-				tostring(c.proposes) }, "\1")
-		end
-		for _, v in ipairs(e.events or {}) do parts[#parts + 1] = table.concat({ v.topic, v.doc, Specs(v.data) }, "\1") end
-		for _, v in ipairs(e.sources or {}) do
-			parts[#parts + 1] = table.concat({ "source", v.name, v.title or "", v.doc, table.concat(v.values or {}, ",") }, "\1")
-		end
-		for _, v in ipairs(e.facets or {}) do
-			parts[#parts + 1] = table.concat({ "facet", v.name, v.title or "", v.doc, Specs(v.fields) }, "\1")
-		end
+-- what an extension that is on lists: its capabilities, events, sources and facets, into entry
+local function Lists(entry, ext)
+	entry.capabilities, entry.events = {}, {}
+	for _, name in ipairs(ext.capOrder) do entry.capabilities[#entry.capabilities + 1] = About(ext.caps[name]) end
+	for _, topic in ipairs(ext.emitOrder) do
+		local v = ext.emits[topic]
+		entry.events[#entry.events + 1] = { topic = v.topic, doc = v.doc, data = v.data,
+			quiet = v.forward and true or nil }
 	end
-	for _, a in ipairs(m.apps or {}) do
-		parts[#parts + 1] = "app\1" .. Flat(a)             -- every field of the row (hidden and local too)
+	entry.sources = ns.SourceList(ext)                           -- [{ name, title, doc, values? }]
+	entry.facets = ns.FacetList(ext)                             -- [{ name, title, doc, fields? }]
+	return entry
+end
+
+-- the docs folder of an extension's entry: under Interface\AddOns
+local function Docs(ext, addon)
+	if addon then return ext and ext.docs and ext.docs ~= "" and (addon .. "/" .. ext.docs) or addon end
+end
+
+-- an extension's entry's part of the revision, hashed
+local function Part(e)
+	local parts = { table.concat({ e.id, e.version or "", e.state, e.title or "", e.docs or "" }, "\1") }
+	for _, c in ipairs(e.capabilities or {}) do
+		parts[#parts + 1] = table.concat({ c.id, c.kind, c.title or "", c.doc, Specs(c.args), tostring(c.undoable),
+			tostring(c.proposes) }, "\1")
+	end
+	for _, v in ipairs(e.events or {}) do parts[#parts + 1] = table.concat({ v.topic, v.doc, Specs(v.data) }, "\1") end
+	for _, v in ipairs(e.sources or {}) do
+		parts[#parts + 1] = table.concat({ "source", v.name, v.title or "", v.doc, table.concat(v.values or {}, ",") }, "\1")
+	end
+	for _, v in ipairs(e.facets or {}) do
+		parts[#parts + 1] = table.concat({ "facet", v.name, v.title or "", v.doc, Specs(v.fields) }, "\1")
 	end
 	return Hash(table.concat(parts, "\2"))
 end
 
+local function AppsPart(apps)
+	local parts = {}
+	for _, a in ipairs(apps) do parts[#parts + 1] = "app\1" .. Flat(a) end   -- every field of a row (hidden, local too)
+	return Hash(table.concat(parts, "\2"))
+end
+
+-- the parts kept: an extension's by the extension (nil: to hash again), the installed ones not loaded, the apps; each
+-- in the language they were made in
+local parts, restPart, appsPart, partsLang = {}, nil, nil, nil
+
+local function Fresh()
+	local lang = ns.Lang()
+	if lang ~= partsLang then parts, restPart, appsPart, partsLang = {}, nil, nil, lang end
+end
+
+-- a defined extension's part (addon: as the manifest has it), made as Kit:Manifest makes its entry
+local function ExtPart(ext, addon)
+	local p = parts[ext]
+	if p then return p end
+	local entry = { id = ext.id, version = ext.version, state = ext.active and "on" or "off", title = ns.T(ext.title),
+		docs = Docs(ext, addon) }
+	if ext.active then Lists(entry, ext) end
+	p = Part(entry)
+	parts[ext] = p
+	return p
+end
+
+-- the installed extensions no addon defined yet, from their rows (ExtensionList's, after the defined ones)
+local function RestPart(rows)
+	local out = {}
+	for _, e in ipairs(rows) do
+		if not ns.extensions[e.id] then out[#out + 1] = Part({ id = e.id, version = e.version, state = e.state,
+			title = e.title, docs = e.addon }) end
+	end
+	return table.concat(out, "\2")
+end
+
+-- the revision now; rows: ExtensionList's, when the caller has them (the manifest), else the parts kept are used and
+-- only those missing are made (ns.Installed only for the installed ones not loaded, when they changed)
+local function Revision(rows, apps)
+	Fresh()
+	local out = { ns.PROTOCOL, Kit.VERSION or "", partsLang }
+	local installed
+	for _, id in ipairs(ns.order) do
+		local ext = ns.extensions[id]
+		local addon = ext.addon
+		if not addon and not parts[ext] then
+			installed = installed or ns.Installed()
+			addon = (installed[id] or {}).addon
+		end
+		out[#out + 1] = ExtPart(ext, addon)
+	end
+	if rows then restPart = RestPart(rows) end
+	if not restPart then restPart = RestPart(ns.ExtensionList()) end
+	out[#out + 1] = restPart
+	if apps then appsPart = AppsPart(apps) end
+	if not appsPart then appsPart = AppsPart(ns.AppManifest and ns.AppManifest() or {}) end
+	out[#out + 1] = appsPart
+	return Hash(table.concat(out, "\2"))
+end
+
+-- the revision now, without making the manifest (kit.revision, kit.local.sync, kit.changed)
+function ns.Revision()
+	return Revision()
+end
+
 function Kit:Manifest()
+	Fresh()
 	local installed = ns.Installed()
-	local m = { protocol = ns.PROTOCOL, kit = Kit.VERSION, floor = Kit.FLOOR, language = ns.Lang(), extensions = {} }
-	for _, e in ipairs(ns.ExtensionList()) do
+	local m = { protocol = ns.PROTOCOL, kit = Kit.VERSION, floor = Kit.FLOOR, language = ns.Lang(), extensions = {},
+		quiet = {}, limits = ns.Limits() }
+	for i, topic in ipairs(ns.QUIET) do m.quiet[i] = topic end
+	local rows = ns.ExtensionList()
+	for _, e in ipairs(rows) do
 		local ext = ns.extensions[e.id]
 		local addon = e.addon or (installed[e.id] or {}).addon
 		local entry = { id = e.id, title = e.title, version = e.version, addon = addon, builtin = e.builtin,
-			state = e.state, toc = e.toc, needs = e.needs, unmet = e.unmet, built = e.built, floor = e.floor, gate = e.gate }
-		-- (toc, needs, unmet, built, floor, gate: an addon's)
-		if addon then entry.docs = ext and ext.docs and ext.docs ~= "" and (addon .. "/" .. ext.docs) or addon end
-		if ext and ext.active then
-			entry.capabilities, entry.events = {}, {}
-			for _, name in ipairs(ext.capOrder) do entry.capabilities[#entry.capabilities + 1] = About(ext.caps[name]) end
-			for _, topic in ipairs(ext.emitOrder) do
-				local v = ext.emits[topic]
-				entry.events[#entry.events + 1] = { topic = v.topic, doc = v.doc, data = v.data }
-			end
-			entry.sources = ns.SourceList(ext)                         -- [{ name, title, doc, values? }]
-			entry.facets = ns.FacetList(ext)                           -- [{ name, title, doc, fields? }]
-		end
+			official = e.official, state = e.state, toc = e.toc, needs = e.needs, unmet = e.unmet, built = e.built,
+			floor = e.floor, gate = e.gate }
+		-- (toc, needs, unmet, built, floor, gate: an addon's; official: 无限工坊's own, built in or ns.OFFICIAL's)
+		entry.docs = Docs(ext, addon)
+		if ext and ext.active then Lists(entry, ext) end
+		if ext and not parts[ext] then parts[ext] = Part(entry) end   -- (what Revision would make of it)
 		m.extensions[#m.extensions + 1] = entry
 	end
 	-- (Core/Apps/Api.lua) [{ id, title, by, addon?, topic, hear, see, start?, docs?, temp, and the fields of a
 	-- declaration the lists carry: prompt?, extension?, hidden?, local? }]
 	m.apps = ns.AppManifest and ns.AppManifest() or {}
-	m.revision = Revision(m)
+	m.revision = Revision(rows, m.apps)
 	return m
 end
 
@@ -363,7 +449,7 @@ local announced, pending                                -- the revision told las
 
 local function Announce()
 	pending = false
-	local revision = Kit:Manifest().revision
+	local revision = Revision()
 	if revision ~= announced then
 		announced = revision
 		ns.EmitCore("kit.changed", { revision = revision })
@@ -372,13 +458,39 @@ end
 
 -- the revision kit.ready carries (after a login or reload); from then on every change is told by kit.changed
 function ns.ManifestReady()
-	announced = Kit:Manifest().revision
+	announced = Revision()
 	return announced
 end
 
-ns.OnChange(function()
+-- what a change makes to hash again (true: the installed ones not loaded too); what is not here (an option, a scope,
+-- the local list, a report, an app's run) is not in the manifest, and nothing is told
+local function Owner(x)
+	return type(x) == "table" and (x.ext or x) or nil
+end
+
+local DIRTY = {
+	capability = Owner, event = Owner, source = Owner, facet = Owner,
+	extension = function(x)
+		restPart = nil                                    -- (one defined, loaded or switched: no longer, or now, "rest")
+		return Owner(x)
+	end,
+	app = function() appsPart = nil end,
+	addons = function() restPart = nil end,           -- (Tune turned an addon on or off in the game's list)
+	language = function() partsLang = nil end,
+}
+
+ns.OnChange(function(what, x)
+	local dirty = DIRTY[what]
+	if not dirty then return end
+	local ext = dirty(x)
+	if ext then parts[ext] = nil end
 	if announced and not pending then
 		pending = true
 		C_Timer.After(0.5, Announce)
 	end
 end)
+
+-- an addon loaded (one of the installed extensions, as the game's addon list says) changes the rows not loaded
+local loads = CreateFrame("Frame")
+loads:RegisterEvent("ADDON_LOADED")
+loads:SetScript("OnEvent", function() restPart = nil end)

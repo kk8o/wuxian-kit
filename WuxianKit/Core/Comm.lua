@@ -118,8 +118,11 @@ local function Queue(prefix)
 	return q
 end
 
+local drainer                -- the quarter-second ticker, while a queue has parts left
+
 local function Drain()
 	local now = GetTime()
+	local left = false
 	for prefix, q in pairs(queues) do
 		q.tokens, q.at = math.min(BURST, q.tokens + (now - q.at) * RATE), now
 		while q.list[1] and q.tokens >= 1 do
@@ -135,6 +138,13 @@ local function Drain()
 				while q.list[1] and q.list[1][4] == m[4] do table.remove(q.list, 1) end
 			end
 		end
+		left = left or q.list[1] ~= nil
+	end
+	if left and not drainer then
+		drainer = C_Timer.NewTicker(0.25, Drain)
+	elseif not left and drainer then
+		drainer:Cancel()
+		drainer = nil
 	end
 end
 
@@ -234,5 +244,4 @@ frame:RegisterEvent("CHAT_MSG_ADDON")
 frame:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
 	Heard(prefix, text, channel, sender)
 end)
-C_Timer.NewTicker(0.25, Drain)
 C_Timer.NewTicker(10, Forget)

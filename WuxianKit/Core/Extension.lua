@@ -59,6 +59,28 @@ frame:SetScript("OnEvent", function(_, event, ...)
 	end
 end)
 
+-- a game event is registered while an extension that is on has a handler for it: one turned off costs nothing per
+-- event (the client does not even call in), and is registered again when it is back on
+local registered = {}                             -- game event -> true while the frame has it
+
+local function Listen(event)
+	local want = false
+	for _, h in ipairs(handlers[event]) do
+		if h.ext.active then
+			want = true
+			break
+		end
+	end
+	if want ~= (registered[event] == true) then
+		registered[event] = want
+		if want then frame:RegisterEvent(event) else frame:UnregisterEvent(event) end
+	end
+end
+
+local function ListenAll(ext)
+	for event in pairs(ext.gameEvents or {}) do Listen(event) end
+end
+
 -- why an addon cannot load, in the client's own words (ADDON_DEP_MISSING ...), else its code
 function ns.ReasonText(reason)
 	local text = type(reason) == "string" and _G["ADDON_" .. reason]
@@ -108,6 +130,7 @@ function ns.Enable(ext)
 		ns.Changed("capability", cap)
 	end
 	for _, t in ipairs(ext.timers) do Start(ext, t) end
+	ListenAll(ext)
 	if ext.setup then ns.Safe(ext.setup, ext) end
 	ns.FacetsLive(ext)                                -- (its facets that apps look at: on)
 	ns.Changed("extension", ext)
@@ -123,6 +146,7 @@ function ns.Disable(ext)
 		if t.ticker then t.ticker:Cancel() end
 		t.ticker = nil
 	end
+	ListenAll(ext)
 	ns.FacetsLive(ext)                                -- (its facets' off, before its teardown)
 	if ext.teardown then ns.Safe(ext.teardown, ext) end
 	ns.Changed("extension", ext)
@@ -145,10 +169,13 @@ local function Caller()
 end
 
 function Kit:Extension(id, info)
-	if type(id) ~= "string" or not id:match("^[a-z][a-z0-9_]*$") then
+	if not ns.Fits("extension.id", id) then
 		error("WuxianKit:Extension(id, info): id is lowercase letters, digits and _", 2)
 	end
-	if id == "app" then error("WuxianKit:Extension(id, info): app is the apps' own (their wakes are app.<id>)", 2) end
+	for _, word in ipairs(ns.LIMITS["extension.reserved"]) do      -- (app: the apps' wakes are app.<id>)
+		if id == word then error(("WuxianKit:Extension(id, info): %s is the apps' own (their wakes are app.<id>)")
+			:format(word), 2) end
+	end
 	local ext = extensions[id]
 	if ext and info == nil then return ext end           -- another file of an extension defined before
 	info = info or {}
@@ -200,11 +227,11 @@ function ns.ScopeBudget(scope)
 end
 
 function Extension:On(event, fn)
-	if not handlers[event] then
-		handlers[event] = {}
-		frame:RegisterEvent(event)
-	end
+	handlers[event] = handlers[event] or {}
 	table.insert(handlers[event], { ext = self, fn = fn })
+	self.gameEvents = self.gameEvents or {}
+	self.gameEvents[event] = true
+	if self.active then Listen(event) end
 end
 
 function Extension:Every(seconds, fn)
@@ -384,8 +411,8 @@ function Extension:Get(name)
 	local o = self.options[name]
 	local saved
 	if o and o.get then                                 -- the extension keeps it
-		local ok, v = pcall(o.get)
-		if ok then saved = v else geterrorhandler()(v) end
+		local ok, v = ns.Try(o.get)
+		if ok then saved = v end
 	elseif type(self.db) == "table" and type(self.db.options) == "table" then
 		saved = self.db.options[name]
 	end
@@ -694,11 +721,8 @@ end
 
 function ns.FacetRead(facet)
 	if not (facet and facet.ext.active) then return nil end
-	local ok, v = pcall(facet.spec.read, facet.ext)
-	if not ok then
-		geterrorhandler()(v)
-		return nil
-	end
+	local ok, v = ns.Try(facet.spec.read, facet.ext)
+	if not ok then return nil end
 	if type(v) ~= "table" then return nil end
 	return Fit(v)
 end

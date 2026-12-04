@@ -2,7 +2,7 @@
 -- (by its folder name); it takes effect after a reload, which the preview says and the player does. tune.addon.list.
 -- WuxianKit keeps itself on. The client knows a character by its GUID here (measured on 1.60.1.70245: with its name
 -- EnableAddOn / DisableAddOn do nothing and GetAddOnEnableState always answers 2).
-local addonName = ...
+local addonName, ns = ...
 local Kit = WuxianKit
 
 local L = Kit:Words {
@@ -34,6 +34,7 @@ tune:Setting("addon", { title = L"ADDON", scope = "addons", reload = true,
 	set = function(_, k, v)
 		if v then C_AddOns.EnableAddOn(k.name, Me()) else C_AddOns.DisableAddOn(k.name, Me()) end
 		if C_AddOns.SaveAddOns then C_AddOns.SaveAddOns() end
+		ns.Changed("addons")                               -- (an extension addon's row in the manifest may say disabled now)
 	end,
 	format = function(_, v) return v and L.ON or L.OFF end,
 	info = function(_, k)

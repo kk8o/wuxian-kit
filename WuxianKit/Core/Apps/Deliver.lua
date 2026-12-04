@@ -62,8 +62,8 @@ local function Urgent(app, item)
 		return (item.why ~= nil and p.wakeSet[item.why] == true) or (item.kind ~= nil and p.wakeSet[item.kind] == true)
 	end
 	if d.urgent then
-		local ok, yes = pcall(d.urgent, item)
-		if not ok then geterrorhandler()(yes) return false end
+		local ok, yes = ns.Try(d.urgent, item)
+		if not ok then return false end
 		return yes and true or false
 	end
 	if d.urgentSet then
@@ -127,8 +127,7 @@ local function Stamped(app, source, item)
 	local id, at = Kit:NewId(), ns.Finite(it.time) and it.time or time()
 	it.id, it.source, it.time = id, source, at
 	if app.decl.enrich then
-		local ok, err = pcall(app.decl.enrich, it)
-		if not ok then geterrorhandler()(err) end
+		ns.Try(app.decl.enrich, it)
 		it = ns.Digest.Small(it)                          -- (what it added is data only too)
 	end
 	it = ns.Digest.Fit(it)

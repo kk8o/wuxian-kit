@@ -296,7 +296,7 @@ class Core(unittest.TestCase):
         self.assertIn("Language: English", s2.chat())
         self.assertTrue(texts(w2[b"body"])[0].startswith("Framework"))
         s2.g("SlashCmdList")[b"WUXIANKIT"](b"lang auto")
-        self.assertIn("Language: Auto (client language)", s2.chat())
+        self.assertIn("Language: Auto (as 无限工坊, else the client)", s2.chat())
         self.assertIsNone(py(s2.g("WuxianKitDB")).get("lang"))
         s2.g("SlashCmdList")[b"WUXIANKIT"](b"lang klingon")
         self.assertIn("Usage: /wk lang auto|zh|en", s2.chat())
@@ -460,7 +460,7 @@ class Core(unittest.TestCase):
         self.assertEqual(self.call(s, "tune.cvar.set", "{ name = 'graphicsQuality', value = 2 }")["state"], "pending")
         public = py(s.lua.eval(b"(function() local out = {} for k in pairs(WuxianKit) do out[#out + 1] = k end "
                                b"table.sort(out) return out end)()"))
-        self.assertEqual(public, sorted(["AgentOnline", "App", "AppControl", "AppPanel", "AppSay", "Call", "Capabilities", "Capability", "Chat", "Check", "Clean", "Comm", "Copy", "Emit", "Escape", "Extension", "FLOOR", "Game", "Granted", "Link", "Linkify", "Links", "Manifest", "Me", "Needs", "NewId", "Off", "On", "OptionsPanel", "Pattern", "Preload", "Proposal", "Proposals", "Propose", "Requires", "Route", "Skin", "UITree", "Unit", "Unlink", "VERSION", "Value", "Window", "Words"]))
+        self.assertEqual(public, sorted(["AgentOnline", "App", "AppControl", "AppPanel", "AppSay", "Call", "Capabilities", "Capability", "Chat", "Check", "Clean", "Comm", "Copy", "Emit", "Escape", "Extension", "FLOOR", "Game", "Granted", "Link", "Linkify", "Links", "Manifest", "Me", "Needs", "NewId", "Off", "On", "OptionsPanel", "Pattern", "Preload", "Proposal", "Proposals", "Propose", "Requires", "Route", "Skin", "UITree", "Unit", "Unlink", "VERSION", "Value", "Wants", "Window", "Words"]))
         s.lua.execute(b"WuxianKitDB = { grants = { ['tune.settings.sound'] = true } }")   # even replaced
         s.fire("PLAYER_LOGOUT")
         self.assertEqual(py(s.g("WuxianKitDB"))["grants"], {"tune.settings.game": True})

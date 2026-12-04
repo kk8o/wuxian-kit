@@ -147,12 +147,35 @@ function ns.TooOldReason(id, built)
 		id, built, ns.Text(Kit.VERSION), Kit.FLOOR, id)
 end
 
--- the language of the words: the player's choice (WuxianKitDB.lang: "zhCN" or "enUS"; none = the client's: Chinese on a
--- Chinese client, else English)
+-- the language of the words: the player's choice (WuxianKitDB.lang: "zhCN" or "enUS"); none = WoWBridge's
+-- (WoWBridge.Language(), from 0.10.3: one language setting for 无限工坊's addons), else the client's: Chinese on a
+-- Chinese client, else English
 local LANGS = { zhCN = true, enUS = true }
+local bridgeLang, bridgeAt, bridgeRead      -- WoWBridge's, read at most once a frame (every word looks it up)
+
+local function BridgeLang()
+	local get = type(WoWBridge) == "table" and WoWBridge.Language
+	if type(get) ~= "function" then return nil end
+	local now = GetTime()
+	if bridgeAt ~= now then
+		bridgeAt = now
+		local ok, v = pcall(get)
+		v = ok and LANGS[v] and v or nil
+		if v ~= bridgeLang then
+			bridgeLang = v
+			if bridgeRead and not ns.lang then                  -- the player switched it in WoWBridge: every part redraws
+				C_Timer.After(0, function() ns.Changed("language") end)
+			end
+		end
+		bridgeRead = true
+	end
+	return bridgeLang
+end
 
 function ns.Lang()
 	if LANGS[ns.lang] then return ns.lang end
+	local wb = BridgeLang()
+	if wb then return wb end
 	local locale = GetLocale()
 	return (locale == "zhCN" or locale == "zhTW") and "zhCN" or "enUS"
 end
@@ -204,6 +227,109 @@ end
 -- tells it: its text does ("nan", "inf", "1.#INF", "-1.#IND")
 function ns.Finite(v)
 	return type(v) == "number" and not tostring(v):find("[nN#]")
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- the rules the kit holds what it is given to, in one table: the checks (Apps/Decl.lua, Apps/Report.lua, Builtins.lua)
+-- read their numbers and patterns here, and the manifest carries it as `limits` (ns.Limits) for 无限工坊, whose own
+-- checks then cannot drift from these. Flat dotted keys; .bytes is a length in bytes (UTF-8), .max a count; a list is
+-- a set of words. Where a text is cut rather than refused the doc says so (ARCHITECTURE.md section 7).
+-- A pattern is matched whole, in a subset Lua patterns and Python's re read alike: letters, digits and _ as
+-- themselves, classes [...] of those and ranges (a-z), a - last in a class as itself, and * + ? after a letter, digit,
+-- _ or class. No anchors (Lua: s:match("^" .. p .. "$"), ns.Whole; Python: re.fullmatch(p, s)), no escapes, ., groups,
+-- alternation or {m,n}. ns.Whole refuses one outside it, so a change here cannot mean two things.
+ns.LIMITS = {
+	["name.bytes"] = 64,                     -- an event's topic, a capability's id (NAME_MAX)
+	["extension.id"] = "[a-z][a-z0-9_]*",
+	["extension.reserved"] = { "app" },      -- (app.<id> are the apps' wakes)
+	["app.id"] = "[a-z][a-z0-9_]*", ["app.id.bytes"] = 24,
+	-- ["app.reserved"]: /wk's own words (UI/Window.lua's ns.SLASH_WORDS), filled in by ns.Limits
+	["app.title.bytes"] = 48, ["app.hint.bytes"] = 120, ["app.label.bytes"] = 24, ["app.word.bytes"] = 32,
+	["app.prompt"] = "[a-z0-9][a-z0-9_-]*", ["app.prompt.bytes"] = 48,
+	["app.hear.max"] = 16, ["app.see.max"] = 8, ["app.list.max"] = 16, ["app.controls.max"] = 12,
+	["app.option.max"] = 8, ["app.option.choices.max"] = 8,
+	["app.minutes"] = 120, ["app.minutes.max"] = 720,
+	["app.lease"] = 600, ["app.lease.min"] = 60, ["app.lease.max"] = 43200,
+	["app.agent.max"] = 8, ["app.local.max"] = 16, ["app.temp.max"] = 4,
+	-- a local extension's options as kit.local.set takes them: an option out of these rules is left out, a text cut
+	["option.max"] = 16, ["option.choices.max"] = 12, ["option.step.positive"] = true,
+	["option.kinds"] = { "boolean", "number", "choice", "text" },
+	["option.name"] = "[a-z][a-z0-9_]*", ["option.name.bytes"] = 40,
+	["option.title.bytes"] = 60, ["option.hint.bytes"] = 120, ["option.unit.bytes"] = 24, ["option.label.bytes"] = 24,
+	["option.text.bytes"] = 200,
+	-- kit.local.set's list: more extensions, ids or folders than these are left out, a text cut
+	["local.max"] = 32, ["local.id"] = "[a-z][a-z0-9_]*", ["local.id.bytes"] = 40, ["local.list.max"] = 16,
+	["local.addon.bytes"] = 64, ["local.title.bytes"] = 60, ["local.version.bytes"] = 24, ["local.author.bytes"] = 40,
+	["local.notes.bytes"] = 200,
+	-- kit.app.report: refused when out of these
+	["report.key.bytes"] = 64, ["report.step"] = "[a-z0-9_]+", ["report.step.bytes"] = 24, ["report.text.bytes"] = 200,
+	["report.count.nonneg"] = true, ["report.data.bytes"] = 4096, ["report.kept"] = 8,
+	["report.states"] = { "run", "done", "failed", "retry" },
+}
+
+-- whether p is in the subset above (the anchors not written)
+local function Subset(p)
+	if type(p) ~= "string" or p == "" then return false end
+	local i, n, atom = 1, #p, false
+	while i <= n do
+		local c = p:sub(i, i)
+		if c:match("[%w_]") then
+			atom, i = true, i + 1
+		elseif c == "[" then
+			local close = p:find("]", i + 1, true)
+			if not close or close == i + 1 then return false end
+			local body = p:sub(i + 1, close - 1)
+			if body:sub(1, 1) == "^" then body = body:sub(2) end
+			body = body:gsub("%-$", "")                       -- a - last is itself in both
+			if not body:gsub("[%w_]%-[%w_]", ""):match("^[%w_]*$") then return false end
+			atom, i = true, close + 1
+		elseif (c == "*" or c == "+" or c == "?") and atom then
+			atom, i = false, i + 1
+		else
+			return false
+		end
+	end
+	return true
+end
+
+local wholes = {}
+
+-- the Lua pattern that matches the text of limit `key` whole; an error for a key that is no pattern of the subset
+function ns.Whole(key)
+	local w = wholes[key]
+	if w then return w end
+	local p = ns.LIMITS[key]
+	if not Subset(p) then error(("ns.LIMITS[%s] is no pattern of the subset Lua and Python share"):format(key), 2) end
+	w = "^" .. p .. "$"
+	wholes[key] = w
+	return w
+end
+
+-- whether text s matches limit `key`'s pattern whole
+function ns.Fits(key, s)
+	return type(s) == "string" and s:match(ns.Whole(key)) ~= nil
+end
+
+for key, v in pairs(ns.LIMITS) do                         -- (a pattern out of the subset fails as the file loads)
+	if type(v) == "string" then ns.Whole(key) end
+end
+
+-- the limits as the manifest carries them: a copy, app.reserved filled in (sorted)
+function ns.Limits()
+	local out = {}
+	for k, v in pairs(ns.LIMITS) do
+		if type(v) == "table" then
+			local copy = {}
+			for i, x in ipairs(v) do copy[i] = x end
+			v = copy
+		end
+		out[k] = v
+	end
+	local reserved = {}
+	for word in pairs(ns.SLASH_WORDS or {}) do reserved[#reserved + 1] = word end
+	table.sort(reserved)
+	out["app.reserved"] = reserved
+	return out
 end
 
 -- s cut to at most n bytes on a character boundary (UTF-8), "…" where it was cut
@@ -443,10 +569,26 @@ function ns.Say(text)
 	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(L.TAG .. text) end
 end
 
+-- ns.Try(fn, ...) -> pcall's answers, an error reported to the error handler where it was raised (xpcall: the stack
+-- shows the failing code, not this line). ns.Safe(fn, ...) -> whether it ran. The game's xpcall passes arguments on; a
+-- plain Lua 5.1 one does not, and gets a closure
+local function Report(e)
+	local handler = geterrorhandler and geterrorhandler()
+	if handler then handler(e) end
+	return e
+end
+
+local XARGS = select(2, xpcall(function(x) return x end, Report, true)) == true
+
+local function Try(fn, ...)
+	if XARGS then return xpcall(fn, Report, ...) end
+	local n, args = select("#", ...), { ... }
+	return xpcall(function() return fn(unpack(args, 1, n)) end, Report)
+end
+ns.Try = Try
+
 local function Safe(fn, ...)
-	local ok, err = pcall(fn, ...)
-	if not ok then geterrorhandler()(err) end
-	return ok
+	return (Try(fn, ...))
 end
 ns.Safe = Safe
 
@@ -496,10 +638,18 @@ end
 
 local listeners, token = {}, 0
 
+-- a listener's topic read once: all ("*"), a prefix ("chat.*" -> "chat."), else the topic itself; every event asks
+-- each listener, so nothing of it is cut or made per event
 function Kit:On(topic, fn)
 	if type(topic) ~= "string" or type(fn) ~= "function" then error("WuxianKit:On(topic, fn)", 2) end
 	token = token + 1
-	listeners[token] = { topic = topic, fn = fn }
+	local l = { topic = topic, fn = fn }
+	if topic == "*" then
+		l.all = true
+	elseif topic:sub(-2) == ".*" then
+		l.prefix = topic:sub(1, -2)
+	end
+	listeners[token] = l
 	return token
 end
 
@@ -507,13 +657,13 @@ function Kit:Off(t)
 	listeners[t] = nil
 end
 
-local function Hears(want, topic)
-	if want == topic or want == "*" then return true end
-	return want:sub(-2) == ".*" and topic:sub(1, #want - 1) == want:sub(1, -2)
+local function Hears(l, topic)
+	if l.all or l.topic == topic then return true end
+	return l.prefix ~= nil and topic:find(l.prefix, 1, true) == 1
 end
 
 -- an event's topic and a capability's id are at most NAME_MAX bytes: what WoWBridge carries, and the same without it
-ns.NAME_MAX = 64
+ns.NAME_MAX = ns.LIMITS["name.bytes"]
 
 -- the core's own topics: kit.* (what the core tells: kit.app, kit.option, kit.local.option ...) and app.* (the apps'
 -- wakes). WuxianKit:Emit refuses them, and the core sends them with ns.EmitCore. This keeps an addon from sending one
@@ -526,9 +676,27 @@ end
 
 local function Bus(topic, data)
 	for _, l in pairs(listeners) do
-		if Hears(l.topic, topic) then Safe(l.fn, topic, data) end
+		if Hears(l, topic) then Safe(l.fn, topic, data) end
 	end
 	if ns.Forward then pcall(ns.Forward, topic, data) end   -- the agent's copy (Bridge.lua) never breaks the bus
+end
+
+-- WuxianKit:Wants(topic): whether anyone would hear the event now, so that an extension need not make (or record) one
+-- nobody takes: a listener on the bus that names the topic or its prefix (WuxianKit:On, an app that hears it; one on
+-- all, "*", hears everything and wants nothing in particular: it does not count), the forward() its ext:Event declared
+-- (an extension's own lease), or 无限工坊 (WoWBridge's handle:Listening, from 0.10.3: the App is there and does not
+-- keep the topic quiet). A forward() must not ask WuxianKit:Wants of its own topic (it would ask itself)
+function Kit:Wants(topic)
+	if type(topic) ~= "string" then return false end
+	for _, l in pairs(listeners) do
+		if not l.all and Hears(l, topic) then return true end
+	end
+	local spec = ns.emitted and ns.emitted[topic]
+	if spec and spec.forward then
+		local ok, yes = pcall(spec.forward)
+		if ok and yes then return true end
+	end
+	return ns.Listening ~= nil and ns.Listening(topic) == true
 end
 
 function Kit:Emit(topic, data)
@@ -549,7 +717,7 @@ end
 -- whether 无限工坊 is linked now: WuxianKit took a WoWBridge handle (ns.bound, Bridge.lua) and WoWBridge's own
 -- Online() says so (one that has none, or whose Online raises, is not)
 function Kit:AgentOnline()
-	if not ns.bound then return false end
-	local ok, online = pcall(function() return WoWBridge.Online() end)
+	if not ns.bound or type(WoWBridge.Online) ~= "function" then return false end
+	local ok, online = pcall(WoWBridge.Online)
 	return ok and online == true
 end

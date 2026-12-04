@@ -109,7 +109,7 @@ ns.WORDS = {
 		PANEL_BY = { ["local"] = "本机端", agent = "Agent", addon = "插件" },
 		LANGUAGE = "语言",
 		LANG_AUTO = "自动",
-		LANG_AUTO_LONG = "自动（跟随客户端）",
+		LANG_AUTO_LONG = "自动（跟随无限工坊，否则跟随客户端）",
 		LANG_SET = "语言：%s",
 		LANG_USAGE = "用法：/wk lang auto|zh|en",
 		HELP = "/wk 打开窗口 · /wk yes 执行当前提案 · /wk no [编号] 拒绝或取消提案 · /wk lang auto|zh|en 切换语言",
@@ -231,7 +231,7 @@ ns.WORDS = {
 		PANEL_BY = { ["local"] = "Local", agent = "Agent", addon = "Addon" },
 		LANGUAGE = "Language",
 		LANG_AUTO = "Auto",
-		LANG_AUTO_LONG = "Auto (client language)",
+		LANG_AUTO_LONG = "Auto (as 无限工坊, else the client)",
 		LANG_SET = "Language: %s",
 		LANG_USAGE = "Usage: /wk lang auto|zh|en",
 		HELP = "/wk opens the window · /wk yes runs the current proposal · /wk no [id] declines or cancels one · "

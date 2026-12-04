@@ -50,8 +50,11 @@ kit:See("extensions", { title = L"LIST_EXTENSIONS",
 -- given again; until then nothing is known: ns.LocalKnown). The window lists them with the game's extensions
 -- (UI/Window.lua), a game extension reads its own (ext:Local()), and Apps/Report.lua asks which addons one brings
 
-local LOCAL_MOST, LOCAL_IDS = 32, 16     -- extensions kept; ids kept in one's adds, folders in its addons
-local OPTIONS_MOST, CHOICES_MOST = 16, 12 -- of one extension's local options; of one option's choices
+-- the kit's limits (Kit.lua's ns.LIMITS, the manifest's `limits`: 无限工坊 checks what it gives by the same)
+local LIM = ns.LIMITS
+local LOCAL_MOST, LOCAL_IDS = LIM["local.max"], LIM["local.list.max"]      -- extensions; ids in adds, folders in addons
+local OPTIONS_MOST, CHOICES_MOST = LIM["option.max"], LIM["option.choices.max"]   -- one's options; an option's choices
+local LOCAL_ID, OPTION_NAME = ns.Whole("local.id"), ns.Whole("option.name")
 local CONFIRM = 10                       -- seconds a value the player set waits for 无限工坊's list before it goes back
 local roster, known = {}, false
 
@@ -64,7 +67,7 @@ end
 local function Ids(v)
 	local out = {}
 	for _, id in ipairs(type(v) == "table" and v or {}) do
-		if #out < LOCAL_IDS and type(id) == "string" and #id <= 40 and id:match("^[a-z][a-z0-9_]*$") then
+		if #out < LOCAL_IDS and type(id) == "string" and #id <= LIM["local.id.bytes"] and id:match(LOCAL_ID) then
 			out[#out + 1] = id
 		end
 	end
@@ -75,7 +78,8 @@ end
 local function Folders(v)
 	local out = {}
 	for _, name in ipairs(type(v) == "table" and v or {}) do
-		if #out < LOCAL_IDS and type(name) == "string" and name ~= "" and #name <= 64 and not name:find("[%c/\\]") then
+		if #out < LOCAL_IDS and type(name) == "string" and name ~= "" and #name <= LIM["local.addon.bytes"]
+			and not name:find("[%c/\\]") then
 			out[#out + 1] = name
 		end
 	end
@@ -84,7 +88,9 @@ end
 
 -- a local option as 无限工坊 gives it ({ name, kind, title, value, default?, hint?, choices?, min?, max?, step?,
 -- unit? }), kept: kind boolean, number, choice or text, the value (and a default) of that kind; nil when it is not so
-local LOCAL_KINDS = { boolean = "boolean", number = "number", choice = true, text = "string" }
+local LOCAL_TYPES = { boolean = "boolean", number = "number", choice = true, text = "string" }
+local LOCAL_KINDS = {}
+for _, kind in ipairs(LIM["option.kinds"]) do LOCAL_KINDS[kind] = LOCAL_TYPES[kind] end
 
 local function Fits(kind, v)
 	if kind == "choice" then return type(v) == "string" or ns.Finite(v) end
@@ -95,25 +101,29 @@ end
 local function LocalOption(v)
 	if type(v) ~= "table" then return nil end
 	local name, kind = v.name, v.kind
-	if type(name) ~= "string" or #name > 40 or not name:match("^[a-z][a-z0-9_]*$") or not LOCAL_KINDS[kind]
+	if type(name) ~= "string" or #name > LIM["option.name.bytes"] or not name:match(OPTION_NAME)
+		or not LOCAL_KINDS[kind]
 		or not Fits(kind, v.value) or (v.default ~= nil and not Fits(kind, v.default)) then
 		return nil
 	end
-	local o = { name = name, kind = kind, title = Short(v.title, 60) or name, hint = Short(v.hint, 120),
-		value = kind == "text" and ns.Cut(v.value, 200) or v.value, default = v.default }
-	if kind == "text" and o.default ~= nil then o.default = ns.Cut(o.default, 200) end
+	local text = LIM["option.text.bytes"]
+	local o = { name = name, kind = kind, title = Short(v.title, LIM["option.title.bytes"]) or name,
+		hint = Short(v.hint, LIM["option.hint.bytes"]), value = kind == "text" and ns.Cut(v.value, text) or v.value,
+		default = v.default }
+	if kind == "text" and o.default ~= nil then o.default = ns.Cut(o.default, text) end
 	if kind == "number" then
 		for _, k in ipairs({ "min", "max", "step" }) do
 			if v[k] ~= nil and not ns.Finite(v[k]) then return nil end
 			o[k] = v[k]
 		end
-		if o.step and o.step <= 0 then return nil end
-		o.unit = Short(v.unit, 24)
+		if o.step and LIM["option.step.positive"] and o.step <= 0 then return nil end
+		o.unit = Short(v.unit, LIM["option.unit.bytes"])
 	elseif kind == "choice" then
 		o.choices = {}
 		for _, c in ipairs(type(v.choices) == "table" and v.choices or {}) do
 			if type(c) == "table" and Fits("choice", c.value) and #o.choices < CHOICES_MOST then
-				o.choices[#o.choices + 1] = { value = c.value, label = Short(c.label, 24) or tostring(c.value) }
+				o.choices[#o.choices + 1] = { value = c.value, label = Short(c.label, LIM["option.label.bytes"])
+					or tostring(c.value) }
 			end
 		end
 		local found = false
@@ -240,6 +250,37 @@ function ns.SetLocalOption(id, name, value)
 	return true, value
 end
 
+-- 无限工坊's whole list in place of the one before (kit.local.set, kit.local.sync's extensions): how many it kept
+function ns.SetLocal(list)
+	local out, seen = {}, {}
+	for _, v in ipairs(list) do
+		local id = type(v) == "table" and v.id
+		if #out < LOCAL_MOST and type(id) == "string" and #id <= LIM["local.id.bytes"] and id:match(LOCAL_ID)
+			and not seen[id] then
+			seen[id] = true
+			out[#out + 1] = { id = id, title = Short(v.title, LIM["local.title.bytes"]) or id,
+				version = Short(v.version, LIM["local.version.bytes"]),
+				author = Short(v.author, LIM["local.author.bytes"]), notes = Short(v.notes, LIM["local.notes.bytes"]),
+				where = v.where == "both" and "both" or "local", on = v.on ~= false, running = v.running == true,
+				addons = Folders(v.addons), adds = Ids(v.adds), options = LocalOptions(v.options) }
+		end
+	end
+	local before = {}                                   -- what each game extension's ext:Local() answered
+	for _, id in ipairs(ns.order) do
+		local st = LocalState(ns.extensions[id])
+		before[id] = { mark = Mark(st), listed = st.listed }
+	end
+	roster, known = out, true
+	for _, id in ipairs(ns.order) do
+		local st = LocalState(ns.extensions[id])
+		if Mark(st) ~= before[id].mark and (asked[id] or st.listed or before[id].listed) then
+			ns.EmitCore("kit.local", { extension = id })
+		end
+	end
+	ns.Changed("local")
+	return #out
+end
+
 kit:Keep("local.set", { title = "kit.local.set", args = { extensions = "table" },
 	doc = "无限工坊 calls this, not an agent: the extensions added to this computer that have a local part, the whole "
 		.. "list each time (it takes the place of the one before; kept until the UI reloads). Each {id, title, version?, "
@@ -250,34 +291,7 @@ kit:Keep("local.set", { title = "kit.local.set", args = { extensions = "table" }
 		.. "step?, unit?}]; an option that is not so is skipped)}; one that is not so is left out. The window lists them "
 		.. "with the game's extensions; the player changes a local option there (not a text): the event "
 		.. "kit.local.option. Answers {count}",
-	run = function(_, a)
-		local out, seen = {}, {}
-		for _, v in ipairs(a.extensions) do
-			local id = type(v) == "table" and v.id
-			if #out < LOCAL_MOST and type(id) == "string" and #id <= 40 and id:match("^[a-z][a-z0-9_]*$")
-				and not seen[id] then
-				seen[id] = true
-				out[#out + 1] = { id = id, title = Short(v.title, 60) or id, version = Short(v.version, 24),
-					author = Short(v.author, 40), notes = Short(v.notes, 200),
-					where = v.where == "both" and "both" or "local", on = v.on ~= false, running = v.running == true,
-					addons = Folders(v.addons), adds = Ids(v.adds), options = LocalOptions(v.options) }
-			end
-		end
-		local before = {}                                   -- what each game extension's ext:Local() answered
-		for _, id in ipairs(ns.order) do
-			local st = LocalState(ns.extensions[id])
-			before[id] = { mark = Mark(st), listed = st.listed }
-		end
-		roster, known = out, true
-		for _, id in ipairs(ns.order) do
-			local st = LocalState(ns.extensions[id])
-			if Mark(st) ~= before[id].mark and (asked[id] or st.listed or before[id].listed) then
-				ns.EmitCore("kit.local", { extension = id })
-			end
-		end
-		ns.Changed("local")
-		return { count = #out }
-	end })
+	run = function(_, a) return { count = ns.SetLocal(a.extensions) } end })
 
 kit:See("capabilities", { title = L"LIST_CAPABILITIES",
 	doc = "every capability of the extensions that are on: id, kind (see, keep and point run at once; say and do make a "
@@ -384,25 +398,30 @@ kit:See("manifest", { title = L"MANIFEST",
 	doc = "what the agent may use (the Agent access spec): protocol, kit (version), floor (the oldest WuxianKit an "
 		.. "extension may have been made for), language, revision, extensions [{id, title, version, addon, builtin, state, "
 		.. "toc, needs, unmet, built, floor, gate (as kit.extensions), docs (the folder under "
-		.. "Interface\\AddOns of its AGENT.md and skills/), capabilities, events, sources [{name, title, doc, values}] (what apps can hear of it), facets [{name, title, "
-		.. "doc, fields}] (what apps can see of it)}], the capabilities and events of those that are on, apps [{id, title, "
-		.. "by, addon, topic, hear, see, prompt, start, extension, docs (an addon's app: the folder of its skills/), "
-		.. "temp, link?, driver?}]. For 无限工坊's app",
+		.. "Interface\\AddOns of its AGENT.md and skills/), official (无限工坊's own: built in, or one it gives in an addon "
+		.. "of its own), capabilities, events [{topic, doc, data, quiet? (sent only while someone listens)}], sources "
+		.. "[{name, title, doc, values}] (what apps can hear of it), facets [{name, title, doc, fields}] (what apps can see "
+		.. "of it)}], the capabilities and events of those that are on, apps [{id, title, by, addon, topic, hear, see, "
+		.. "prompt, start, extension, docs (an addon's app: the folder of its skills/), temp, link?, driver?}], quiet (the "
+		.. "core's topics that need not ring: noise unless someone listens), limits ({dotted key: value}: the rules the kit "
+		.. "holds what it is given to: ids, reserved words, counts, bytes, patterns matched whole). For 无限工坊's app",
 	run = function() return Kit:Manifest() end })
 kit:See("revision", { title = L"REVISION", doc = "the manifest's revision: {revision}; it changes whenever the manifest does",
-	run = function() return { revision = Kit:Manifest().revision } end })
+	run = function() return { revision = ns.Revision() } end })
 kit:Event("proposal", { doc = "a proposal changed state: pending, waiting (for its time, or until it can run), queued "
 	.. "(after combat), done, failed, declined, expired, undone",
 	data = { id = "number", state = "string", title = "string?", source = "string", error = "string?" } })
-kit:Event("extension", { doc = "an extension went on or off", data = { id = "string", on = "boolean" } })
-kit:Event("dropped", { doc = "extension events that were not sent because they came faster than the link carries "
-	.. "(the core's own always go, and an app's wakes wait and are sent again): how many, by topic. Told while "
-	.. "无限工坊 is linked; not for an event its extension keeps to be read again (the guide's: guide.changes)",
+kit:Event("extension", { doc = "an extension went on or off (kit.changed tells that the manifest changed)",
+	data = { id = "string", on = "boolean" } })
+kit:Event("dropped", { doc = "extension events that were not sent because they came faster than the link carries, or "
+	.. "its queue was full (the core's own always go, and an app's wakes wait and are sent again; one 无限工坊 keeps "
+	.. "quiet is no drop): how many, by topic. Told while 无限工坊 is linked; not for an event its extension keeps to be "
+	.. "read again (the guide's: guide.changes)",
 	data = { count = "number", topics = "table" } })
 kit:Event("changed", { doc = "the manifest changed: an extension on or off, a capability, the language",
 	data = { revision = "string" } })
-kit:Event("ready", { doc = "WuxianKit is up, after a login or a reload", data = { version = "string", extensions = "table",
-	revision = "string" } })
+kit:Event("ready", { doc = "WuxianKit is up, after a login or a reload: its version and the manifest's revision "
+	.. "(kit.manifest and kit.extensions say the rest)", data = { version = "string", revision = "string" } })
 -- one topic, two shapes: an extension's option is { extension, name, value } (ns.SetOption, Extension.lua), an app's is
 -- { app, name, value } (ns.SetAppOption, Apps/Api.lua); never both keys
 kit:Event("option", { doc = "the player changed an option: an extension's ({extension, name, value}) or an app's "

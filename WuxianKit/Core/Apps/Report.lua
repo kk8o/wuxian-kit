@@ -30,16 +30,21 @@ local Kit = ns.Kit
 local A = ns.apps
 local apps, Driven, Fail, CheckId, Copy = A.apps, A.Driven, A.Fail, A.CheckId, A.Copy
 
-local KEPT = 8
-local KEY_MAX, STEP_MAX, TEXT_MAX, DATA_MAX = 64, 24, 200, 4096
-local STATES = { run = true, done = true, failed = true, retry = true }
+-- the kit's limits (Kit.lua's ns.LIMITS, the manifest's `limits`): 无限工坊 checks a report by the same
+local LIM = ns.LIMITS
+local KEPT = LIM["report.kept"]
+local KEY_MAX, STEP_MAX = LIM["report.key.bytes"], LIM["report.step.bytes"]
+local TEXT_MAX, DATA_MAX = LIM["report.text.bytes"], LIM["report.data.bytes"]
+local STEP = ns.Whole("report.step")
+local STATES = {}
+for _, state in ipairs(LIM["report.states"]) do STATES[state] = true end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- a report checked and kept
 
 local function Count(v, what)
 	if v == nil then return nil end
-	if not ns.Finite(v) or v < 0 then Fail("%s is a number, not negative", what) end
+	if not ns.Finite(v) or (LIM["report.count.nonneg"] and v < 0) then Fail("%s is a number, not negative", what) end
 	return v
 end
 
@@ -49,7 +54,7 @@ local function Checked(a)
 	if key == "" or #key > KEY_MAX or key:find("%c") then Fail("key is a text of 1 to %d bytes, one line", KEY_MAX) end
 	if not STATES[a.state] then Fail("state is run, done, failed or retry") end
 	local step, text = a.step, a.text
-	if step ~= nil and (#step > STEP_MAX or not step:match("^[a-z0-9_]+$")) then
+	if step ~= nil and (#step > STEP_MAX or not step:match(STEP)) then
 		Fail("step is lowercase letters, digits and _, at most %d bytes", STEP_MAX)
 	end
 	if text ~= nil then

@@ -30,9 +30,8 @@ local CORE_OPTIONS = { activity = 1, quiet = 2 }   -- the core's options for an 
 -- one of the apps' ns functions (Apps/Api.lua's), never breaking a draw (an error goes to the error handler)
 local function Call(fn, ...)
 	if type(fn) ~= "function" then return nil end
-	local ok, v = pcall(fn, ...)
+	local ok, v = ns.Try(fn, ...)
 	if ok then return v end
-	geterrorhandler()(v)
 	return nil
 end
 
@@ -216,8 +215,8 @@ local function LocalState(st, id)
 	if st.on then return A.LOCAL_ON, C.ok end
 	local can, why
 	if type(ns.AppStartable) == "function" then
-		local ok, a, b = pcall(ns.AppStartable, id)
-		if ok then can, why = a, b else geterrorhandler()(a) end
+		local ok, a, b = ns.Try(ns.AppStartable, id)
+		if ok then can, why = a, b end
 	end
 	if st.why == "player" then
 		return A.LOCAL_STOPPED, C.muted, not can and why == "local" and A.LOCAL_OFF or nil,

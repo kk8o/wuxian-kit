@@ -231,11 +231,7 @@ end
 function ns.AppStart(id)
 	if not ns.AppStartable(id) then return false end
 	local app = apps[id]
-	local ok, err = pcall(Start, app, nil, app.decl.lease, false)
-	if not ok then
-		geterrorhandler()(err)
-		return false
-	end
+	if not ns.Try(Start, app, nil, app.decl.lease, false) then return false end
 	return Run(app) ~= nil
 end
 
@@ -401,6 +397,97 @@ kit:Keep("app.forget", { title = "kit.app.forget", args = { app = "string" },
 		end
 		ns.ForgetApp(app.id, false)
 		return { app = app.id, forgotten = true }
+	end })
+
+------------------------------------------------------------------------------------------------------------------------
+-- kit.local.sync: one call for what 无限工坊 did in a round of kit.local.set, kit.apps, kit.app.describe of each app and
+-- kit.app.declare / kit.app.forget. 无限工坊 hashes each app's declaration as it gives it (sha1 of its JSON, keys
+-- sorted, the first 16 hex digits) and gives the hash; the kit remembers, for this UI session only (memory: a reload
+-- asks for every declaration again), the hash of each declaration it took and the declaration it made of it. An app
+-- is the same while the hash matches and its declaration is still that one (no one declared it again, nor removed it)
+
+local synced = {}                                       -- app id -> { hash, data (the app's declaration then) }
+
+local function IdSet(v, what)                           -- a list of app ids: a set
+	if v == nil then return {} end
+	if type(v) ~= "table" then Fail("%s is a list of app ids", what) end
+	local set = {}
+	for _, id in ipairs(v) do
+		if type(id) == "string" then set[id] = true end
+	end
+	return set
+end
+
+-- one entry {app, extension, hash, decl?}: "same", "need", "declared", or "refused" and why
+local function SyncOne(e)
+	if type(e) ~= "table" then return "refused", "an entry is {app, extension, hash, decl?}" end
+	local id, eid, hash = e.app, e.extension, e.hash
+	if type(id) ~= "string" or not id:match(ns.Whole("app.id")) or #id > ID_MAX then
+		return "refused", "app is an app's id"
+	end
+	if not ns.Fits("local.id", eid) or #eid > ns.LIMITS["local.id.bytes"] then
+		return "refused", "extension is the local extension's id"
+	end
+	if type(hash) ~= "string" or hash == "" or #hash > 64 then return "refused", "hash is a text of 1 to 64 bytes" end
+	if e.decl == nil then
+		local was, app = synced[id], apps[id]
+		if was and was.hash == hash and app and app.data == was.data then return "same" end
+		return "need"
+	end
+	synced[id] = nil                                    -- (taken or not, what was remembered no longer says)
+	if type(e.decl) ~= "table" then return "refused", "decl is the declaration, as kit.app.declare takes it" end
+	local d = {}
+	for k, v in pairs(e.decl) do
+		if k ~= "app" then d[k] = v end
+	end
+	local mine = d["local"]
+	if mine == nil then
+		local x = ns.LocalEntry(eid)
+		d["local"] = { id = eid, title = x and x.title or eid }
+	elseif type(mine) ~= "table" or mine.id ~= eid then
+		return "refused", ("decl's local is {id = %s, title}: the extension it comes with"):format(eid)
+	end
+	local ok, app = pcall(Declare, id, d, false)
+	if not ok then return "refused", ns.Text(app) end
+	synced[id] = { hash = hash, data = app.data }
+	return "declared"
+end
+
+kit:Keep("local.sync", { title = "kit.local.sync", args = { extensions = "table?", apps = "table", keep = "table?" },
+	doc = "无限工坊 calls this, not an agent: one round of what it keeps of the local extensions here. extensions (given: "
+		.. "as kit.local.set, the whole list; not given: as it is); apps [{app, extension (the local extension's id), "
+		.. "hash (of the declaration as 无限工坊 gives it), decl? (kit.app.declare's fields, without app; local is set to "
+		.. "the extension)}]: with decl it is declared, and its hash remembered for this UI session; without, the hash "
+		.. "remembered decides: same, or need (give decl). An app of a local extension (its row has local) in neither "
+		.. "apps nor keep [app id] is forgotten (as kit.app.forget). Answers {count? (with extensions), revision (the "
+		.. "manifest's, after all of it), apps (as kit.apps), same, declared, need, refused [{app, why}], forgot}",
+	run = function(_, a)
+		local out = { same = {}, declared = {}, need = {}, refused = {}, forgot = {} }
+		if a.extensions ~= nil then out.count = ns.SetLocal(a.extensions) end
+		local listed, kept = {}, IdSet(a.keep, "keep")
+		for _, e in ipairs(a.apps) do
+			local result, why = SyncOne(e)
+			local id = type(e) == "table" and e.app or nil
+			if type(id) == "string" then listed[id] = true end
+			if result == "refused" then
+				out.refused[#out.refused + 1] = { app = type(id) == "string" and id or ns.Text(id), why = why }
+			else
+				table.insert(out[result], id)
+			end
+		end
+		local ids = {}
+		for i, id in ipairs(order) do ids[i] = id end
+		for _, id in ipairs(ids) do                          -- (forgetting changes order)
+			local app = apps[id]
+			if app and app.by == "agent" and app.data["local"] ~= nil and not listed[id] and not kept[id] then
+				ns.ForgetApp(id, false)
+				synced[id] = nil
+				out.forgot[#out.forgot + 1] = id
+			end
+		end
+		out.apps = ns.AppList()
+		out.revision = ns.Revision()
+		return out
 	end })
 
 kit:See("app.describe", { title = "kit.app.describe", args = { app = "string" },
