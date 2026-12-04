@@ -280,6 +280,31 @@ class InstanceQuests(unittest.TestCase):
         s.run(2.5)
         self.assertNotIn(4241, self.instq(s)["l"])
 
+    def test_what_asks_again(self):
+        """the instance quests are asked at quest events, not when the bags settle; one done is not asked again. A burst of
+        skill changes is read once, a second later"""
+        s = self.start()
+        s.lua.execute(self.LIST + b" WuxianKit:Extension('codex').secrets = nil __done, __asked = { [4123] = true }, {}"
+                                  b" C_QuestLog.IsQuestFlaggedCompleted = function(id)"
+                                  b"   __asked[id] = (__asked[id] or 0) + 1 return __done[id] == true end")
+        s.lua.execute(b"WuxianKit:Extension('codex').Scan()")
+        self.assertEqual(py(s.g("__asked")), {3001: 1, 4123: 1, 4185: 1, 4241: 1})
+        for _ in range(3):
+            s.fire("BAG_UPDATE_DELAYED")
+            s.run(2.5)
+        self.assertEqual(py(s.g("__asked")), {3001: 1, 4123: 1, 4185: 1, 4241: 1})      # the bags: not asked
+        s.fire("QUEST_TURNED_IN", 3001, 100, 0)
+        s.run(2.5)
+        self.assertEqual(py(s.g("__asked")), {3001: 2, 4123: 1, 4185: 2, 4241: 2})      # 4123 done: not again
+        s.lua.execute(b"__profAsked = 0 local gp = GetProfessions "
+                      b"GetProfessions = function(...) __profAsked = __profAsked + 1 return gp(...) end")
+        for _ in range(5):
+            s.fire("SKILL_LINES_CHANGED")
+            s.run(0.1)
+        self.assertEqual(s.lua.eval(b"__profAsked"), 0)
+        s.run(1.5)
+        self.assertEqual(s.lua.eval(b"__profAsked"), 2)                                # one Remember (it asks twice)
+
     def test_the_log_not_told(self):
         """no quest log answer: no *l (an older extension's code, to the site)"""
         s = Session(self)

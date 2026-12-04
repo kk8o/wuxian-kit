@@ -134,12 +134,14 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- 解谜进度: secrets = { q = { [quest] = true }, r = {...}, o = { [item] = true }, p = {...}, stamp, at } on the character
 
--- what fn answers, or nothing when the client lacks it or it errors
+-- what fn answers, or nothing when the client lacks it or it errors (passed on as they come: a scan asks hundreds of
+-- times, and a table per answer was garbage)
+local function After(ok, ...)
+	if ok then return ... end
+end
 local function Ask(fn, ...)
 	if type(fn) ~= "function" then return end
-	local r = { pcall(fn, ...) }
-	if not r[1] then return end
-	return unpack(r, 2, table.maxn(r))
+	return After(pcall(fn, ...))
 end
 
 -- true: done; false: not done; nil: no answer
@@ -186,14 +188,16 @@ local function QuestLog()
 	return out
 end
 
--- 副本任务: instq = { q = { [quest] = true } done, l = { [quest] = true } the quest log, stamp, at } on the character
+-- 副本任务: instq = { q = { [quest] = true } done, l = { [quest] = true } the quest log, stamp, at } on the character.
+-- A quest done stays done: only the others are asked again
 local function ScanInstance(c)
 	local list = codex.quests
 	if type(list) ~= "table" or type(list.q) ~= "table" then return end
 	local iq = type(c.instq) == "table" and c.instq or {}
 	iq.q = type(iq.q) == "table" and iq.q or {}
+	local done = iq.q
 	for _, id in ipairs(list.q) do
-		if QuestDone(id) then iq.q[id] = true end
+		if not done[id] and QuestDone(id) then done[id] = true end
 	end
 	local log = QuestLog()
 	if log then iq.l = log end                                     -- the log not told: as last read
@@ -201,21 +205,28 @@ local function ScanInstance(c)
 	c.instq = iq
 end
 
--- asks the game about the list for the character logged in; last: the second pass, for the items loaded since the first
-local function Scan(last)
-	local list, c = codex.secrets, me and type(codex.db.chars) == "table" and codex.db.chars[me]
-	if type(c) ~= "table" then return end
-	if not last then ScanInstance(c) end
+-- the character logged in, as kept
+local function Mine()
+	local c = me and type(codex.db.chars) == "table" and codex.db.chars[me]
+	return type(c) == "table" and c or nil
+end
+
+-- asks the game about the 解谜 list for the character logged in; last: the second pass, for the items loaded since the
+-- first. A quest done and an item had stay so: only the others are asked again
+local function ScanSecrets(c, last)
+	local list = codex.secrets
 	if type(list) ~= "table" then return end
 	local s = type(c.secrets) == "table" and c.secrets or {}
 	s.q, s.o = type(s.q) == "table" and s.q or {}, type(s.o) == "table" and s.o or {}
 	local r, p, later = {}, {}, false
 	for _, id in ipairs(list.q or {}) do
-		local done = QuestDone(id)
-		if done then s.q[id] = true elseif done == false and not s.q[id] then r[id] = true end
+		if not s.q[id] then
+			local done = QuestDone(id)
+			if done then s.q[id] = true elseif done == false then r[id] = true end
+		end
 	end
 	for _, id in ipairs(list.i or {}) do
-		local had = ItemHad(id, last)
+		local had = not s.o[id] and ItemHad(id, last)
 		if had == true then
 			s.o[id] = true
 		elseif had == "later" then
@@ -227,19 +238,40 @@ local function Scan(last)
 	end
 	s.r, s.p, s.stamp, s.at = r, p, list.stamp, time()
 	c.secrets = s
-	if later then C_Timer.After(2, function() Scan(true) end) end
+	if later then
+		C_Timer.After(2, function()
+			local again = Mine()
+			if again then ScanSecrets(again, true) end
+		end)
+	end
+end
+
+-- both lists: at login, when the window opens
+local function Scan()
+	local c = Mine()
+	if not c then return end
+	ScanInstance(c)
+	ScanSecrets(c)
 end
 codex.Scan = Scan
 
--- after things have settled: at most one scan every 2 s
-local scanning
-local function ScanSoon()
-	if scanning then return end
-	scanning = true
-	C_Timer.After(2, function()
-		scanning = nil
-		Scan()
-	end)
+-- after things have settled, at most one scan every 2 s, of what the events can have changed: the quest events both
+-- lists (the 解谜 list has quests too), a toy, mount or pet learned and the bags only the 解谜 items (whether an
+-- instance quest was done does not hang on the bags; the bags settle every few seconds while one loots)
+local want = {}
+local function Settled()
+	local c, inst, secrets = Mine(), want.inst, want.secrets
+	want.inst, want.secrets, want.at = nil, nil, nil
+	if not c then return end
+	if inst then ScanInstance(c) end
+	if secrets then ScanSecrets(c) end
+end
+local function ScanSoon(inst)
+	if inst then want.inst = true end
+	want.secrets = true
+	if want.at then return end
+	want.at = true
+	C_Timer.After(2, Settled)
 end
 
 -- the characters kept, the latest first: { key, char }
@@ -529,14 +561,16 @@ codex:On("PLAYER_ENTERING_WORLD", function()
 	Remember()
 	Scan()
 end)
--- 解谜进度 and 副本任务: a quest turned in, accepted or removed (abandoned), a toy, mount or pet learned, the bags settled
-for _, event in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "NEW_TOY_ADDED", "NEW_MOUNT_ADDED",
-	"NEW_PET_ADDED", "BAG_UPDATE_DELAYED" }) do
-	codex:On(event, ScanSoon)
+-- 解谜进度 and 副本任务: a quest turned in, accepted or removed (abandoned); 解谜进度 only: a toy, mount or pet learned,
+-- the bags settled
+for _, event in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED" }) do
+	codex:On(event, function() ScanSoon(true) end)
 end
-codex:On("PLAYER_LEVEL_UP", function() C_Timer.After(1, Remember) end)
-codex:On("SKILL_LINES_CHANGED", function() Remember() end)
--- gear and talents: after the change has settled (a set swaps several items, a talent change comes in steps)
+for _, event in ipairs({ "NEW_TOY_ADDED", "NEW_MOUNT_ADDED", "NEW_PET_ADDED", "BAG_UPDATE_DELAYED" }) do
+	codex:On(event, function() ScanSoon(false) end)
+end
+-- gear, talents and professions: after the change has settled (a set swaps several items, a talent change comes in
+-- steps, SKILL_LINES_CHANGED comes in bursts as skills go up); Remember reads the gear and the talents too
 local pending
 local function Later()
 	if pending then return end
@@ -546,6 +580,8 @@ local function Later()
 		Remember()
 	end)
 end
+codex:On("PLAYER_LEVEL_UP", Later)
+codex:On("SKILL_LINES_CHANGED", Later)
 codex:On("PLAYER_EQUIPMENT_CHANGED", Later)
 codex:On("TRAIT_CONFIG_UPDATED", Later)
 codex:Status(function(self) return L.STATUS:format(#Kept()) end)
