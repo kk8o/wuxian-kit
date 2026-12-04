@@ -99,51 +99,91 @@ def manifest(locale, addon=ADDON):
     return py(s.lua.eval(b"WuxianKit:Manifest()"))
 
 
+# a skill as 无限工坊 reads one (ARCHITECTURE section 7): its name lowercase letters, digits and -, a letter or digit
+# first, at most 48; at most SKILLS_MOST files a folder, by file name; the shared cases (tests/fixtures/shared) hold both
+SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}\Z")
+SKILLS_MOST = 20
+
+
+def front_matter(text):
+    """the key: value lines between the --- lines at the top of a skill (LF or CRLF), keys lowercase"""
+    m = re.match(r"^---\r?\n(.*?)\r?\n---", text, re.S)
+    meta = {}
+    for line in (m.group(1).splitlines() if m else []):
+        k, sep, v = line.partition(":")
+        if sep and k.strip():
+            meta[k.strip().lower()] = v.strip()
+    return meta
+
+
+def skills_from(folder):
+    """the skills of a skills folder as 无限工坊 takes them: ([{name, title, description}] with title and description
+    {zh, en}, [the files it leaves out: a name that is none, one past SKILLS_MOST])"""
+    files = sorted(Path(folder).glob("*.md")) if Path(folder).is_dir() else []
+    out, left = [], [p.name for p in files[SKILLS_MOST:]]
+    for p in files[:SKILLS_MOST]:
+        text = p.read_bytes().decode("utf-8", "replace")      # (bytes as 无限工坊 reads them: a lone CR ends no line)
+        meta = front_matter(text.replace("\r\n", "\n"))
+        name = (meta.get("name") or p.stem).strip().lower()
+        if not SKILL_NAME.match(name):
+            left.append(p.name)
+            continue
+        out.append({"name": name,
+                    "title": {"zh": meta.get("title-zh") or name, "en": meta.get("title") or name},
+                    "description": {"zh": meta.get("description-zh") or meta.get("description", ""),
+                                    "en": meta.get("description", "")}})
+    return out, left
+
+
 def skills(addon=ADDON):
     if addon != ADDON:
         return []                                  # (another addon's: none yet)
     out = []
     # the core's first, then the extensions' (the kit brings no app, so no app's skills)
-    for p in sorted(ADDON.glob("skills/*.md")) + sorted(ADDON.glob("Extensions/*/skills/*.md")):
-        text = p.read_text(encoding="utf-8")
-        m = re.match(r"^---\r?\n(.*?)\r?\n---", text, re.S)
-        meta = {}
-        for line in (m.group(1).splitlines() if m else []):
-            k, sep, v = line.partition(":")
-            if sep:
-                meta[k.strip().lower()] = v.strip()
-        name = meta.get("name") or p.stem
-        holder = {"extension": "kit" if p.parent.parent == ADDON else p.parents[1].name.lower()}
-        out.append({"name": name, **holder,
-                    "title": {"zh": meta.get("title-zh") or name, "en": meta.get("title") or name},
-                    "description": {"zh": meta.get("description-zh") or meta.get("description", ""),
-                                    "en": meta.get("description", "")}})
+    folders = [(ADDON / "skills", "kit")] + [(d, d.parent.name.lower())
+                                             for d in sorted(ADDON.glob("Extensions/*/skills")) if d.is_dir()]
+    for folder, holder in folders:
+        got, left = skills_from(folder)
+        if left:
+            raise SystemExit(f"{folder}: 无限工坊 leaves out {', '.join(left)} (a skill's name is lowercase letters, "
+                             f"digits and -, at most 48; at most {SKILLS_MOST} skills a folder)")
+        out += [{"name": s["name"], "extension": holder, "title": s["title"], "description": s["description"]}
+                for s in got]
     return out
 
 
 # ## X-Wuxian-Requires: comma separated items "<name> <version>"; name: workshop or an addon folder; version: 1 to 3
 # dot-separated numbers (missing parts are 0). The same rules as WuxianKit's own reader (Core/Kit.lua) and 无限工坊's judge
 ITEM = re.compile(r"^\s*(\S+)\s+(\S+)\s*$", re.ASCII)
-VERSION = re.compile(r"^\d+(?:\.\d+){0,2}$", re.ASCII)
+VERSION = re.compile(r"^\d{1,6}(?:\.\d{1,6}){0,2}\Z", re.ASCII)
+FOLDER = re.compile(r"^[A-Za-z0-9_!][A-Za-z0-9_!.-]{0,63}\Z")     # a name an item may give
 
 
 def parse_requires(text):
-    """the field's text -> ({name: "0.7.0"} with the names as written, [the items left out]). An empty item (",,") is
-    nothing to warn of; a name given twice: the later one"""
+    """the field's text -> ({name: "0.7.0"} with the names as first written, [the items left out]). An empty item
+    (",,") is nothing to warn of; a name given twice, in any case: the higher version (both must be met)"""
     needs, bad = {}, []
     for item in (text or "").split(","):
         if not item.strip():
             continue
         m = ITEM.match(item)
-        if not (m and version(m.group(2))):
+        if not (m and version(m.group(2)) and FOLDER.match(m.group(1))):
             bad.append(item.strip())
             continue
-        needs[m.group(1)] = version(m.group(2))
+        name, v = m.group(1), version(m.group(2))
+        key = next((k for k in needs if k.lower() == name.lower()), name)
+        if key not in needs or newer(v, needs[key]):
+            needs[key] = v
     return needs, bad
 
 
+def newer(a, b):
+    """whether version a ("0.7.1") is newer than b"""
+    return tuple(map(int, a.split("."))) > tuple(map(int, b.split(".")))
+
+
 def version(text):
-    """a version as WuxianKit reads one: "0.6" -> "0.6.0"; None unless 1 to 3 dot-separated numbers"""
+    """a version as WuxianKit reads one: "0.6" -> "0.6.0"; None unless 1 to 3 dot-separated numbers of 1 to 6 digits"""
     if not VERSION.match(text or ""):
         return None
     parts = [int(x) for x in text.split(".")] + [0, 0]

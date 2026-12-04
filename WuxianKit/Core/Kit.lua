@@ -47,25 +47,39 @@ end
 -- items "<name> <version>": name is workshop (无限工坊) or an addon folder (any case), version 1 to 3 dot-separated
 -- numbers (missing parts are 0). An item without a version, or one that does not parse, is ignored. Minimums only, judged
 -- when the named thing is there: whether it must be there at all is the game's ## Dependencies. 无限工坊's packer and its
--- judge read the same field (the same rules, the same test vectors)
+-- judge read the same field (the same rules, the same test cases: tests/fixtures/shared/cases.json)
 
--- a version as a requirement: "0.7" -> "0.7.0"; nil unless 1 to 3 dot-separated numbers and nothing else
+-- a version as a requirement: "0.7" -> "0.7.0"; nil unless 1 to 3 dot-separated numbers of 1 to 6 digits and nothing
+-- else
 local function Wanted(v)
-	if type(v) ~= "string" or not (v:match("^%d+$") or v:match("^%d+%.%d+$") or v:match("^%d+%.%d+%.%d+$")) then
+	if type(v) ~= "string" or not (v:match("^%d+$") or v:match("^%d+%.%d+$") or v:match("^%d+%.%d+%.%d+$"))
+		or v:find("%d%d%d%d%d%d%d") then
 		return nil
 	end
 	local n = Semver(v)
 	return ("%d.%d.%d"):format(n[1], n[2], n[3])
 end
 
--- the field's text -> { [name] = "0.7.0" } (the name as written; a name given twice: the later one)
+-- whether a word names a folder as a requirement may: 1 to 64 letters, digits, _ ! . -, not . or - first
+local function Named(name)
+	return #name <= 64 and name:match("^[%w_!][%w_!%.%-]*$") ~= nil
+end
+
+-- the field's text -> { [name] = "0.7.0" } (the name as first written; a name given twice, in any case: the higher
+-- version, as both must be met)
 function ns.ParseRequires(text)
 	local needs = {}
 	if type(text) ~= "string" then return needs end
 	for item in (text .. ","):gmatch("([^,]*),") do
 		local name, version = item:match("^%s*(%S+)%s+(%S+)%s*$")
 		version = Wanted(version)
-		if name and version then needs[name] = version end
+		if name and version and Named(name) then
+			local key, low = name, name:lower()
+			for k in pairs(needs) do
+				if k:lower() == low then key = k break end
+			end
+			if not needs[key] or not ns.VersionMet(version, needs[key]) then needs[key] = version end
+		end
 	end
 	return needs
 end

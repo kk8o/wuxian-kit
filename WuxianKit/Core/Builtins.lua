@@ -117,6 +117,7 @@ local function LocalOption(v)
 			o[k] = v[k]
 		end
 		if o.step and LIM["option.step.positive"] and o.step <= 0 then return nil end
+		if o.min and o.max and o.min > o.max then return nil end        -- (无限工坊 refuses it too: shared cases)
 		o.unit = Short(v.unit, LIM["option.unit.bytes"])
 	elseif kind == "choice" then
 		o.choices = {}

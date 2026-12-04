@@ -382,7 +382,7 @@ demo:Facet("demo", {
   正文：给 Agent 的步骤（英文）。参数写成 {{goal}}。
   ```
 
-  `needs`、`mcp` 可选，都用逗号分开：`needs` 是技能对客户端的要求，已知的 `shell` 指能在后台跑命令（等待靠 `wuxian listen`），不认得的值原样保留；`mcp` 是技能会用到、但不是无限工坊的 MCP 服务器，每项 `<名字> <URL>`（只收 `https://`），无限工坊 App 据此列准备清单、帮玩家接入。`name` 是提示词的名字；`description` 和正文给 Agent 看；`title` 是提示词的显示名称；`title`、`title-zh`、`description-zh` 显示在无限工坊 App 和网站的扩展目录里。参数用逗号分开，末尾加 `?` 表示可选。技能只写需要几个工具按顺序配合的用法，单个工具怎么用写在 `AGENT.md`。
+  `needs`、`mcp` 可选，都用逗号分开：`needs` 是技能对客户端的要求，已知的 `shell` 指能在后台跑命令（等待靠 `wuxian listen`），不认得的值原样保留；`mcp` 是技能会用到、但不是无限工坊的 MCP 服务器，每项 `<名字> <URL>`（只收 `https://`），无限工坊 App 据此列准备清单、帮玩家接入。`name` 是提示词的名字：小写字母、数字和 `-`，字母或数字开头，最长 48 字节（写成大写的按小写算；不写就用文件名），不合这条的技能无限工坊不收、打包报错；每个 skills 文件夹最多 20 个技能（按文件名排，多的不收）。开头的几行用 LF 或 CRLF 换行。`description` 和正文给 Agent 看；`title` 是提示词的显示名称；`title`、`title-zh`、`description-zh` 显示在无限工坊 App 和网站的扩展目录里。参数用逗号分开，末尾加 `?` 表示可选。技能只写需要几个工具按顺序配合的用法，单个工具怎么用写在 `AGENT.md`。
 
 - App 的翻译规则：每个能力一个工具 `wk_<扩展>_<名称>`（点换成下划线），参数按声明生成 JSON Schema，读取类（See）标为只读，别的不标（`kit.app.declare`、`open`、`stop`、`forget` 是存储类）；另有 `wk_docs`（说明）、`wk_wait`（等待提案结果）、`wk_propose`（多步合成一个提案）；`AGENT.md` 成为资源 `wuxian://kit/<扩展>`，开着的扩展与各应用 docs 文件夹里的技能成为提示词（应用的技能归应用）。扩展的说明列出它的来源与状态面；概览列出应用（第 10 节）。
 - 没有「听」的工具：Agent 在游戏外听游戏，只走应用（第 10 节）。调试时临时听一会儿，用临时应用。
@@ -403,7 +403,7 @@ demo:Facet("demo", {
    `## OptionalDeps: WuxianKit`（不写 `LoadOnDemand`），并只在 `WuxianKit and WuxianKit.Requires and
    WuxianKit:Requires("<它 X-Wuxian-Requires 的版本>")` 成立时注册扩展：游戏自己载入它，扩展框架拦不住，只报告 `outdated`。
 
-   `X-Wuxian-Requires` 写它要的最低版本（可选）：逗号分开，每项「名称 版本」，名称是 `workshop`（无限工坊）或插件文件夹名（不分大小写），版本是 1 到 3 段数字（`0.7` 即 `0.7.0`），写不对的项忽略。只管版本、不管有没有：在的才比，必须在的写进 `## Dependencies`。扩展框架按它判断：文件夹的要求不满足（`WuxianKit` 比扩展框架自己的版本，别的文件夹比它 `.toc` 的 `Version`；没装的不算不满足；`workshop` 在游戏里不判断）就是 `outdated`，登录时不载入，在 `/wk` 里开也不载入，`/wk` 的扩展页写「需要扩展框架 0.10.0」，插件收纳盒的提示里多一行，不在聊天框里说；`kit.extensions` 与清单的这一行带 `toc`、`needs`、`unmet`。不按需载入（没有 `LoadOnDemand`）的插件游戏自己会载入，扩展框架拦不住，只报告，插件自己用 `WuxianKit:Requires` 降级。0.10.0 以前的扩展框架不读这个字段，挡住它们的是代码第一行的 `WuxianKit:Requires` 判断（第 2 步）。打包时 `needs` 写进目录条目，无限工坊安装前按它检查。
+   `X-Wuxian-Requires` 写它要的最低版本（可选）：逗号分开，每项「名称 版本」，名称是 `workshop`（无限工坊）或插件文件夹名（不分大小写；字母、数字和 `_ ! . -`，不以 `.`、`-` 开头，最长 64 字节），版本是 1 到 3 段数字、每段最多 6 位（`0.7` 即 `0.7.0`），项内用空格或制表符隔开（全角空格等不算），写不对的项忽略；同一名称（不分大小写）写了两次取较高的版本（两个都要满足）。这些规则与无限工坊、打包工具相同，两个仓库共用一份测试用例（`tests/fixtures/shared/cases.json`）。只管版本、不管有没有：在的才比，必须在的写进 `## Dependencies`。扩展框架按它判断：文件夹的要求不满足（`WuxianKit` 比扩展框架自己的版本，别的文件夹比它 `.toc` 的 `Version`；没装的不算不满足；`workshop` 在游戏里不判断）就是 `outdated`，登录时不载入，在 `/wk` 里开也不载入，`/wk` 的扩展页写「需要扩展框架 0.10.0」，插件收纳盒的提示里多一行，不在聊天框里说；`kit.extensions` 与清单的这一行带 `toc`、`needs`、`unmet`。不按需载入（没有 `LoadOnDemand`）的插件游戏自己会载入，扩展框架拦不住，只报告，插件自己用 `WuxianKit:Requires` 降级。0.10.0 以前的扩展框架不读这个字段，挡住它们的是代码第一行的 `WuxianKit:Requires` 判断（第 2 步）。打包时 `needs` 写进目录条目，无限工坊安装前按它检查。
 
    反过来，扩展框架的 `.toc` 写 `## X-WuxianKit-Floor: 0.6.0`（`Kit.FLOOR`）：扩展最低可按哪个扩展框架版本制作，比它更早的扩展在这个版本上不再保证能用。扩展按哪个版本制作，看它 `X-Wuxian-Requires` 里的 `WuxianKit` 一项；没写的按 0.7.0 算（这个字段从 0.10.0 开始有，没写的是 0.7.0 或更早的扩展，取最好的情况）。低于 floor 的扩展是 `too_old`：同样登录时不载入、在 `/wk` 里开也不载入，`/wk` 的扩展页写「扩展版本过旧，需更新」，插件收纳盒的提示里多一行，不在聊天框里说；两种都有时算 `outdated`。只判断扩展插件（`X-WuxianKit-Extension`）；内置扩展与核心不判断。扩展框架有 floor 时，`kit.extensions` 与清单的这一行带 `built`（按哪个版本制作），过旧的还带 `floor`；清单顶层也带 `floor`。打包时 floor 写进扩展框架自己的目录条目。
 
