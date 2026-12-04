@@ -32,7 +32,7 @@ changes. It only reads: nothing here clicks or types.
   opposite of `wk_guide_tree`, newest first) (`area`, `esc`: Escape closes it,
   `tab`, `state`: the panel's own choice, such as the auction house's `categoryNames`, `search`, `filters`, and its
   search summaries `results` / `auctions`, `buy`, a purchase, and `sell`, a post; the mailbox's `inbox`, `open` and
-  `take`); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
+  `take`; the merchant's `buyback` and `deal`); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
   the cursor holds), `soft` (what in the world the game marks for interacting), `hover` (while the UI is watched, see
   below: what the mouse stayed over for 0.15 s: `path`, `ref`, `window`; over the world `{world, unit}`; `false`
   while not watched, even with the mouse on something), `tooltip` (the game's
@@ -148,6 +148,17 @@ changes. It only reads: nothing here clicks or types.
   comes, as a `message` `system` `LOOT_ITEM_PUSHED_SELF` / `_MULTIPLE` with `itemID` and `count`. Its rows: the
   inbox's lines `MailItem<n>` (`data` `{mail, sender, subject, items, read, money?, cod?}`), the letter's attachments
   `OpenMailAttachmentButton<n>`.
+- The merchant (`MerchantFrame`, `tab` 1 its goods, 2 the buy-back tab): its `state` has `buyback` (how many lines
+  the buy-back tab has: what was sold, twelve at most; none while it is empty) and `deal`, the last sale or buy-back: `{n, kind (sell or
+  buyback), itemID, count, price, bag?, slot?, index?, phase, reason?, ended?}`, `price` in copper for the whole
+  stack. A sale: the player right-clicks an item in the bags while the merchant is open (`phase` `selling`, what the
+  slot held kept); `done` once the buy-back tab shows it (one line more; with twelve the oldest goes). An item dropped
+  on the merchant is seen only there: a `deal` `done` at once. A buy-back: the player clicks a line of the buy-back
+  tab (`index`, `buying`); `done` once that line goes. 0.5–0.8 s in the game, no chat line. `failed`: a red line came
+  instead (`reason` its text, such as not enough money); `stopped`: another deal asked for before the answer. Wait
+  for `{"window": "MerchantFrame", "state": {"deal": {"n": <read + 1>, "ended": true}}}`. Its rows: `MerchantItem<n>`
+  (`data` `{merchant, itemID, price, count, stock?, cost?}`, on the buy-back tab `{buyback, itemID, price, count}`),
+  `MerchantBuyBackItem` (the last thing sold).
   - Its controls: `AuctionHouseFrame.SearchBar.SearchBox` (the search box), `AuctionHouseFrame.SearchBar.FilterButton`
     (the filters) and its `ClearFiltersButton` (the little x that resets them). The other buttons by their text, as the
     client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,

@@ -540,6 +540,78 @@ sf.PostButton:SetEnabled(false)
         self.assertNotIn("MerchantItem2", rows)
         self.assertEqual(self.raw(s, "TestPanel")["MerchantItem1"]["label"], "Rugged Leather")
 
+    def test_dealing_with_a_merchant(self):
+        # the merchant's state: the buy-back tab's count and the last deal, judged from that tab: a sale (an item
+        # right-clicked in the bags) done when the tab's last line changes, a buy-back done when its line goes; a sale
+        # seen only on the tab (an item dropped on the merchant) done at once; a red line failed; another deal first:
+        # stopped
+        s = self.start()
+        s.lua.execute(rb"""
+UIPanelWindows.MerchantFrame = { area = "left" }
+local mf = place(CreateFrame("Frame", "MerchantFrame", UIParent), 40, 140, 380, 520)
+mf:EnableMouse(true)
+mf:Hide()
+mf.selectedTab = 1
+__back = {}
+function GetNumBuybackItems() return #__back end
+function GetBuybackItemInfo(i) local b = __back[i] if b then return "Item " .. b[1], nil, b[3], b[2] end end
+C_MerchantFrame = { GetBuybackItemID = function(i) return __back[i] and __back[i][1] end }
+function BuybackItem(i) end
+C_Container.UseContainerItem = function(bag, slot) end
+local info = C_Item.GetItemInfo
+C_Item.GetItemInfo = function(id) if id == 2589 then return "Linen Cloth", nil, 1, 5, 1, "", "", 200, "", nil, 13 end return info(id) end
+""")
+        s.fire("ADDON_LOADED", "Blizzard_MerchantFrame")
+        s.fire("MERCHANT_SHOW")
+        s.lua.execute(b"MerchantFrame:Show()")
+        s.run(0.05)
+        def state():
+            ws = self.call(s, "guide.state")["windows"]
+            return next(w for w in ws if w["name"] == "MerchantFrame").get("state")
+        def last():
+            return py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-1]
+        self.assertIsNone(state())                                          # nothing sold yet
+        # an item right-clicked in the bags: selling, what the slot held kept; the tab one longer: sold
+        cond = "{ window = 'MerchantFrame', state = { deal = { n = 1, ended = true } } }"
+        self.assertIn("wait", self.call(s, "guide.wait", "{ ['until'] = " + cond + ", timeout = 10 }"))
+        s.lua.execute(b"C_Container.UseContainerItem(0, 3)")
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["deal"]),
+                         ("UseContainerItem", {"n": 1, "kind": "sell", "bag": 0, "slot": 3, "itemID": 2589, "count": 8,
+                                               "price": 104, "phase": "selling"}))
+        s.lua.execute(b"__back[1] = { 2589, 8, 104 }")
+        s.fire("MERCHANT_UPDATE")
+        self.assertEqual((last()["by"], last()["to"]["state"]["buyback"], last()["to"]["state"]["deal"]["phase"],
+                          last()["to"]["state"]["deal"]["ended"]), ("MERCHANT_UPDATE", 1, "done", True))
+        self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 0)
+        # an item dropped on the merchant: only the tab says it, a sale done at once
+        s.lua.execute(b"__back[2] = { 7166, 1, 25 }")
+        s.fire("MERCHANT_UPDATE")
+        self.assertEqual(state()["deal"], {"n": 2, "kind": "sell", "itemID": 7166, "count": 1, "price": 25,
+                                           "phase": "done", "ended": True})
+        # the buy-back tab: the first line clicked, buying; the line gone: bought back
+        s.lua.execute(b"MerchantFrame.selectedTab = 2 BuybackItem(1)")
+        s.run(0.05)
+        self.assertEqual(state()["deal"], {"n": 3, "kind": "buyback", "index": 1, "itemID": 2589, "count": 8,
+                                           "price": 104, "phase": "buying"})
+        s.lua.execute(b"table.remove(__back, 1)")
+        s.fire("MERCHANT_UPDATE")
+        self.assertEqual((state()["buyback"], state()["deal"]["n"], state()["deal"]["phase"]), (1, 3, "done"))
+        # not enough money: failed with the red line
+        s.lua.execute(b"BuybackItem(1)")
+        s.run(0.05)
+        s.fire("UI_ERROR_MESSAGE", 51, "You don't have enough money.")
+        self.assertEqual((state()["deal"]["n"], state()["deal"]["phase"], state()["deal"]["reason"]),
+                         (4, "failed", "You don't have enough money."))
+        # clicked twice before the answer: the first stopped, as its own change
+        s.lua.execute(b"BuybackItem(1) BuybackItem(1)")
+        s.run(0.05)
+        ends = [i["to"]["state"]["deal"] for i in py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-2:]]
+        self.assertEqual([(d["n"], d["phase"]) for d in ends], [(5, "stopped"), (6, "buying")])
+        # forgotten when the merchant closes
+        s.fire("MERCHANT_CLOSED")
+        self.assertEqual(state(), {"buyback": 1})
+
     def test_taking_from_the_mail(self):
         # the mailbox's state: the inbox, the letter open, and the last take, done when the mail shows it gone (the
         # slot empty, the letter gone), failed on a red line; a letter's last item deletes it, the next ones move up

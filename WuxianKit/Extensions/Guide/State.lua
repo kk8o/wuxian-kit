@@ -883,7 +883,7 @@ guide:See("state", { title = L"STATE", args = {},
 		.. "interact), interaction {type (Enum.PlayerInteractionType's name: Merchant, MailInfo, Auctioneer, Banker, "
 		.. "Gossip, QuestGiver, TaxiNode, Trainer ...), code, unit {guid?, name?, kind?, id?}}, windows (the registered "
 		.. "windows open, first opened first: {name, interaction?, area?, esc (Escape closes it), tab?, state? (the "
-		.. "window's own choice, as guide.tree's state: the auction house's search, category, filters, results, auctions, buy, sell; the mailbox's inbox, open, take "
+		.. "window's own choice, as guide.tree's state: the auction house's search, category, filters, results, auctions, buy, sell; the mailbox's inbox, open, take; the merchant's buyback, deal "
 		.. "...)}; "
 		.. "empty: none), "
 		.. "menu {open}, popup {which, text?} (the confirm dialog on top), focus {path} (the edit box with the keyboard), "
