@@ -112,6 +112,7 @@ demo:Scope("settings", L"SCOPE")
 | `ext:Option(name, { title, kind, default, hint, changed, get, set, ... })` | 玩家在窗口里设置的选项，见下；只能由玩家修改，Agent 经 `kit.options` 只读 |
 | `ext:Get(name)` | 读选项的值（列表返回副本） |
 | `WuxianKit:Wants(topic)` | 此刻有没有人要这个事件：总线上有点名这个主题或它前缀的监听者（`WuxianKit:On`、听它的应用；听全部的 `"*"` 不算），或它声明的 `forward()` 说要，或 WoWBridge 的 `Listening(topic)` 为真。没人要时扩展可以不做（不记）这一条；`forward()` 里不要问自己的主题 |
+| `WuxianKit:Carries()` | WoWBridge 能不能说出谁在听（句柄有 `Listening`，0.10.3 起）。能时外送由无限工坊自己的订阅决定，扩展的租约（如界面指引的读者租约）只管留记录；更旧的 WoWBridge 说不出，这样的租约还得让 `forward()` 说要。「有没有人要」问 `WuxianKit:Wants` |
 | `ext:Command(word, fn, help)` | 斜杠命令 `/wk <word>` |
 | `ext:Status(fn)`、`ext:Button(label, fn)` | 窗口里这一页的一行状态和几个按钮 |
 | `ext:Tell(text)` | 以扩展名义在聊天框给玩家一行提示 |
@@ -362,7 +363,7 @@ demo:Facet("demo", {
 - 事件经开发组件交给 Agent。WoWBridge 0.10.3 起（句柄有 `Listening`）：核心的事件（`kit.*`）以 `{ keep = true }` 交出，由 WoWBridge 留着等有空再发，扩展框架不再排队；声明了 `forward` 的扩展事件，`Listening(topic)`（无限工坊真的订阅了）或 `forward()` 有一个说要就发；扩展和应用的事件被 WoWBridge 以 `rate`、`full` 挡下的，每 5 秒用 `kit.dropped` 报告一次（`muted`：玩家关了外送，不算丢；声明了 `kept` 的不算；无限工坊连着时才报，没连着就先攒着）；限速由 WoWBridge 一处管，扩展框架不再另设。更旧的 WoWBridge：核心的事件被挡下时留在扩展框架的队列里（最多 50 条）等有空再发，扩展和应用的事件由扩展框架自己限速，`forward()` 说不要就不交给 Agent、也不占限速（链路待机时游戏里出去的每个事件都让无限工坊开一次会话，没人听的流只留在总线上）。两种情况下，定时器都只在有事要做（队列没空、有丢掉的没报）时运行。事件的大小按 WoWBridge 的 `Size` 量（有时），与它截断的口径一致。无限工坊未连接时，开发组件只保留最近的少数事件。
 - 能力的完整 id（`<扩展>.<名称>`）与事件的完整主题都不超过 64 字节（开发组件能传的长度）；超出的在声明或发出时就报错，有没有无限工坊都一样。
 - Agent 接入需要开发组件 WoWBridge 0.9.7 或更新版本（调用以数据传入，关闭热加载也能用）；没有它或版本更旧时，扩展框架照常运行，只是 Agent 用不到。WoWBridge 的新接口（`Listening`、`Emit` 的 `opts` 与返回值、`WoWBridge.Language`、`WoWBridge.Size`）都按有没有判断，不看版本号。
-- 要不要做：发一个事件之前要先花功夫收集的（记一段、拼一张表），扩展可以先问 `WuxianKit:Wants(topic)`（第 3 节），没人要就不做。
+- 要不要做：发一个事件之前要先花功夫收集的（记一段、拼一张表），扩展可以先问 `WuxianKit:Wants(topic)`（第 3 节），没人要就不做。要不要让自己的租约替无限工坊说「在听」，问 `WuxianKit:Carries()`：为真时 WoWBridge 的 `Listening` 已经说了，`forward()` 只报扩展自己确知的听者（跟踪、选项）。
 - 游戏内面板：WoWBridge 0.10.0 起，扩展框架把正在运行的应用报给无限工坊游戏内面板概览页的「正在使用」（句柄的 `Overview`）：每个应用一行，最多 6 行，按开始的先后；行尾注明由谁驱动（本机端、Agent、插件），点一行打开 `/wk` 窗口里这个应用的卡片所在的页。内部管道（`hidden`）不列。应用开始或停止、声明变化、切换语言、登录时更新，内容没变不重复报。更旧的 WoWBridge 没有这个接口，扩展框架什么也不报。
 - 说明与技能放在 docs 文件夹：扩展的 `docs`（`Interface\AddOns\<插件>[\<docs>]`），以及插件声明的应用的 `docs`（第 10 节）。每个 docs 文件夹里是可选的 `AGENT.md` 与可选的 `skills/<名称>.md`。无限工坊 App 直接从磁盘读取，不经过游戏。
 - 技能文件开头写：
@@ -1088,7 +1089,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | `T:Subscribe(fn)` | 跟踪期间 `fn(kind, info)`：`open` / `close` `{ window, name }`、`menu` `{ open }`、`change` `{ window, name, view }`、`op` `{ n, clicked }`；`fn` 出错照报（`xpcall`，错误处理器在出错处运行，保留栈），不影响后面的订阅者 |
 | `T:Hold(who, on, listens?)`、`T:Lease(seconds)` | 要求跟踪：`who` 持有期间；从现在起若干秒。`listens`：持有期间界面指引的事件也交给 Agent（状态机调试台） |
 | `T:Listen(seconds?)`、`T:Keep(seconds?)`、`T:Reading()` | 读者租约：`guide.changes`、`guide.wait`、带 `watch` 的 `guide.tree` 各续 `T.LISTEN`（120）秒（`T:Listen`），`guide.state` 也续（`T:Keep`：只让转换记录在录，不算有人听）；`T:Reading()`：两种租约有没有一个还在 |
-| `T:Heard()` | 此刻有没有人在外面听，即 `guide.change`、`guide.ui`、`guide.waited` 的 forward：`T:Lease`、选项 `watch`、带 `listens` 的持有者；读者租约只在核心没有 `Kit:Wants` 时算（旧核心的后备）。有 `Kit:Wants` 时由 WoWBridge 的 `Listening` 说无限工坊订没订（I4），读完走开的读者不再让门铃响 120 秒 |
+| `T:Heard()` | 此刻有没有人在外面听，即 `guide.change`、`guide.ui`、`guide.waited` 的 forward：`T:Lease`、选项 `watch`、带 `listens` 的持有者；读者租约只在 `Kit:Carries()` 为假时算（更旧的 WoWBridge 说不出谁在听，靠它外送）。为真时由 WoWBridge 的 `Listening` 说无限工坊订没订（I4），读完走开的读者不再让门铃响 120 秒 |
 | `T:Adapter(name, fn)` | 登记一个面板适配器，见下 |
 | `T:Skip(frame)` | 这个 frame 和它里面的不进树（指引自己的高亮、说明、调试面板与屏幕框） |
 
@@ -1192,7 +1193,7 @@ end)
 | `T:Recording()` | 转换记录此刻在不在录，见下「在录」 |
 | `T:On(slot 或 "*", fn(item), passive?)` → 记号、`T:Off(记号)` | 订阅，按订阅先后通知；订阅者让转换记录在录，`passive` 的不算（适配器听红字、面板开着时重画：只对别人让它录下的作反应） |
 | `T:Wait(cond, seconds, fn, since?)` → 编号、当场结束否、结果 | 等到条件成立（或超时）调 `fn({ ok, id, seq, item?, timeout? })`；现在就成立的立刻调。出现红字报错时提前结束（`ok = false`，`item` 是那条报错），`cond.errors = false` 不这样。`since`：这个序号之后已经来的也算（先点、后等时，报错可能已经到了；每一条按它当时留下的状态判断：现状把这些变化倒着撤回，再一条条放回去） |
-| 事件 `guide.change` | 录下的每一条，`input` 与 `nodes` 只在跟踪时发；有 `Kit:Wants` 时先问有没有人要（总线、forward、WoWBridge 的 `Listening`），没人要就不复制、不发；旧核心问不了总线，照旧都发。条目里没有 `from`（I6：它就是同一槽上一条的 `to`，窗口槽是同名窗口的上一条；提示框、窗口的条目因此少一半，不会超过链路 8000 字节被截），总线与链路拿的是同一张表，总线上也没有；游戏里要 `from` 用 `T:On` 或来源 `ui`。每条带 `epoch`。交给 Agent 只在有人听时（`T:Heard()`、`Listening`）：跟踪租约内、选项 `watch` 开着、状态机调试台开着；旧核心还加读者租约（调 `guide.changes`、`guide.wait` 或带 `watch` 的 `guide.tree` 后 120 秒内）。外部程序先拿 `since` 读 `guide.changes`，再 `Client.events("guide.change", since, wait)` 等，120 秒内再读一次续上（读者租约让转换记录一直在录）。没人听时游戏里出去的事件只会让无限工坊白开会话。扩展事件每秒最多 6 条，多的丢掉（不进 `kit.dropped`）：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
+| 事件 `guide.change` | 录下的每一条，`input` 与 `nodes` 只在跟踪时发；有 `Kit:Wants` 时先问有没有人要（总线上点名的监听者，听全部的 `"*"` 不算；forward；WoWBridge 的 `Listening`），没人要就不复制、不发；旧核心问不了总线，照旧都发。条目里没有 `from`（I6：它就是同一槽上一条的 `to`，窗口槽是同名窗口的上一条；提示框、窗口的条目因此少一半，不会超过链路 8000 字节被截），总线与链路拿的是同一张表，总线上也没有；游戏里要 `from` 用 `T:On` 或来源 `ui`。每条带 `epoch`。交给 Agent 只在有人听时（`T:Heard()`、`Listening`）：跟踪租约内、选项 `watch` 开着、状态机调试台开着；WoWBridge 说不出谁在听时（`Kit:Carries()` 为假）还加读者租约（调 `guide.changes`、`guide.wait` 或带 `watch` 的 `guide.tree` 后 120 秒内）。外部程序先拿 `since` 读 `guide.changes`，再 `Client.events("guide.change", since, wait)` 等，120 秒内再读一次续上（读者租约让转换记录一直在录）。没人听时游戏里出去的事件只会让无限工坊白开会话。扩展事件每秒最多 6 条，多的丢掉（不进 `kit.dropped`）：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
 | 事件 `guide.waited` | 一次等待的结果；同 `guide.change`，有人听时才交给 Agent（`guide.wait` 续的租约盖过它的超时） |
 | 能力 `guide.changes`（读取） | `{ since?, slots?, epoch? }` → `T:Changes`；`epoch` 给了且不是现在的，按另一次会话从 0 读（`reset`） |
 | 能力 `guide.wait`（读取） | `{ until, timeout?, since? }`（秒，默认 10，最多 120）：当场结束就答 `{ ok, item?, seq }`（`since` 之后已有报错时 `ok = false`）；否则答 `{ wait = 编号, seq }`，成立或超时时发事件 `guide.waited` 并记一条 `wait` |

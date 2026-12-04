@@ -9,16 +9,16 @@
 -- It records only while somebody wants it (T:Recording): a reader's lease (T:Listen: guide.changes, guide.wait,
 -- guide.tree with `watch`), a wait under way, the watching (T.watch.on: the option, a debugging panel, an agent's
 -- watch), an app or addon that hears it (T:On), or, with a core that can say so (Kit:Wants), anyone on the bus or
--- outside that hears guide.change / guide.ui. Not recording, the state slots (State.lua) still follow the game but
+-- outside that hears guide.change / guide.ui (one on '*' hears nothing in particular). Not recording, the state slots (State.lua) still follow the game but
 -- push no item, the slots that move all the time (tooltip, soft, focus, hover) are not read at all (guide.state reads
 -- them when asked), mouse presses are not looked at, and the chat is not read; each change not recorded counts as lost
 -- to a reader whose seq is from before it (T:Changes' lost). That keeps the guide at nothing while the player plays
 -- with no agent: in the game 0.10.2 recorded ~20,000 items in 62 hours for nobody, half of them tooltips.
 --
--- The stream is also the push channel out of the game: each item goes on the bus as the event guide.change, and to the
--- agent while somebody outside listens (T:Heard; with Kit:Wants, WoWBridge says whether 无限工坊 subscribed), so a
--- program of the workshop's SDK reads guide.changes since its last seq, then long-polls Client.events("guide.change",
--- since, wait), and reads again before the lease runs out. Unheard, an event out of the game would only make 无限工坊
+-- The stream is also the push channel out of the game: each item anyone wants goes on the bus as the event
+-- guide.change, and to the agent while somebody outside listens (T:Heard; with Kit:Carries, WoWBridge says whether
+-- 无限工坊 subscribed), so a program of the workshop's SDK reads guide.changes since its last seq, then long-polls
+-- Client.events("guide.change", since, wait), and reads again before the lease runs out. Unheard, an event out of the game would only make 无限工坊
 -- open a session for nobody. The event carries no `from` (I6): it is the `to` of the slot's item before (a window's: of
 -- the same name), which the reader has; in the game T:On and the source ui still give it. Each carries `epoch`, the UI
 -- session (T.epoch: a reload starts the numbers again at 1; a reader that sees another epoch reads from 0). Mouse

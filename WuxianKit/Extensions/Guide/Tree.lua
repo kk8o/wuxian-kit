@@ -1566,8 +1566,8 @@ end
 -- `watch` renew it: the stream records meanwhile, so a program that reads it again finds what came between. T:Heard():
 -- whether one outside listens now (the forward of the guide's events): an agent's watch (T:Lease), the option `watch`
 -- (the player asked to tell the agent), a holder that listens (the state machines' debugger: the person at it tests the
--- guide, often with an agent beside them); and the read lease, but only with a core that cannot say who listens
--- (no Kit:Wants): with one, WoWBridge's Listening says whether 无限工坊 hears guide.change (it subscribed), and a
+-- guide, often with an agent beside them); and the read lease, but only with a WoWBridge that cannot say who listens
+-- (Kit:Carries false: an older one, or an older core): with one, its Listening says whether 无限工坊 hears guide.change (it subscribed), and a
 -- lease that outlived its reader no longer rings the doorbell
 local LISTEN = 120
 T.LISTEN = LISTEN
@@ -1592,7 +1592,7 @@ end
 function T:Heard()
 	local now = GetTime()
 	if (W.lease and now <= W.lease) or next(W.ears or {}) ~= nil then return true end
-	if not Kit.Wants and W.heard and now <= W.heard then return true end
+	if not (Kit.Carries and Kit:Carries()) and W.heard and now <= W.heard then return true end
 	return guide.active and guide:Get("watch") == true
 end
 

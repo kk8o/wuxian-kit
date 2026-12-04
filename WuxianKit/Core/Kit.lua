@@ -699,6 +699,11 @@ function Kit:Wants(topic)
 	return ns.Listening ~= nil and ns.Listening(topic) == true
 end
 
+-- WuxianKit:Carries(): whether WoWBridge can say who listens (its handle has Listening, 0.10.3): then 无限工坊's own
+-- subscriptions decide what goes out, and an extension's lease (the guide's read lease) need only keep its records.
+-- An older WoWBridge cannot: the lease must still forward
+function Kit:Carries() return ns.Listening ~= nil end
+
 function Kit:Emit(topic, data)
 	if type(topic) ~= "string" or topic == "" or #topic > ns.NAME_MAX then
 		error(("WuxianKit:Emit(topic, data): topic is a string of at most %d bytes"):format(ns.NAME_MAX), 2)

@@ -26,7 +26,9 @@ __cx, __cy = 100, 700
 function GetCursorPosition() return __cx, __cy end
 T = WuxianKit.UITree
 __events = {}
-WuxianKit:On('*', function(topic, data) __events[#__events + 1] = { topic = topic, data = data } end)
+local function keep(topic, data) __events[#__events + 1] = { topic = topic, data = data } end
+WuxianKit:On('*', function(topic, data) if topic ~= 'guide.change' then keep(topic, data) end end)
+WuxianKit:On('guide.change', keep)  -- an addon on the bus listens ('*' wants nothing in particular: Kit:Wants)
 __ended = {}
 function Ended(r) __ended[#__ended + 1] = r end
 """

@@ -2,7 +2,8 @@
 and kept; the guide's event lease in Extensions/Guide/Tree.lua): each event out of the game while 无限工坊's link stands
 by makes it open a session, so the guide's events (guide.change, guide.ui, guide.waited) go only while somebody outside
 listens: for T.LISTEN seconds after guide.changes, guide.wait or guide.tree with `watch`, while an agent's watch lasts,
-the option `watch` is on or the state machines' debugger shows. The bus and the change stream keep every one. A drop of
+the option `watch` is on or the state machines' debugger shows. While an addon on the bus listens (Kit:Wants), the bus
+and the change stream keep every one. This WoWBridge is older (no Listening): the guide's read lease forwards. A drop of
 the guide's (its stream has them) is not told in kit.dropped; another extension's is, while 无限工坊 is linked."""
 import unittest
 
@@ -19,7 +20,7 @@ class Forward(unittest.TestCase):
         s = Session(self, saved={"WoWBridge": bridge("0.10.0", online=True, emit=EMIT)})
         s.lua.execute(b"__online = " + (b"true" if online else b"false"))
         s.lua.execute(b"T = WuxianKit.UITree __bus = {} "
-                      b"WuxianKit:On('*', function(topic, data) __bus[#__bus + 1] = { topic = topic, data = data } end)")
+                      b"WuxianKit:On('kit.*', function(topic, data) __bus[#__bus + 1] = { topic = topic, data = data } end)")
         s.lua.globals()[b"__ns"] = s.ns
         s.login()
         s.run(1)
@@ -29,6 +30,11 @@ class Forward(unittest.TestCase):
 
     def clear(self, s):
         s.lua.execute(b"__sent, __bus = {}, {}")
+
+    def listen(self, s, topic):
+        """an addon on the bus listens to topic (a catch-all '*' listener does not count: Kit:Wants)"""
+        s.lua.execute(f"WuxianKit:On({topic!r}, function(topic, data) __bus[#__bus + 1] = {{ topic = topic, data = data }} end)"
+                      .encode())
 
     def sent(self, s, topic):
         return [e["data"] for e in py(s.g("__sent")) or [] if e["topic"] == topic]
@@ -48,6 +54,7 @@ class Forward(unittest.TestCase):
 
     def test_unheard_the_guide_change_stays_in_the_game(self):
         s = self.start()
+        self.listen(s, "guide.change")                                         # an addon in the game listens
         self.assertIs(s.lua.eval(b"T:Heard()"), False)
         seq = s.lua.eval(b"T.seq")
         self.push(s, 3)
@@ -59,6 +66,7 @@ class Forward(unittest.TestCase):
 
     def test_guide_changes_starts_a_lease_and_it_runs_out(self):
         s = self.start()
+        self.listen(s, "guide.change")
         self.call(s, "guide.changes", "{ since = 0 }")
         self.push(s)
         self.assertEqual([e["slot"] for e in self.sent(s, "guide.change")], ["menu"])
@@ -90,6 +98,7 @@ class Forward(unittest.TestCase):
         # the UI tree's inspector holds the watching for the player: guide.ui on the bus, not to the agent
         s.lua.execute(b"__m = CreateFrame('Frame', nil, UIParent) __menu = nil "
                       b"Menu = { GetManager = function() return { GetOpenMenu = function() return __menu end } end }")
+        self.listen(s, "guide.ui")                                             # an addon on the bus listens
         s.lua.execute(b"T:Hold('inspector', true)")
         s.lua.execute(b"__menu = __m")                                         # a menu opens
         s.run(1)
@@ -112,6 +121,7 @@ class Forward(unittest.TestCase):
 
     def test_the_option_and_the_debugger_listen(self):
         s = self.start()
+        self.listen(s, "guide.change")
         s.lua.execute(b"__ns.SetOption(WuxianKit:Extension('guide'), 'watch', true)")
         self.push(s)
         self.assertEqual(len(self.sent(s, "guide.change")), 1)

@@ -190,10 +190,11 @@ class Recording(unittest.TestCase):
                          [(["Linen Cloth"], False)])
 
     # ------------------------------------------------------------------------------------------------------------------
-    # a core that can say who listens (Kit:Wants, the core's work package): asked before the copy is made
+    # a core that can say who wants (Kit:Wants) and a WoWBridge that can say who listens (Kit:Carries)
 
     def test_kit_wants(self):
-        s = self.start(b"__wants = {} function WuxianKit:Wants(topic) return __wants[topic] == true end")
+        s = self.start(b"__wants = {} function WuxianKit:Wants(topic) return __wants[topic] == true end "
+                       b"function WuxianKit:Carries() return true end")
         self.assertIs(self.lua(s, "T:Recording()"), False)
         s.lua.execute(b"__wants['guide.change'] = true")                            # 无限工坊 subscribed
         self.assertIs(self.lua(s, "T:Recording()"), True)
@@ -202,7 +203,7 @@ class Recording(unittest.TestCase):
         s.lua.execute(b"__wants['guide.change'] = nil __tok = T:On('*', function() end)")
         s.lua.execute(b"T:Push('menu', { open = true }, false)")                    # recorded, not sent: nobody wants it
         self.assertEqual((len(self.bus(s, "guide.change")), self.lua(s, "T.changes.count")), (1, 2))
-        # the read lease records, but says nothing of who hears the events: the core's Listening does
+        # the read lease records, but says nothing of who hears the events: WoWBridge's Listening does (Kit:Carries)
         s.lua.execute(b"T:Off(__tok)")
         self.call(s, "guide.changes")
         self.assertEqual((self.lua(s, "T:Recording()"), self.lua(s, "T:Heard()")), (True, False))

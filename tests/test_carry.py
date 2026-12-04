@@ -115,6 +115,7 @@ class Carry(unittest.TestCase):
 
     def test_a_forward_asks_listening_then_the_forward(self):
         s = self.start()
+        self.assertIs(s.lua.eval(b"WuxianKit:Carries()"), True)
         push = b"WuxianKit.UITree:Push('menu', false, { open = true })"
         s.lua.execute(push)
         self.assertEqual(self.sent(s, "guide.change"), [])                   # neither: stays on the bus
@@ -122,9 +123,27 @@ class Carry(unittest.TestCase):
         s.lua.execute(push)
         self.assertEqual(len(self.sent(s, "guide.change")), 1)               # 无限工坊 listens
         s.lua.execute(b"__listening['guide.change'] = nil")
-        s.lua.execute(b"__answer = WuxianKit:Call('guide.changes', {})")      # the guide's own lease
+        seq = s.lua.eval(b"WuxianKit.UITree.seq")
+        s.lua.execute(b"__answer = WuxianKit:Call('guide.changes', {})")      # the guide's own read lease
         s.lua.execute(push)
-        self.assertEqual(len(self.sent(s, "guide.change")), 2)
+        self.assertEqual(len(self.sent(s, "guide.change")), 1)               # WoWBridge says who listens: kept only
+        s.lua.execute(f"__answer = WuxianKit:Call('guide.changes', {{ since = {seq} }})".encode())
+        self.assertEqual([i["slot"] for i in py(s.g("__answer"))["items"]], ["menu"])
+
+    def test_an_older_wowbridge_forwards_on_the_read_lease(self):
+        s = Session(self, saved={"WoWBridge": bridge("0.10.0", online=True,
+                                                     emit="__sent[#__sent + 1] = { topic = topic, data = data } return true")})
+        s.lua.execute(b"__online, __sent = true, {}")
+        s.login()
+        s.run(1)
+        self.addCleanup(lambda: self.assertEqual(s.errors(), []))
+        self.assertIs(s.lua.eval(b"WuxianKit:Carries()"), False)
+        push = b"WuxianKit.UITree:Push('menu', false, { open = true })"
+        s.lua.execute(push)
+        self.assertEqual(self.sent(s, "guide.change"), [])                   # nobody listens
+        s.lua.execute(b"__answer = WuxianKit:Call('guide.changes', {})")      # the read lease: it cannot ask, so forwards
+        s.lua.execute(push)
+        self.assertEqual(len(self.sent(s, "guide.change")), 1)
 
     def test_wake_went_unless_not_taken(self):
         s = self.start()
