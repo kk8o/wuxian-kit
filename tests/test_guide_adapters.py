@@ -373,6 +373,101 @@ d:Hide() d.OkayButton:Hide() d.Notification:Hide()
         s.fire("AUCTION_HOUSE_CLOSED")
         self.assertNotIn("buy", state())
 
+    def test_posting_from_the_sell_frame(self):
+        # posting, read from the sell frame with its own getters: an item in it and its button grey (pricing, with the
+        # frame's reason), lit (ready), the button clicked empties the frame (posting, what it held kept), the game's
+        # chat line done; taken out before: cancelled; a red line while posting: failed
+        s = self.start()
+        s.lua.execute(AH_PANEL + rb"""
+AuctionHouseFrame:Hide()
+C_AuctionHouse = {}
+C_Item.DoesItemExist = function(loc) return type(loc) == "table" end
+C_Item.GetItemID = function(loc) return loc.id end
+local sf = CreateFrame("Frame", nil, AuctionHouseFrame)
+AuctionHouseFrame.CommoditiesSellFrame = sf
+sf.PostButton = CreateFrame("Button", nil, sf)
+sf.PriceInput = CreateFrame("Frame", nil, sf)
+sf.PriceInput.GetAmount = function() return __unit end
+__qty, __unit = 2, 8
+sf.GetItem = function(self) return __loc end
+sf.GetQuantity = function() return __qty end
+sf.GetTotalPrice = function() return __loc and __qty * __unit or 100 end
+sf.GetDuration = function() return 2 end
+sf.GetDepositAmount = function() return __loc and 1 or 0 end
+sf.CanPostItem = function() if not __loc then return false, "No item" end if __wait then return false, "Too fast" end return true end
+sf.UpdatePostButtonState = function(self) self.PostButton:SetEnabled((self:CanPostItem())) end
+sf.UpdateTotalPrice = function() end
+sf.SetItem = function(self, loc) __loc = loc self:UpdatePostButtonState() end
+sf.PostItem = function(self) __posted = true self:SetItem(nil) end
+sf.PostButton:SetEnabled(false)
+""")
+        s.fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+        s.fire("AUCTION_HOUSE_SHOW")
+        s.lua.execute(b"AuctionHouseFrame:Show() AuctionHouseFrame.displayMode = { 'CommoditiesSellFrame', 'CommoditiesSellList' }")
+        s.run(0.05)
+        def state():
+            ws = self.call(s, "guide.state")["windows"]
+            return next(w for w in ws if w["name"] == "AuctionHouseFrame")["state"]
+        def last():
+            return py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-1]
+        self.assertNotIn("sell", state())                                          # nothing in it
+        # a stack right-clicked in: the frame asks the going price, its button grey
+        s.lua.execute(b"__wait = true AuctionHouseFrame.CommoditiesSellFrame:SetItem({ id = 271893 })")
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["sell"]),
+                         ("CommoditiesSellFrame:SetItem", {"n": 1, "itemID": 271893, "quantity": 2, "unitPrice": 8,
+                          "total": 16, "duration": 2, "deposit": 1, "phase": "pricing", "reason": "Too fast"}))
+        # the price came: lit
+        s.lua.execute(b"__wait = false AuctionHouseFrame.CommoditiesSellFrame:UpdatePostButtonState()")
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["sell"]["phase"]),
+                         ("CommoditiesSellFrame:UpdatePostButtonState", "ready"))
+        # the quantity typed: kept, no change of its own
+        n = len(py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items")))
+        s.lua.execute(b"__qty = 1 AuctionHouseFrame.CommoditiesSellFrame:UpdateTotalPrice()")
+        s.run(0.05)
+        self.assertEqual(len(py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))), n)
+        # a wait for this post's end, then the create button: the frame empties at once, what it held kept
+        cond = "{ window = 'AuctionHouseFrame', state = { sell = { n = 1, ended = true } } }"
+        self.assertIn("wait", self.call(s, "guide.wait", "{ ['until'] = " + cond + ", timeout = 10 }"))
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:PostItem()")
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["sell"]),
+                         ("CommoditiesSellFrame:PostItem", {"n": 1, "itemID": 271893, "quantity": 1, "unitPrice": 8,
+                          "total": 8, "duration": 2, "deposit": 1, "phase": "posting"}))
+        self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 1)
+        # the game's chat line: done
+        s.lua.execute("ChatFrame2:AddMessage('已开始拍卖。')".encode())   # (this file's ChatFrame1 is a frame of its own)
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["sell"]["phase"], last()["to"]["state"]["sell"]["ended"]),
+                         ("ERR_AUCTION_STARTED", "done", True))
+        self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 0)
+        # the next, taken out before posting: cancelled
+        s.lua.execute(b"__qty = 2 AuctionHouseFrame.CommoditiesSellFrame:SetItem({ id = 4304 })")
+        s.run(0.05)
+        self.assertEqual((state()["sell"]["n"], state()["sell"]["phase"]), (2, "ready"))
+        # another stack put in over it: that one cancelled (a change of its own), the new one the next
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:SetItem({ id = 2589 })")
+        s.run(0.05)
+        items = py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))
+        self.assertEqual([(i["by"], i["to"]["state"]["sell"]["n"], i["to"]["state"]["sell"]["itemID"],
+                           i["to"]["state"]["sell"]["phase"]) for i in items[-2:]],
+                         [("CommoditiesSellFrame:SetItem", 2, 4304, "cancelled"), ("CommoditiesSellFrame:SetItem", 3, 2589, "ready")])
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:SetItem(nil)")
+        s.run(0.05)
+        self.assertEqual((last()["by"], state()["sell"]["phase"], state()["sell"]["ended"]),
+                         ("CommoditiesSellFrame:SetItem", "cancelled", True))
+        # a red line while posting: failed, with its text
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:SetItem({ id = 2589 })")
+        s.run(0.05)
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:PostItem()")
+        s.fire("UI_ERROR_MESSAGE", 1, "Not enough items")
+        s.run(0.05)
+        self.assertEqual((state()["sell"]["n"], state()["sell"]["phase"], state()["sell"]["reason"]), (4, "failed", "Not enough items"))
+        # forgotten when the auction house closes
+        s.fire("AUCTION_HOUSE_CLOSED")
+        self.assertNotIn("sell", state())
+
     def test_bag_slots(self):
         # a bag slot: the item's name is the label, the count only in the data; an empty slot is counted, its data
         # says which slot it is; both take the template's clicks

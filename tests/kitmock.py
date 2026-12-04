@@ -229,6 +229,14 @@ function PanelTemplates_SetTab(f, id) f.selectedTab = id end
 -- the tooltip: what it was asked to show ({ owner, link, shown })
 -- the red lines mid-screen: what an addon (or Blizzard's auction house) puts up with no event
 UIErrorsFrame = { AddExternalErrorMessage = function(self, text) end }
+-- the chat tabs, and the auction house's lines the game writes into them
+NUM_CHAT_WINDOWS = 2
+ChatFrame1, ChatFrame2 = new("Frame"), new("Frame")
+ChatFrame1.AddMessage = function(self, text) end
+ChatFrame2.AddMessage = function(self, text) end
+ERR_AUCTION_STARTED = "已开始拍卖。"
+ERR_AUCTION_COMMODITY_WON_S = "你赢得了对%s的竞标（%d）"
+ERR_AUCTION_DATABASE_ERROR = "内部拍卖错误"
 GameTooltip = setmetatable({ kind = "GameTooltip", shown = false, scripts = {}, events = {} }, Region)
 function GameTooltip:SetOwner(owner) self.owner, self.link = owner, nil end
 function GameTooltip:GetOwner() return self.owner end

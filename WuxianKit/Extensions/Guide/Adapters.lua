@@ -236,6 +236,13 @@ local queries = { browse = 0, item = 0 }
 -- before buying, failed after. n counts up for the session as a search's query does. Seen in the game: the server may
 -- send a red 内部拍卖错误 just after a purchase that went through (the money taken, the item in the bags)
 local buy, buys = false, 0
+-- posting, read from the sell frame shown (CommoditiesSellFrame or ItemSellFrame) with its own getters: an item in it
+-- with its create button grey is pricing (the frame asks the server for the going price; reason is why it cannot post,
+-- in the client's words: 未选择物品, 你太快了), lit is ready; the create button clicked empties the frame at once
+-- (posting: what it held is kept), the game's chat line 已开始拍卖。 is done, a red line while posting failed; the
+-- item taken out before posting cancelled. n counts up for the session
+local sell, sells = false, 0
+local sellHold = false                       -- a read that must not start the next post (the one replaced ends first)
 
 -- a hooked function: read on the next frame (out of Blizzard's call); an event: at once, so that of two events in one
 -- frame each is the by of what it changed (seen in the game: an item's results came with a browse update, and the
@@ -293,7 +300,7 @@ local function Hear(event, fn)
 	if Valid(event) then guide:On(event, function(_, _, ...) fn(...) Now(event) end) end
 end
 Hear("AUCTION_HOUSE_SHOW", function() HookAH() end)
-Hear("AUCTION_HOUSE_CLOSED", function() search = { browse = false, item = false } buy = false end)
+Hear("AUCTION_HOUSE_CLOSED", function() search = { browse = false, item = false } buy = false sell = false end)
 for _, event in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" }) do
 	Hear(event, function()
 		search.browse = { searching = false, count = BrowseCount() }
@@ -375,6 +382,106 @@ local function HookDialog(d)
 	end
 end
 
+-- the sell frames: read with their own getters (Blizzard's AuctionHouseSellFrameMixin)
+local function Call(f, m, ...)
+	if type(f) ~= "table" or type(f[m]) ~= "function" then return nil end
+	local ok, a, b = pcall(f[m], f, ...)
+	if ok then return a, b end
+end
+
+local function SellItem(sf)
+	local loc = Call(sf, "GetItem")
+	if type(loc) ~= "table" or isS(loc) or not (C_Item and C_Item.DoesItemExist and C_Item.GetItemID) then return nil end
+	local ok, there = pcall(C_Item.DoesItemExist, loc)
+	if not ok or not Yes(there) then return nil end
+	local ok2, id = pcall(C_Item.GetItemID, loc)
+	return ok2 and Num(id) or nil
+end
+
+-- the frame now into sell; true when its phase changed (a new item, the button lit or grey). keep: only the one
+-- already there (a new item is its SetItem's: read on the next frame, by it)
+local function SellRead(sf, keep)
+	local id = SellItem(sf)
+	if not id then
+		-- empty: taken out before posting (while posting the frame is empty too: it stays posting). Not from a hook:
+		-- the create button empties it before its PostItem returns
+		if not keep and sell and not sell.ended and sell.phase ~= "posting" then
+			sell.phase, sell.ended, sell.reason = "cancelled", true, nil
+			return true
+		end
+		return false
+	end
+	local was = sell and sell.phase
+	if not sell or sell.ended or sell.phase == "posting" then
+		if keep or sellHold then return false end
+		sells = sells + 1
+		sell = { n = sells }
+		was = nil
+	elseif keep and id ~= sell.itemID then
+		return false                             -- another item: its SetItem's (the one there ends first)
+	end
+	sell.itemID = id
+	sell.quantity = Num(Call(sf, "GetQuantity"))
+	sell.unitPrice = Num(Call(sf.PriceInput, "GetAmount"))
+	sell.total = Num(Call(sf, "GetTotalPrice"))
+	sell.duration = Num(Call(sf, "GetDuration"))
+	sell.deposit = Num(Call(sf, "GetDepositAmount"))
+	local b = sf.PostButton
+	local lit = Shown(b) and b.IsEnabled and Yes(b:IsEnabled()) or false
+	sell.phase = lit and "ready" or "pricing"
+	local _, why = Call(sf, "CanPostItem")
+	sell.reason = not lit and type(why) == "string" and not isS(why) and why ~= "" and Name(why) or nil
+	return sell.phase ~= was
+end
+
+local hookedSell = {}
+local function HookSell(sf, name)
+	if hookedSell[name] or type(sf) ~= "table" then return end
+	hookedSell[name] = true
+	local function H(m, fn) if type(sf[m]) == "function" then hooksecurefunc(sf, m, fn) end end
+	-- an item put in or taken out: read on the next frame (the create button clicked empties it too: posting first)
+	H("SetItem", function()
+		-- another item put in over the one there (seen in the game: right-clicking the next stack in the bags): that
+		-- one is cancelled, a change of its own now; the new one starts on the next frame
+		local id = Shown(sf) and SellItem(sf)
+		if id and sell and not sell.ended and sell.phase ~= "posting" and id ~= sell.itemID then
+			sell.phase, sell.ended, sell.reason = "cancelled", true, nil
+			sellHold = true
+			Now(name .. ":SetItem")
+			sellHold = false
+		end
+		Again(name .. ":SetItem")
+	end)
+	-- the price came, the quantity or the price typed: kept as they are now; a change only when the button lit or
+	-- went grey (each letter typed would be one)
+	local function Keep(by) return function() if Shown(sf) and SellRead(sf, true) then Again(by) end end end
+	H("UpdatePostButtonState", Keep(name .. ":UpdatePostButtonState"))
+	H("UpdateTotalPrice", Keep(name .. ":UpdateTotalPrice"))
+	-- posted (the create button, or Enter in a price box): what it held is the last read
+	H("PostItem", function()
+		if sell and not sell.ended and sell.phase ~= "posting" then
+			sell.phase, sell.reason = "posting", nil
+			Now(name .. ":PostItem")
+		end
+	end)
+	local b = sf.PostButton
+	if type(b) == "table" and b.HookScript then
+		b:HookScript("OnMouseDown", function() if Shown(sf) then SellRead(sf, true) end end)   -- the last read, fresh
+	end
+end
+
+-- the post's answer: the game's chat line, or a red line
+T:On("message", function(item)
+	if not sell or sell.ended or sell.phase ~= "posting" or type(item) ~= "table" then return end
+	if item.level == "system" and item.code == "ERR_AUCTION_STARTED" then
+		sell.phase, sell.ended = "done", true
+		Now("ERR_AUCTION_STARTED")
+	elseif item.level == "error" then
+		sell.phase, sell.ended, sell.reason = "failed", true, item.text
+		Now("UI_ERROR_MESSAGE")
+	end
+end)
+
 -- the summaries: results (the browse list) while the list shows, auctions (one item's) while its buy frame shows
 local function Summaries(st, shows)
 	local b = search.browse
@@ -405,6 +512,8 @@ end
 T:Panel("AuctionHouseFrame", function(ah)
 	HookAH()                                     -- opened before this file heard AUCTION_HOUSE_SHOW (a reload)
 	HookDialog(ah.BuyDialog)
+	HookSell(ah.CommoditiesSellFrame, "CommoditiesSellFrame")
+	HookSell(ah.ItemSellFrame, "ItemSellFrame")
 	local st = {}
 	local bar = ah.SearchBar
 	local box = bar and bar.SearchBox
@@ -458,6 +567,14 @@ T:Panel("AuctionHouseFrame", function(ah)
 		if type(C_AuctionHouse) == "table" then Summaries(st, shows) end
 	end
 	if Shown(ah.BuyDialog) then BuyRead(ah.BuyDialog) end
+	for _, k in ipairs({ "CommoditiesSellFrame", "ItemSellFrame" }) do
+		if Shown(ah[k]) then SellRead(ah[k]) end
+	end
+	if sell then
+		local copy = {}
+		for k, v in pairs(sell) do copy[k] = v end
+		st.sell = copy
+	end
 	if buy then
 		local copy = {}
 		for k, v in pairs(buy) do

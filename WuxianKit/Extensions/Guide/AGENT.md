@@ -31,7 +31,7 @@ changes. It only reads: nothing here clicks or types.
   `Trainer` ...) and who (`unit`); `windows` the open panels, first opened first (the
   opposite of `wk_guide_tree`, newest first) (`area`, `esc`: Escape closes it,
   `tab`, `state`: the panel's own choice, such as the auction house's `categoryNames`, `search`, `filters`, and its
-  search summaries `results` / `auctions`, and `buy`, a purchase); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
+  search summaries `results` / `auctions`, `buy`, a purchase, and `sell`, a post); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
   the cursor holds), `soft` (what in the world the game marks for interacting), `hover` (while the UI is watched, see
   below: what the mouse stayed over for 0.15 s: `path`, `ref`, `window`; over the world `{world, unit}`; `false`
   while not watched, even with the mouse on something), `tooltip` (the game's
@@ -62,6 +62,9 @@ changes. It only reads: nothing here clicks or types.
     `_ADDED`. A search sent: `SendBrowseQuery`, `RequestMoreBrowseResults` (the next page), `SendSearchQuery`,
     `RefreshItemSearchResults`, `RefreshCommoditySearchResults`. A purchase's dialog: `BuyDialog:OnShow`,
     `BuyDialog:OnHide`, `BuyNowButton:SetEnabled` (its buy button lit or grey), `BuyDialog.Notification:OnShow`.
+    A post: `CommoditiesSellFrame:SetItem` (or `ItemSellFrame:`; an item put in or taken out), `…:UpdatePostButtonState`
+    / `…:UpdateTotalPrice` (its create button lit or grey), `…:PostItem` (created), `ERR_AUCTION_STARTED` (the game's
+    chat line), `UI_ERROR_MESSAGE`.
   - A read with no event: `poll` (each second while a window with its own choice is open: a key, another addon),
     `guide.state` (you asked), `next frame`.
   - What the player clicked is the `input` item just before (while watched): its `path`.
@@ -119,10 +122,21 @@ changes. It only reads: nothing here clicks or types.
     just after a purchase that went through (seen once in the game: the money taken, the item in the bags): trust
     `phase`, not an error `message`, and pass `errors: false` if your wait may still run then. Another item (not a commodity) is bought through
     a confirm dialog: `popup` `BUYOUT_AUCTION` (or `BID_AUCTION` for a bid).
+  - A post (the 出售 tab: an item right-clicked from the bags, or dropped, goes into the sell frame), as the sell frame
+    shows it: `sell` `{n, itemID, quantity, unitPrice, total, duration, deposit, phase, reason?, ended?}`, prices in
+    copper, read with the frame's own getters (a commodity's whole stack goes in; the player may then change the
+    quantity or the price). `phase` `pricing`: an item in it and its 创建拍卖 button grey (the frame asks the going
+    price first; `reason` is why it cannot be made yet, in the client's words, such as 你太快了); `ready`: the button
+    lit; `posting`: the player clicked it, and the frame empties at once (`sell` keeps what it held); `done`: the
+    game's chat line 已开始拍卖。 came (half a second later in the game; the deposit is taken then); `failed`: a red line
+    came instead (`reason` its text); `cancelled`: the item taken out before (dragged out, right-clicked out, or
+    another item right-clicked in over it: that one starts the next `n`). `ended: true` once over. Wait for the
+    next post as for a purchase: `{"window": "AuctionHouseFrame", "state": {"sell": {"n": <read + 1>, "ended":
+    true}}}`.
   - Its controls: `AuctionHouseFrame.SearchBar.SearchBox` (the search box), `AuctionHouseFrame.SearchBar.FilterButton`
     (the filters) and its `ClearFiltersButton` (the little x that resets them). The other buttons by their text, as the
     client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,
-    购买, 返回); the purchase's dialog `AuctionHouseFrame.BuyDialog` with `BuyNowButton` (立即购买), `CancelButton`,
+    购买, 返回, 创建拍卖); the purchase's dialog `AuctionHouseFrame.BuyDialog` with `BuyNowButton` (立即购买), `CancelButton`,
     `OkayButton`. Options: `window` (one
   window), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
   were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,

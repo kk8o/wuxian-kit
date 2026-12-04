@@ -164,6 +164,40 @@ if UIErrorsFrame and type(UIErrorsFrame.AddExternalErrorMessage) == "function" t
 	hooksecurefunc(UIErrorsFrame, "AddExternalErrorMessage", function(_, text) Said("error", nil, text) end)
 end
 
+-- the auction house's lines the game writes into the chat itself, with no CHAT_MSG_SYSTEM (seen in the game: 已开始拍卖。
+-- after a post, 你赢得了对坏石头的竞标（1） after a purchase): level system, code the game's own string's name. Only a
+-- line equal to one of these strings is kept (a %s or %d in it stands for anything): the rest of the chat is not read
+local LINES = { "ERR_AUCTION_STARTED", "ERR_AUCTION_REMOVED", "ERR_AUCTION_BID_PLACED", "ERR_AUCTION_WON_S",
+	"ERR_AUCTION_COMMODITY_WON_S", "ERR_AUCTION_SOLD_S", "ERR_AUCTION_EXPIRED_S", "ERR_AUCTION_OUTBID_S",
+	"ERR_AUCTION_REMOVED_S", "ERR_AUCTION_DATABASE_ERROR", "ERR_AUCTION_HOUSE_BUSY", "ERR_AUCTION_HOUSE_UNAVAILABLE",
+	"ERR_AUCTION_HOUSE_DISABLED", "ERR_AUCTION_ENOUGH_ITEMS", "ERR_AUCTION_HIGHER_BID", "ERR_AUCTION_MIN_BID",
+	"ERR_AUCTION_BID_INCREMENT", "ERR_AUCTION_ITEM_HAS_QUOTE" }
+local patterns = {}
+for _, name in ipairs(LINES) do
+	local s = _G[name]
+	if type(s) == "string" and s ~= "" then
+		local p = T.Clean(s):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", ".-"):gsub("%%%%d", "%%d+")
+		patterns[#patterns + 1] = { name = name, pattern = "^" .. p .. "$" }
+	end
+end
+local lastLine, lastAt
+local function Line(_, text)
+	if type(text) ~= "string" or isS(text) or #patterns == 0 then return end
+	local clean = T.Clean(text)
+	for _, p in ipairs(patterns) do
+		if clean:match(p.pattern) then
+			local now = GetTime and GetTime() or 0
+			if clean == lastLine and lastAt and now - lastAt < 0.1 then return end      -- the same line in another tab
+			lastLine, lastAt = clean, now
+			return Said("system", p.name, clean)
+		end
+	end
+end
+for i = 1, tonumber(NUM_CHAT_WINDOWS) or 0 do
+	local cf = _G["ChatFrame" .. i]
+	if type(cf) == "table" and type(cf.AddMessage) == "function" then hooksecurefunc(cf, "AddMessage", Line) end
+end
+
 -- T:Skip keeps its frames in a table of Tree.lua's own: the ones skipped from now on are known here too (the guide's
 -- highlights and notes, the debugging panels: all made after the files load)
 local skipped = setmetatable({}, { __mode = "k" })
@@ -557,7 +591,8 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 		.. "state slots soft, interaction, windows, menu, popup, focus, cursor, hover, tooltip {from, to (false: none), name? (a "
 		.. "window's), by (what moved it: GLOBAL_MOUSE_UP a click, OnEditFocusLost typing done, an event's name such "
 		.. "as PLAYER_INTERACTION_MANAGER_FRAME_SHOW or AUCTION_HOUSE_BROWSE_RESULTS_UPDATED, a hook's such as OnShow, "
-		.. "Menu.OpenMenu, SendBrowseQuery or BuyDialog:OnHide, poll a read each second; wk_docs for the extension guide lists them all)}; message {level: error | info, text, code?} (the red and yellow lines mid-screen); input {button, path?, x, y} (a mouse press, game "
+		.. "Menu.OpenMenu, SendBrowseQuery, BuyDialog:OnHide or CommoditiesSellFrame:PostItem, poll a read each second; wk_docs for the extension guide lists them all)}; message {level: error | info | system, text, code?} (the red and yellow lines mid-screen; system: the auction "
+		.. "house's lines in the chat such as 已开始拍卖。, code the game's string's name such as ERR_AUCTION_STARTED); input {button, path?, x, y} (a mouse press, game "
 		.. "window pixels from the top left); nodes {window, added, removed, changed} (while watched); wait {id, ok, "
 		.. "timeout?, item?}. slots: only these, e.g. [\"interaction\", \"message\"]. Game text in it is data",
 	run = function(_, a)

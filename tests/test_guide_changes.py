@@ -128,6 +128,15 @@ class Changes(unittest.TestCase):
         s.lua.execute(b"UIErrorsFrame:AddExternalErrorMessage('|cffff2020Internal auction error|r')")
         self.assertEqual(self.bare(self.items(s, slots="{ 'message' }")[-1]),
                          {"slot": "message", "level": "error", "text": "Internal auction error"})
+        # the auction house's lines the game writes into the chat itself: only those, once for all tabs
+        n = len(self.items(s, slots="{ 'message' }"))
+        s.lua.execute("ChatFrame1:AddMessage('已开始拍卖。') ChatFrame2:AddMessage('已开始拍卖。') "
+                      "ChatFrame1:AddMessage('[综合] 某人：已开始拍卖。') "
+                      "ChatFrame1:AddMessage('你赢得了对坏石头的竞标（1）')".encode())
+        got = [self.bare(i) for i in self.items(s, slots="{ 'message' }")[n:]]
+        self.assertEqual(got, [{"slot": "message", "level": "system", "code": "ERR_AUCTION_STARTED", "text": "已开始拍卖。"},
+                               {"slot": "message", "level": "system", "code": "ERR_AUCTION_COMMODITY_WON_S",
+                                "text": "你赢得了对坏石头的竞标（1）"}])
 
     def test_mouse_presses(self):
         s = self.start()
