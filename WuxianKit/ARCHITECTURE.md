@@ -1075,9 +1075,10 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | `T:Read(root)` | 读一个根：`{ root, name, nodes, ms, first, added, changed, removed }`（与上一次读的比较） |
 | `T:Windows()`、`T:Menu()`、`T:Root(frame)`、`T:Name(frame)` | 现在打开的窗口（新的在后）、开着的菜单、一个 frame 所在的窗口、窗口的名字 |
 | `T:Frame(id)` | 编号对应的 frame（`guide.highlight` 等的 `frame` 可以写 `ui:<id>`） |
-| `T:Subscribe(fn)` | 跟踪期间 `fn(kind, info)`：`open` / `close` `{ window, name }`、`menu` `{ open }`、`change` `{ window, name, view }`、`op` `{ n, clicked }` |
+| `T:Subscribe(fn)` | 跟踪期间 `fn(kind, info)`：`open` / `close` `{ window, name }`、`menu` `{ open }`、`change` `{ window, name, view }`、`op` `{ n, clicked }`；`fn` 出错照报（`xpcall`，错误处理器在出错处运行，保留栈），不影响后面的订阅者 |
 | `T:Hold(who, on, listens?)`、`T:Lease(seconds)` | 要求跟踪：`who` 持有期间；从现在起若干秒。`listens`：持有期间界面指引的事件也交给 Agent（状态机调试台） |
-| `T:Listen(seconds?)`、`T:Heard()` | 事件租约：`guide.changes`、`guide.wait`、带 `watch` 的 `guide.tree` 各续 `T.LISTEN`（120）秒；`T:Heard()`：此刻有没有人在外面听（租约、`T:Lease`、选项 `watch`、带 `listens` 的持有者），决定 `guide.change`、`guide.ui`、`guide.waited` 交不交给 Agent |
+| `T:Listen(seconds?)`、`T:Keep(seconds?)`、`T:Reading()` | 读者租约：`guide.changes`、`guide.wait`、带 `watch` 的 `guide.tree` 各续 `T.LISTEN`（120）秒（`T:Listen`），`guide.state` 也续（`T:Keep`：只让转换记录在录，不算有人听）；`T:Reading()`：两种租约有没有一个还在 |
+| `T:Heard()` | 此刻有没有人在外面听，即 `guide.change`、`guide.ui`、`guide.waited` 的 forward：`T:Lease`、选项 `watch`、带 `listens` 的持有者；读者租约只在核心没有 `Kit:Wants` 时算（旧核心的后备）。有 `Kit:Wants` 时由 WoWBridge 的 `Listening` 说无限工坊订没订（I4），读完走开的读者不再让门铃响 120 秒 |
 | `T:Adapter(name, fn)` | 登记一个面板适配器，见下 |
 | `T:Skip(frame)` | 这个 frame 和它里面的不进树（指引自己的高亮、说明、调试面板与屏幕框） |
 
@@ -1107,7 +1108,7 @@ end)
 |---|---|
 | `guide.tree`（读取） | `{ window?, full?, limit?, watch?, hud? }` → `T:Snapshot`；`watch` 秒数内保持跟踪 |
 | `guide.find`（读取） | `{ text?, role?, type?, path?, data?, window?, interaction? }` → `T:Find`；除 `window` 外至少给一个 |
-| 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change`；`interact`（可交互目标变了，或它由灰变亮、由亮变灰，带 `name`、`id`、`cursor`、`ready`，都没有就是不再有目标，听 `PLAYER_SOFT_INTERACT_CHANGED`）。跟踪时才有；交给 Agent 同 `guide.change`，有人听时才交（界面树、镜像开着只跟踪，不算听） |
+| 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change`；`interact`（可交互目标变了，或它由灰变亮、由亮变灰，带 `name`、`id`、`cursor`、`ready`，都没有就是不再有目标，听 `PLAYER_SOFT_INTERACT_CHANGED`：状态槽 `soft` 读一次交给它，不再另探一次）。跟踪时才有；有 `Kit:Wants` 时没人要就不造；交给 Agent 同 `guide.change`，有人听时才交（界面树、镜像开着只跟踪，不算听） |
 | `guide.highlight`、`note`、`tour` 的 `frame` | 除了全局名和路径，还可以写 `ui:<id>` |
 | 选项 `watch` | 持续跟踪界面，默认关 |
 | 选项 `poll` | 检查间隔，0.2–2 秒，默认 0.3 |
@@ -1158,7 +1159,7 @@ end)
 - 加载与 `PLAYER_ENTERING_WORLD` 时按现状算出各槽（交互逐类问 `C_PlayerInteractionManager.IsInteractingWithNpcOfType`），这一次不记转换。
 - 每次变化调 `T:Push(slot, from, to, extra)`；窗口槽每个窗口一条：`T:Push("windows", 旧值或 false, 新值或 false, { name = 名字 })`，页签变了也是一条。
 - 扩展重新启用时按现状重算（不记转换）；关着时各槽停在关前的值，能力不答。
-- 已知的限制：新式页签（`TabSystem`，如专业面板）不走 `PanelTemplates_SetTab`，换页签听不到；`focus` 只挂已登记窗口第一次显示时就有的输入栏；`popup` 取最后显示、仍开着的那个；`tooltip` 只读 `GameTooltip`（物品比较用的 `ShoppingTooltip`、别的插件自己的提示框不读）；窗口的选择只有带 `T:Panel` 的窗口有（现在只有拍卖行），别的插件改了它要等下一次重读（至多 1 秒）才记。
+- 已知的限制：新式页签（`TabSystem`，如专业面板）不走 `PanelTemplates_SetTab`，换页签听不到；`focus` 只挂已登记窗口第一次显示时就有的输入栏（每帧看 250 个框体、一个窗口至多 3000 个，大窗口分几帧挂完；挂上之前获得焦点的问到时照样读得到）；`popup` 取最后显示、仍开着的那个；`tooltip` 只读 `GameTooltip`（物品比较用的 `ShoppingTooltip`、别的插件自己的提示框不读）；窗口的选择只有带 `T:Panel` 的窗口有（现在只有拍卖行），别的插件改了它要等下一次重读（至多 1 秒）才记。
 
 | 接口 | 作用 |
 |---|---|
@@ -1176,15 +1177,25 @@ end)
 | `T.seq` | 最后一条的序号 |
 | `T:Push(slot, from, to, extra)` | 槽变了：`{ seq, t, slot, from, to, ... }` |
 | `T:Note(slot, data)` | 发生了一件事：`{ seq, t, slot, ... }`。`message`：`{ level = "error" / "info" / "system", text, code? }`（`UI_ERROR_MESSAGE`、`UI_INFO_MESSAGE`；不经事件直接写到屏幕上的红字也算，挂 `UIErrorsFrame:AddExternalErrorMessage`，没有 `code`：拍卖行的 `AUCTION_HOUSE_SHOW_ERROR` 就是这样显示的；`level = "system"`：游戏直接写进聊天框、不走 `CHAT_MSG_SYSTEM` 的拍卖行行，如「已开始拍卖。」「你赢得了对…的竞标（1）」，挂各聊天框的 `AddMessage`，只收与 `ERR_AUCTION_*` 字符串之一整行相同的（`%s`、`%d` 当任意），`code` 是那个字符串的名字，几个聊天页同一时刻的同一行只记一次，其余聊天一概不读；另有从别处放进背包的物品，如从信里收取的附件：`CHAT_MSG_LOOT` 里与 `LOOT_ITEM_PUSHED_SELF` / `_MULTIPLE` 整行相同的，`code` 是它的名字，带 `itemID`、`count`，拾取到的与别人拿到的不读）；`input`：`{ button, path?, x, y }`（`GLOBAL_MOUSE_DOWN` + `GetMouseFoci`，坐标是像素）；`nodes`：`{ window, added, removed, changed }`（跟踪时窗口里的节点变化，半秒一攒）；`wait`：等待结束 |
-| `T:Changes(since, slots)` | `{ seq, items, lost? }`：`since` 之后的，只要这些槽；留最近 500 条，`lost` 是被挤掉的条数 |
-| `T:On(slot 或 "*", fn(item))` → 记号、`T:Off(记号)` | 订阅 |
+| `T:Changes(since, slots)` | `{ seq, epoch, items, lost?, reset? }`：`since` 之后的，只要这些槽；留最近 500 条（环形缓冲，满了覆盖最旧的），`lost` 是被挤掉的与没在录时漏记的条数；`since` 比 `seq` 大（另一次界面会话的序号）就从 0 读，`reset = true` |
+| `T.epoch` | 界面会话的标识（加载时的 `time()`）：重载后序号从 1 重新数，读者见 epoch 变了就从 0 读 |
+| `T:Recording()` | 转换记录此刻在不在录，见下「在录」 |
+| `T:On(slot 或 "*", fn(item), passive?)` → 记号、`T:Off(记号)` | 订阅，按订阅先后通知；订阅者让转换记录在录，`passive` 的不算（适配器听红字、面板开着时重画：只对别人让它录下的作反应） |
 | `T:Wait(cond, seconds, fn, since?)` → 编号、当场结束否、结果 | 等到条件成立（或超时）调 `fn({ ok, id, seq, item?, timeout? })`；现在就成立的立刻调。出现红字报错时提前结束（`ok = false`，`item` 是那条报错），`cond.errors = false` 不这样。`since`：这个序号之后已经来的也算（先点、后等时，报错可能已经到了；每一条按它当时留下的状态判断：现状把这些变化倒着撤回，再一条条放回去） |
-| 事件 `guide.change` | 每一条都上总线，`input` 与 `nodes` 只在跟踪时发。交给 Agent 只在有人听时（`T:Heard()`）：调 `guide.changes`、`guide.wait` 或带 `watch` 的 `guide.tree` 后 120 秒内（每调一次续一次）、跟踪租约内、选项 `watch` 开着、状态机调试台开着。外部程序先拿 `since` 读 `guide.changes`，再 `Client.events("guide.change", since, wait)` 等，120 秒内再读一次续上。没人听时游戏里出去的事件只会让无限工坊白开会话。扩展事件每秒最多 6 条，多的丢掉（不进 `kit.dropped`）：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
+| 事件 `guide.change` | 录下的每一条，`input` 与 `nodes` 只在跟踪时发；有 `Kit:Wants` 时先问有没有人要（总线、forward、WoWBridge 的 `Listening`），没人要就不复制、不发；旧核心问不了总线，照旧都发。条目里没有 `from`（I6：它就是同一槽上一条的 `to`，窗口槽是同名窗口的上一条；提示框、窗口的条目因此少一半，不会超过链路 8000 字节被截），总线与链路拿的是同一张表，总线上也没有；游戏里要 `from` 用 `T:On` 或来源 `ui`。每条带 `epoch`。交给 Agent 只在有人听时（`T:Heard()`、`Listening`）：跟踪租约内、选项 `watch` 开着、状态机调试台开着；旧核心还加读者租约（调 `guide.changes`、`guide.wait` 或带 `watch` 的 `guide.tree` 后 120 秒内）。外部程序先拿 `since` 读 `guide.changes`，再 `Client.events("guide.change", since, wait)` 等，120 秒内再读一次续上（读者租约让转换记录一直在录）。没人听时游戏里出去的事件只会让无限工坊白开会话。扩展事件每秒最多 6 条，多的丢掉（不进 `kit.dropped`）：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
 | 事件 `guide.waited` | 一次等待的结果；同 `guide.change`，有人听时才交给 Agent（`guide.wait` 续的租约盖过它的超时） |
-| 能力 `guide.changes`（读取） | `{ since?, slots? }` → `T:Changes` |
+| 能力 `guide.changes`（读取） | `{ since?, slots?, epoch? }` → `T:Changes`；`epoch` 给了且不是现在的，按另一次会话从 0 读（`reset`） |
 | 能力 `guide.wait`（读取） | `{ until, timeout?, since? }`（秒，默认 10，最多 120）：当场结束就答 `{ ok, item?, seq }`（`since` 之后已有报错时 `ok = false`）；否则答 `{ wait = 编号, seq }`，成立或超时时发事件 `guide.waited` 并记一条 `wait` |
 | 来源 `ui` | 应用 `hear` 写 `ui:<槽>`（`ui:interaction`、`ui:windows`、`ui:message`……） |
 | 状态面 `ui` | 应用 `see` 读 `T:State()` |
+
+#### 在录（没人用时不花）
+
+0.10.2 实测：没有 Agent 时玩家只是在玩，扩展框架每秒分配约 1.7 KB，62 小时记下 20,106 条 `guide.change`（54% 是提示框出现与消失）。所以转换记录只在有人要时录（`T:Recording()`）：
+
+- 在录：读者租约（`T:Listen`、`T:Keep`）、有进行中的等待、跟踪开着（选项 `watch`、调试面板显示着、`T:Lease`）、有不是 `passive` 的 `T:On` 订阅者（应用的来源 `ui`）、核心有 `Kit:Wants` 且有人要 `guide.change` 或 `guide.ui`。扩展关着时都不算。
+- 不在录时：状态槽照样跟事件走、比较，但不进转换记录（每一段这样的变化占一个没有条目的序号，`T:Changes` 把它们算进 `lost`；读过 `guide.state` 或 `guide.changes` 之后的变化另占一个新序号，读者不会被误报）。一直在动的四个槽不读：`tooltip`（不挂计时、不读行）、`soft`（不探光标贴图）、`focus`、`hover`（它的 0.1 秒计时只在跟踪时跑）；它们记为过期，`T:State()`、`T:Soft()`、`guide.state`、状态面 `ui` 问到时现读，开始录时（`T.Fresh`）也先读一次。鼠标按下不看（转镜头也是按下）。红字、黄字、聊天框里的拍卖行行与信件附件行只在在录或带 `T:Panel` 的窗口开着（拍卖行、信箱、商人：适配器靠红字结束一次寄售、收取、买卖）时读；聊天行先用字符串里最长的一段原文做不建对象的查找，命中了才清洗、比对。
+- `guide.state` 续 `T:Keep`：它答的 `seq` 是读者 `guide.changes` 的起点，这之后的变化要录下来，但不因此向外发事件。
 
 条件 `cond`（几项同时给就都要成立）：`interaction = "Merchant" / true / false`；`soft = true / false / "名字"`；`window = "框体名"`（开着），可另带 `tab = n`、`state = { 字段 = 值 }`（选择里给出的字段都相同；表只比给出的那几项，列表就是前几项：`{ categoryNames = { "武器" } }` 在「武器」下的任何一类都成立）；`closed = "框体名"`；`menu = true / false`；`popup = true / false / "种类名"`；`focus = "路径" / true / false`；`cursor = true / false / "类型"`；`hover = "路径" / true / false`（跟踪开着时）；`tooltip = true / false / "种类名" / 编号`；`message = "error" / "info" / "system" / true`（之后出现一条）；`any = { 条件, ... }`（其一成立）。
 
@@ -1255,9 +1266,9 @@ end)
 
 Agent 不向游戏发鼠标键盘，操作都由玩家来做；它看不看得懂，全看状态槽、转换记录与等待。这个面板让人一边操作一边核对这几个状态机。面板背景透明，底衬浓淡可调（0 / 30 / 60 / 85%），只读，不经链路。
 
-- 状态槽：九个槽加 player，每行显示当前值、最近一次变化的 seq、几秒前、累计次数；刚变的一行闪一下。
+- 状态槽：九个槽加 player，每行显示当前值、最近一次变化的 seq、几秒前、累计次数（面板显示着时才订阅转换记录、才计数：从没打开过的面板不建、不花）；刚变的一行闪一下。
 - 状态图：选中的槽这次登录见过的值（标题写共几个；一行只放当前值和最新的几个，放不下的截掉），以及值之间最常见的转换和次数（最多三行）；当前值标金色，转到自己（「开 → 开」）的标红。图再满也不会盖住下面的转换记录。
-- 转换记录：最新的在上，每条带来源 `by`，可以只看选中的槽，滚轮翻页。每条状态变化有「标错」：一点就记成「变错了」，旁边随即出现「晚了」「不该变」，几秒内点一下可改成那一种；面板下方的「漏了」用于游戏变了但没有槽记下的情况。标记存进 `guide.db.reviews`（最多 200 条），由 `guide.reviews` 交出去。
+- 转换记录：最新的在上，每条带来源 `by`，可以只看选中的槽，滚轮翻页。每条状态变化有「标错」：一点就记成「变错了」，旁边随即出现「晚了」「不该变」，几秒内点一下可改成那一种；面板下方的「漏了」用于游戏变了但没有槽记下的情况。标记存进 `guide.db.reviews`（最多 200 条，合计约 256 KB，超了丢最旧的；每条的 `state` 只留标的那个窗口的选择、提示框前 4 行），由 `guide.reviews` 交出去。
 - 等待：`T:Waits()` 列出进行中的等待；「试等」依次起一个 30 秒的等待（menu、popup、interaction、cursor、focus、menu 关）。
 - JSON：选中什么，就显示工坊 App 拿到的同一份文字。面板自己调 `WoWBridge.Call("WuxianKit", name, args)`，App 的数据调用在游戏里走的也是这个函数，所以一致是构造出来的。选槽调 `guide.state`，并高亮这个槽对应的那一段；选转换记录的一条调 `guide.changes {since = seq - 1, slots = {slot}}`；选等待调 `guide.waits`。显示字节数，「排版」只加空白。没有 WoWBridge 时只提示，不显示 JSON。
 - 界面读取：跟踪开没开、谁持有、检查间隔、常驻界面合计读几毫秒；第几次操作、这次点了什么；每个在读的窗口（菜单在前，再新开的在前，当前窗口标金）的节点数、读一次的毫秒数、这次操作 +新 -消失 ~改变，以及最后一次变化之后的序号（`guide.tree` 的 `since` 用它）。选一个窗口调 `guide.tree {window, brief = true}`，并在屏幕上框出它。节点本身看界面树面板。

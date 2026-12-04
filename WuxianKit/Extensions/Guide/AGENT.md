@@ -43,20 +43,27 @@ changes. It only reads: nothing here clicks or types.
   `mounted`, `flying`, `swimming`, `instance`. Inside instances the game hides some of them. `seq` is the number of
   the last change.
 - Watched: the guide follows the mouse (`hover`) and the controls changing (`nodes`) only while something watches the
-  UI, and sends the clicks (`input`, kept in the stream always) as events only then: `wk_guide_tree` with `watch` (seconds), the extension's option `watch`, or one of the three
-  panels below being open. The other slots are kept all the time.
+  UI, and sends the clicks (`input`) as events only then: `wk_guide_tree` with `watch` (seconds), the extension's option `watch`, or one of the three
+  panels below being open.
+- Recorded: the stream records only while somebody reads it: for 120 seconds after `wk_guide_state`,
+  `wk_guide_changes`, `wk_guide_wait` or `wk_guide_tree` with `watch` (each call starts it again), while a wait or a
+  watch lasts, or while you listen to its events. Otherwise nothing is kept (the player plays, the guide costs
+  nothing): `wk_guide_state` still reads the UI as it is, and `wk_guide_changes` from an older `seq` says `lost`.
 - Events: `guide.change` (each item of the stream as it comes), `guide.ui` and `guide.waited` reach you only while you
-  listen: for 120 seconds after `wk_guide_changes`, `wk_guide_wait` or `wk_guide_tree` with `watch` (each call starts
-  it again), while a watch lasts, while the option `watch` is on or the 状态机 panel is open. To follow the UI with
-  `events`, read `wk_guide_changes` since your `seq` first, then wait on the events, and read it again within two
-  minutes: the stream has every item, the events are only a nudge.
+  listen (you subscribed to them with `events`, a watch lasts, the option `watch` is on or the 状态机 panel is open).
+  To follow the UI with `events`, read `wk_guide_changes` since your `seq` first, then wait on the events, and read it
+  again within two minutes: the stream has every item, the events are only a nudge. A `guide.change` has no `from`:
+  it is the `to` of the item before of the same slot (a window's: of the same `name`); `wk_guide_changes` has both.
+  Each carries `epoch`.
 - `wk_guide_changes` with `{"since": seq}`: what changed after that number, in order. Each item has `seq`, `slot` and
   `from` / `to` for a slot (a window's has `name`), or what happened: `message` (`level` error or info, `text`: the
   game's red or yellow line, such as not enough money, `code` the game's number of it; `level` system: a line the game writes into the chat itself,
   the auction house's or an item put into the bags, `code` the game's string's name), `input` (a mouse press: `button`, `path`, `x`, `y`), `nodes`
-  (a window's controls changed, while watched), `wait`. `lost` says how many are gone (it keeps 500): read the state
-  again. `slots` narrows it: `{"since": 120, "slots": ["interaction", "message"]}`. A state slot's item has `by`: what
-  moved it.
+  (a window's controls changed, while watched), `wait`. `lost` says how many are gone (it keeps 500, and records
+  only while read): read the state again. `slots` narrows it: `{"since": 120, "slots": ["interaction", "message"]}`. A state slot's item has `by`: what
+  moved it. `epoch` names the UI session: after a reload the numbers start again at 1, so keep the `epoch` with your
+  `seq` and pass both (`{"since": 120, "epoch": 1765000000}`); another epoch, or a `since` above `seq`, reads from 0
+  and says `reset`.
   - The player's own doing: `GLOBAL_MOUSE_UP` (read just after a mouse button went up: a click), `OnEditFocusGained`
     and `OnEditFocusLost` (an edit box took or let go of the keyboard: typing begun or done).
   - A window: `OnShow`, `OnHide`, `PanelTemplates_SetTab` (a tab), `ADDON_LOADED` (Blizzard's panel just loaded),
