@@ -24,8 +24,8 @@ local D = T.Debug
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TITLE = "界面树", OPT = "界面树", OPT_HINT = "可视化 UI DOM：Agent 读到的窗口与节点，框在屏幕上，下面是工坊 App 收到的 JSON。也可以用 /wk tree。",
-		MIRROR = "界面镜像", MIRROR_OPT_HINT = "Agent 读到的界面：按数据把窗口重画成线框，放在一个悬浮框里，随操作更新。也可以用 /wk mirror。",
+	zhCN = { TITLE = "界面树", OPT = "界面树", OPT_HINT = "可视化 UI DOM：Agent 读到的窗口与节点，框在屏幕上，下面是工坊 App 收到的 JSON。也可以用 /wk tree。重新登录或重载后关闭。",
+		MIRROR = "界面镜像", MIRROR_OPT_HINT = "Agent 读到的界面：按数据把窗口重画成线框，放在一个悬浮框里，随操作更新。也可以用 /wk mirror。重新登录或重载后关闭。",
 		MIRROR_HELP = "打开或关闭界面镜像", MIRROR_HINT = "鼠标移到画面里的节点上看它的数据；左键选中，界面树里显示它的 JSON。",
 		AUTO = "自动", MENU = "菜单", NO_STAGE = "没有可画的窗口：打开一个窗口（背包、拍卖行、信箱）。",
 		S_INTERACTION = "交互", S_MENU = "菜单", S_OPEN = "开", S_POPUP = "确认框", S_FOCUS = "焦点", S_CURSOR = "鼠标上",
@@ -48,9 +48,9 @@ local L = Kit:Words {
 		PICK_HINT = "拾取：指向游戏界面，左键选中，右键退出", DISABLED = "不可用", SECRET = "读不到", OFF = "屏幕外", SELECTED = "选中",
 		NOTHING = "点一行看它的 JSON，悬停一行在屏幕上框出它。" },
 	enUS = { TITLE = "UI tree", OPT = "UI tree", OPT_HINT = "The UI as a DOM: the windows and nodes an agent reads, "
-			.. "framed on the screen, and below the JSON 无限工坊's App gets. Also /wk tree.",
+			.. "framed on the screen, and below the JSON 无限工坊's App gets. Also /wk tree. Off again after a login or reload.",
 		MIRROR = "UI mirror", MIRROR_OPT_HINT = "The UI as an agent reads it: the windows drawn again from that data as "
-			.. "wireframes, in a floating panel, as you play. Also /wk mirror.",
+			.. "wireframes, in a floating panel, as you play. Also /wk mirror. Off again after a login or reload.",
 		MIRROR_HELP = "open or close the UI mirror", MIRROR_HINT = "Point at a node of the drawing for its data; left click "
 			.. "picks it (the UI tree shows its JSON).",
 		AUTO = "auto", MENU = "menu",

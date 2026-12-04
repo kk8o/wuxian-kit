@@ -774,6 +774,8 @@ class Tree(unittest.TestCase):
         self.assertGreaterEqual(seq, items[0]["seq"])
         names = lambda since: [w["name"] for w in self.call(s, "guide.tree", f"{{ since = {since} }}")["windows"]]
         self.assertEqual(names(seq), [])                                            # nothing since
+        self.assertIs(self.call(s, "guide.tree", f"{{ since = {seq} }}")["watching"], True)
+        self.assertNotIn("watching", self.call(s, "guide.tree"))
         self.assertEqual(names(0), ["TestPanel"])
         s.lua.execute(b"OtherWindow:Show()")
         s.run(0.5)
@@ -785,6 +787,11 @@ class Tree(unittest.TestCase):
         s.run(31)                                                                    # the watching is over
         self.assertFalse(self.lua(s, "WuxianKit.UITree.watch.on"))
         self.assertEqual(names(10 ** 6), ["OtherWindow", "TestPanel"])
+        self.assertIs(self.call(s, "guide.tree", "{ since = 1000000 }")["watching"], False)   # not watching: told
+        # window: only that one, without the menu and interact; one not open: no windows
+        got = self.call(s, "guide.tree", "{ window = 'OtherWindow', brief = true }")
+        self.assertEqual(([w["name"] for w in got["windows"]], "interact" in got, "menu" in got), (["OtherWindow"], False, False))
+        self.assertFalse(self.call(s, "guide.tree", "{ window = 'Nope', brief = true }")["windows"])
 
 
 if __name__ == "__main__":

@@ -342,6 +342,13 @@ class Changes(unittest.TestCase):
         self.assertEqual((got["ok"], got["item"]["slot"], got["item"]["to"]), (True, "popup", {"which": "CONFIRM_BINDER"}))
         got = self.call(s, "guide.wait", f"{{ ['until'] = {{ popup = 'DELETE_ITEM' }}, since = {before} }}")
         self.assertEqual(sorted(got), ["seq", "wait"])
+        # held already at since, gone by now: met, with no item (none of the changes after since made it so)
+        s.lua.execute(b"T:Push('popup', false, { which = 'CONFIRM_BINDER' })")
+        before = self.lua(s, "T.seq")
+        s.lua.execute(b"T:Push('menu', false, { open = true }) T:Push('popup', { which = 'CONFIRM_BINDER' }, false)")
+        got = self.call(s, "guide.wait", f"{{ ['until'] = {{ popup = 'CONFIRM_BINDER' }}, since = {before} }}")
+        self.assertEqual((got["ok"], "item" in got), (True, False))
+        s.lua.execute(b"T:Push('menu', { open = true }, false)")
         # a system line asked for by its level
         before = self.lua(s, "T.seq")
         s.lua.execute(b"T:Note('message', { level = 'info', text = 'hi' }) "

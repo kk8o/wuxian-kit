@@ -17,7 +17,7 @@ local D = T.Debug
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TITLE = "状态机", OPT = "状态机", OPT_HINT = "状态槽、转换记录、等待、人工标记，以及工坊 App 收到的 JSON。也可以用 /wk sm。",
+	zhCN = { TITLE = "状态机", OPT = "状态机", OPT_HINT = "状态槽、转换记录、等待、人工标记，以及工坊 App 收到的 JSON。也可以用 /wk sm。重新登录或重载后关闭。",
 		HELP = "打开或关闭状态机", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", TREE = "界面树",
 		SLOTS = "状态槽", STATES = "状态槽与消息", GRAPH = "状态图 · %s", STREAM = "转换记录", ALL = "全部", ONLY = "只看 %s", WAITS = "等待",
 		TRY = "试等", MISSED = "漏了", MARK = "标错", WRONG = "变错了", LATE = "晚了", UNWANTED = "不该变",
@@ -28,7 +28,7 @@ local L = Kit:Words {
 		HUD = "HUD %d 个 · %.1f 毫秒", OP = "第 %d 次操作", CLICKED = "点了 %s", NO_OP = "还没有点击", READS = "%d 节点 · %.1f 毫秒",
 		SINCE_OP = "本次操作 +%d -%d ~%d", MARKED_AT = "改于 #%d", NO_READ = "没有在读的窗口" },
 	enUS = { TITLE = "State machines", OPT = "State machines", OPT_HINT = "The state slots, the changes, the waits, the "
-			.. "marks, and the JSON 无限工坊's App gets. Also /wk sm.",
+			.. "marks, and the JSON 无限工坊's App gets. Also /wk sm. Off again after a login or reload.",
 		HELP = "open or close the state machines", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", TREE = "UI tree",
 		SLOTS = "Slots", STATES = "slots and messages", GRAPH = "Graph · %s", STREAM = "Changes", ALL = "all", ONLY = "only %s", WAITS = "Waits",
 		TRY = "Try a wait", MISSED = "Missed", MARK = "Mark", WRONG = "wrong", LATE = "late", UNWANTED = "unwanted",

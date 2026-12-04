@@ -557,6 +557,8 @@ function T:Wait(cond, seconds, fn, since)
 		for i = #items, 1, -1 do
 			if items[i].from ~= nil then Lay(past, items[i], items[i].from) end
 		end
+		-- held already at since (and none of its own after it): met, no change made it so
+		if #items > 0 and Holds(w.cond, past, nil) then return Now(true) end
 		for _, item in ipairs(items) do
 			if item.slot ~= "wait" then
 				if item.from ~= nil then Lay(past, item, item.to) end
@@ -673,7 +675,7 @@ guide:See("wait", { title = L"WAIT", args = { ["until"] = "table", timeout = "nu
 		.. "true / false (while watched); tooltip = true / false / its kind (Item, Spell, Unit ...) / an id; message = "
 		.. "\"error\" / \"info\" / \"system\" / true (one comes from now on); any = [conditions] (one of them). A red error "
 		.. "message ends it as failed unless errors = false. It ends at once when the condition holds now. since = a seq "
-		.. "read before acting: a change after it that met the condition counts too (with the state as that change left it), and so does an error. Ended now: answers {ok, seq, item?}. Else {wait = id, "
+		.. "read before acting: a change after it that met the condition counts too (with the state as that change left it; item is that change), and so does an error; held already at since: met, no item. Ended now: answers {ok, seq, item?}. Else {wait = id, "
 		.. "seq}, and when it holds or after timeout seconds (10, at most 120) the event guide.waited {ok, id, seq, "
 		.. "item?, timeout?} (also a wait item in guide.changes; events can be dropped when many come: read "
 		.. "guide.changes since then to be sure)",

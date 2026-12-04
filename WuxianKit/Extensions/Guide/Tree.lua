@@ -51,11 +51,11 @@ local guide = Kit:Extension("guide")
 local L = Kit:Words {
 	zhCN = { TREE = "界面树", FIND = "查找界面元素", NODE = "界面元素详情", AT = "按坐标查找界面元素",
 		OPT_WATCH = "持续跟踪界面", OPT_POLL = "检查间隔", SECONDS = "秒",
-		OPT_WATCH_HINT = "打开的窗口有变化时通知 Agent 和别的插件。关闭时只在被问到时读取。" },
+		OPT_WATCH_HINT = "打开的窗口有变化时通知 Agent 和别的插件。关闭时只在被问到时读取。重新登录或重载后关闭。" },
 	enUS = { TREE = "UI tree", FIND = "Find UI elements", NODE = "UI element details", AT = "UI element at a point",
 		OPT_WATCH = "Keep watching the UI", OPT_POLL = "Check every", SECONDS = "s",
 		OPT_WATCH_HINT = "Tells the agent and other addons when an open window changes. Off: the UI is read only when "
-			.. "asked." },
+			.. "asked. Off again after a login or reload." },
 }
 
 local T = { VERSION = 2, adapters = {} }
@@ -811,7 +811,8 @@ end
 -- window: only the one of that name (a pinned frame's too); full: every node, not only the telling ones; limit: nodes
 -- per window (80, to 400); hud = false: leave the HUD out; brief: windows without nodes; fields: a node keeps only
 -- these (and ref); depth: nodes that deep at most (the window is 0); include: "empty" lists empty slots, "offscreen"
--- what lies outside the screen; since (while watching): only the windows opened or changed after that seq
+-- what lies outside the screen; since (while watching): only the windows opened or changed after that seq (and
+-- watching says whether it was used: false, not watching, every window)
 function T:Snapshot(o)
 	o = o or {}
 	local opt = { full = o.full, brief = o.brief, limit = max(1, min(tonumber(o.limit) or 80, 400)), fields = Set(o.fields),
@@ -826,6 +827,7 @@ function T:Snapshot(o)
 	local out = { v = T.VERSION, seq = T.seq or 0, screen = { w = pw, h = ph, unit = ph / 768 * UIParent:GetEffectiveScale() },
 		soft = Slot("Soft"), interaction = Slot("Interaction"), player = Slot("Player"), windows = {} }
 	local menu = T:Menu()
+	if o.since ~= nil then out.watching = since ~= nil end
 	if not o.window then out.interact = T:Interact() end
 	if menu and not o.window and fresh(menu) then out.menu = ExportView(Gather(menu), opt) end
 	local wins = T:Windows()
@@ -1507,7 +1509,7 @@ guide:Event("ui", { doc = "while the UI is watched (the option, or guide.tree wi
 guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolean?", limit = "number?", watch = "number?",
 		hud = "boolean?", brief = "boolean?", fields = "table?", depth = "number?", include = "table?", since = "number?" },
 	doc = "the UI now: {v, seq, screen, soft, interaction, player (map, x, y, facing ..., as guide.state), "
-		.. "interact?, menu?, windows, hud?}. Windows newest first, each {name, ref, rect, count, rows, empty?, more?, "
+		.. "interact?, menu?, windows, hud?, watching? (with since)}. Windows newest first, each {name, ref, rect, count, rows, empty?, more?, "
 		.. "nodes, interaction?, area?, esc?, tabs?, state? (how the panel is set: the auction house's search, category, "
 		.. "categoryNames, minLevel, maxLevel, filters, filtered, display, and after a search results {query, searching, "
 		.. "count, complete, failed?} or auctions {query, itemID, commodity, searching, count, complete}; a purchase buy {n, itemID, "
@@ -1520,9 +1522,11 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "has the prices in copper: minPrice, unitPrice, buyoutAmount)}; node {ref, path, type, "
 		.. "role?, key, text? (on the screen), label? (an adapter's name for it), rect [x, y, w, h] (game window pixels, "
 		.. "top-left), checked?, selected?, disabled?, blocked?, secret?, offscreen?, data? (game ids, raw values)}. "
-		.. "Default: telling nodes only; full: all. window: one (a HUD part by name); limit: nodes per window (80, max "
+		.. "Default: telling nodes only; full: all. window: only that one, by its frame's name (an open window or a HUD "
+		.. "part; no menu and no interact then; not open: windows empty); limit: nodes per window (80, max "
 		.. "400); brief: no nodes; fields: keep these node fields; depth: max depth; include: [\"empty\", "
-		.. "\"offscreen\"]; since: only windows opened or changed after that seq (while watching); hud = false: no HUD; "
+		.. "\"offscreen\"]; since: only windows opened or changed after that seq, while watching (with watch, or a watch "
+		.. "still on: watching then true); not watching it is left out (watching false: every window); hud = false: no HUD; "
 		.. "watch = seconds: watch and emit guide.ui. A ref or path goes to guide.node / highlight. Only what is drawn "
 		.. "is there.",
 	run = function(_, a)

@@ -15,7 +15,7 @@ It is not the quest guide: the quest step the player is on comes from the extens
 - `wk_guide_waypoint` with `{"x": 45.2, "y": 61.8}`: the map pin with its arrow (x, y 0–100 as `wk_sense_position`
   gives them; `map`: a map id, default the player's). It replaces a pin the player set.
 - `wk_guide_tour` with `{"title": "...", "steps": [{"text": "...", "frame": "..."}]}`: 1–20 notes; the player clicks
-  Next. Follow it with `events` (topic `guide.tour`: state shown, done or closed).
+  Next. It answers `{steps}` (how many), the first one shown. Follow it with `events` (topic `guide.tour`: state shown, done or closed).
 - `wk_guide_clear`: removes everything the guide shows, and its own map pin; it says how many it removed.
 - Keep texts short and name the button or menu. Texts show as plain text (`|` codes do not work); line breaks are kept.
 - Texts and titles take link tokens `{kind:<id>:<name>}` (such as `{item:2589:亚麻布}`): the player can hover the link for
@@ -75,7 +75,8 @@ changes. It only reads: nothing here clicks or types.
   its choice must have, a list by its first ones, `{"window": "AuctionHouseFrame", "state": {"categoryNames": ["武器"]}}`), `closed`, `menu`, `popup`, `focus`, `cursor`, `hover`
   (while watched), `tooltip` (a kind or an id) (each `true`, `false` or a name), `message` ("error", "info", "system" or `true`), `any` (a list: one of them). A red error message ends it
   as failed unless `errors: false`. It ends at once when the condition holds now. Read `seq` before the player acts
-  and pass `since`: a change after it that met the condition counts too, even if the UI moved on since. To wait for
+  and pass `since`: a change after it that met the condition counts too, even if the UI moved on since (`item` is that
+  change; met already at `since`: no `item`). To wait for
   something to happen again (the next search, not the last one still showing), wait for a value that changes, such
   as a search's `query`.
   It answers `{ok, item?}` when it ends at once, else `{wait: id}`; then wait on the event `guide.waited` (`events`)
@@ -141,10 +142,11 @@ changes. It only reads: nothing here clicks or types.
     (the filters) and its `ClearFiltersButton` (the little x that resets them). The other buttons by their text, as the
     client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,
     购买, 返回, 创建拍卖); the purchase's dialog `AuctionHouseFrame.BuyDialog` with `BuyNowButton` (立即购买), `CancelButton`,
-    `OkayButton`. Options: `window` (one
-  window), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
+    `OkayButton`. Options: `window` (only that one, by its frame's name: an open window or a HUD part; no `menu` or
+  `interact` then; not open: `windows` empty), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
   were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,
-  `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number).
+  `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number;
+  `watching` in the answer says whether it was used: `false`, not watching, every window).
 - The mailbox (`MailFrame`): its `state` has `inbox` and `total` (letters shown, and on the server), `page`, `open`
   `{mail, attachments, money?, cod?}` (the letter open: its number in the inbox, how many items it holds, money in
   copper) and `take`, the last thing taken from a letter: `{n, mail, slot?, itemID?, count?, money?, whole?,

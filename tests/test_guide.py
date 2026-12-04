@@ -78,7 +78,7 @@ class Guide(unittest.TestCase):
         click(note[b"next"])
         self.assertEqual([(t["step"], t["state"]) for t in self.tour(s)], [(1, "shown"), (2, "shown"), (2, "done")])
         self.assertFalse(note[b"shown"])
-        self.call(s, "guide.tour", "{ steps = { { text = 'one' }, { text = 'two' } } }")
+        self.assertEqual(self.call(s, "guide.tour", "{ steps = { { text = 'one' }, { text = 'two' } } }"), {"steps": 2})
         self.call(s, "guide.clear")
         self.assertEqual(self.tour(s)[-1], {"step": 1, "of": 2, "state": "closed"})
         self.assertIn("step 1: no frame Gone", self.fails(s, "WuxianKit:Call('guide.tour', { steps = { { text = 'x', frame = 'Gone' } } })"))
@@ -243,6 +243,25 @@ class Guide(unittest.TestCase):
         s.lua.execute(b"__waypoint = UiMapPoint.CreateFromCoordinates(2521, 0.5, 0.5)")   # the player's own: kept
         self.assertEqual(self.call(s, "guide.clear"), {"highlights": 1, "notes": 1, "tour": True, "pin": False})
         self.assertEqual(self.tour(s)[-1]["state"], "closed")
+
+    def test_panels_and_watching_shut_at_each_login(self):
+        """界面树, 界面镜像, 状态机 and 持续跟踪界面 are off by default, and turned on they last until the next login or
+        reload: never kept on from one time to the next"""
+        s = self.start()
+        get = lambda s, name: s.lua.eval(f"WuxianKit:Extension('guide'):Get({name!r})".encode())
+        names = ("inspector", "mirror", "smdebug", "watch")
+        self.assertEqual([get(s, n) for n in names], [False] * 4)
+        guide = s.ns[b"extensions"][b"guide"]
+        for n in names:
+            s.ns[b"SetOption"](guide, n.encode(), True)
+        self.assertEqual([get(s, n) for n in names], [True] * 4)
+        self.assertTrue(s.lua.eval(b"WuxianKit.UITree.watch.on"))
+        s2 = s.reload()
+        s2.login()
+        s2.run(1)
+        self.assertEqual([get(s2, n) for n in names], [False] * 4)
+        self.assertFalse(s2.lua.eval(b"WuxianKit.UITree.watch.on"))
+        self.assertEqual(s2.errors(), [])
 
 
 if __name__ == "__main__":

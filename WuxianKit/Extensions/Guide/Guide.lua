@@ -30,7 +30,14 @@ local Clear                                -- below: everything the guide shows,
 -- file) is part of the guide: it starts and stops with it
 local guide = Kit:Extension("guide", { title = L"TITLE", version = Kit.VERSION, docs = "Extensions/Guide",
 	defaults = { inspector = false },
-	setup = function()
+	setup = function(self)
+		-- each login and reload starts with the panels shut and no watching: 界面树, 界面镜像, 状态机 and 持续跟踪界面 are
+		-- turned on for a while, never kept on from one time to the next
+		local db = self.db
+		if type(db) == "table" then
+			db.inspector, db.mirror, db.smdebug = false, false, false
+			if type(db.options) == "table" then db.options.watch = nil end
+		end
 		local tree = Kit.UITree
 		if tree then
 			tree:Refresh()
@@ -482,7 +489,7 @@ guide:Point("waypoint", { title = L"WAYPOINT", args = { x = "number", y = "numbe
 guide:Point("tour", { title = L"TOUR", args = { steps = "table", title = "string?" },
 	doc = "notes one after another, steps [{text, frame?}] (a frame is highlighted for its step), up to 20; the player "
 		.. "clicks Next; the event guide.tour {step, of, state: shown, done, closed} says where it is; texts take "
-		.. "{kind:<id>:<name>} links as guide.note",
+		.. "{kind:<id>:<name>} links as guide.note. Answers {steps} (how many), the first shown",
 	run = function(_, a)
 		if #a.steps == 0 or #a.steps > 20 then error("steps: 1 to 20 of {text, frame?}", 0) end
 		local steps = {}
