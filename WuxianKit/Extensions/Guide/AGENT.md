@@ -11,7 +11,7 @@ It is not the quest guide: the quest step the player is on comes from the extens
   `shown: false` means the frame exists but is hidden: ask the player to open its window first. The answer also has
   `rect` (where the glow is, window pixels), `onscreen` and `clamped` (the text was moved to stay on the screen).
   `{"rect": [x, y, w, h]}` instead of `frame` lights an area of the screen.
-- `wk_guide_note` with `{"title": "...", "text": "...", "frame": "..."}`: a note under a frame, or mid-screen without one.
+- `wk_guide_note` with `{"title": "...", "text": "...", "frame": "..."}`: a note under a frame, or mid-screen without one (`text` not empty).
 - `wk_guide_waypoint` with `{"x": 45.2, "y": 61.8}`: the map pin with its arrow (x, y 0–100 as `wk_sense_position`
   gives them; `map`: a map id, default the player's). It replaces a pin the player set.
 - `wk_guide_tour` with `{"title": "...", "steps": [{"text": "...", "frame": "..."}]}`: 1–20 notes; the player clicks
@@ -47,7 +47,7 @@ changes. It only reads: nothing here clicks or types.
   panels below being open. The other slots are kept all the time.
 - `wk_guide_changes` with `{"since": seq}`: what changed after that number, in order. Each item has `seq`, `slot` and
   `from` / `to` for a slot (a window's has `name`), or what happened: `message` (`level` error or info, `text`: the
-  game's red or yellow line, such as not enough money; `level` system: a line the game writes into the chat itself,
+  game's red or yellow line, such as not enough money, `code` the game's number of it; `level` system: a line the game writes into the chat itself,
   the auction house's or an item put into the bags, `code` the game's string's name), `input` (a mouse press: `button`, `path`, `x`, `y`), `nodes`
   (a window's controls changed, while watched), `wait`. `lost` says how many are gone (it keeps 500): read the state
   again. `slots` narrows it: `{"since": 120, "slots": ["interaction", "message"]}`. A state slot's item has `by`: what
@@ -71,9 +71,9 @@ changes. It only reads: nothing here clicks or types.
     `guide.state` (you asked), `next frame`.
   - What the player clicked is the `input` item just before: its `path`.
 - `wk_guide_wait` with `{"until": {"interaction": "Merchant"}, "timeout": 30}`: wait for a state. Conditions:
-  `interaction`, `soft`, `window` (open; with `tab`, or `state`: the fields
+  `interaction` (a name or its number), `soft`, `window` (open; with `tab`, or `state`: the fields
   its choice must have, a list by its first ones, `{"window": "AuctionHouseFrame", "state": {"categoryNames": ["武器"]}}`), `closed`, `menu`, `popup`, `focus`, `cursor`, `hover`
-  (while watched), `tooltip` (a kind, or an item's, spell's or unit's id) (each `true`, `false` or a name), `message` ("error", "info", "system" or `true`), `any` (a list: one of them). A red error message ends it
+  (only while watched: start `wk_guide_tree` with `watch` first, else it is an error), `tooltip` (a kind, or an item's, spell's or unit's id) (each `true`, `false` or a name), `message` ("error", "info", "system" or `true`), `any` (a list: one of them). `until` is one condition, an object, not a list. A red error message ends it
   as failed unless `errors: false`. It ends at once when the condition holds now. Read `seq` before the player acts
   and pass `since`: a change after it that met the condition counts too, even if the UI moved on since (`item` is that
   change, whether it still holds or not; met already at `since`: no `item`). To wait for
@@ -86,7 +86,7 @@ changes. It only reads: nothing here clicks or types.
   wrong, late, unwanted (a change that should not have come) or missed (the game changed and no slot did), `seq`, the
   `item` marked and the `state` then. Each is a bug of the UI tree: read them when the player says the guide got the UI
   wrong.
-- `wk_guide_tree` with `{}`: the open windows, newest first, an open drop-down menu and the HUD, with `seq`,
+- `wk_guide_tree` with `{}`: the open windows (not in the order they opened: `wk_guide_state` has that), an open drop-down menu and the HUD, with `seq`,
   `interaction`, `soft` and `player` on top. Each window has `name`, `rect`, `rows`, `nodes`, and `interaction`,
   `area`, `esc`, `tabs` when the game says. Each node: `ref` (`ui:<number>`), `path` (a stable name: a global name, or
   one built from it), `type`, `role` (button, edit, check, radio, slider, row), `key`, `text` (what is written on it),
@@ -143,9 +143,9 @@ changes. It only reads: nothing here clicks or types.
     client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,
     购买, 返回, 创建拍卖); the purchase's dialog `AuctionHouseFrame.BuyDialog` with `BuyNowButton` (立即购买), `CancelButton`,
     `OkayButton`. Options: `window` (only that one, by its frame's name: an open window or a HUD part; no `menu` or
-  `interact` then; not open: `windows` empty; `"menu"`: the menu open), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
+  `interact` then; not open: `windows` empty; `"menu"`: the menu open), `brief` (windows without nodes), `fields` (only these node fields, and `ref`), `depth`, `limit` (1 to 400, 80; `more` says how many
   were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,
-  `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number;
+  `watch` (seconds to keep watching, 1 to 600), `since` (while watching: only windows opened or changed after that number;
   `watching` in the answer says whether it was used: `false`, not watching, every window).
 - The mailbox (`MailFrame`): its `state` has `inbox` and `total` (letters shown, and on the server), `page`, `open`
   `{mail, attachments, money?, cod?}` (the letter open: its number in the inbox, how many items it holds, money in
@@ -174,7 +174,7 @@ changes. It only reads: nothing here clicks or types.
   `MerchantBuyBackItem` (the last thing sold).
 - `wk_guide_find` with `{"text": "单手剑"}`, `{"role": "row", "window": "ContainerFrame1"}`, `{"data": {"itemID":
   2589}}`, `{"interaction": "Merchant", "role": "button"}`, `type` or `path` (inside that node): the matching nodes
-  in the tree's order (a list's rows top to bottom), an exact text or label first; at most 20. Empty means it is not drawn now: a list that is not expanded or scrolled away holds
+  in the tree's order (a list's rows top to bottom), an exact text or label first; at most 20 (20: there may be more, narrow it by `window`, `role` or `path`). Empty means it is not drawn now: a list that is not expanded or scrolled away holds
   only the lines showing. Point at what opens it, then look again.
 - `wk_guide_node` with `{"path": "..."}` or `{"ref": "ui:12"}` (`depth` 0–3 for its children): every fact of one
   node: `shown`, `visible`, `z`, `clip` (the part you can see), `hit` (`[x, y]`: a pixel where a click lands on it or inside

@@ -430,10 +430,10 @@ guide:Event("tour", { doc = "a tour's progress: a step shown, the tour done or c
 
 guide:Point("highlight", { title = L"HIGHLIGHT",
 	args = { frame = "string?", rect = "table?", text = "string?", seconds = "number?" },
-	doc = "a glowing frame for seconds (30, at most 600), with text by it, round a frame (a ui:<id> ref of guide.tree or "
+	doc = "a glowing frame for seconds (1 to 600, 30), with text by it, round a frame (a ui:<id> ref of guide.tree or "
 		.. "guide.find, a path, or a global name: CharacterMicroButton, PlayerFrame.healthbar) or a rect [x, y, w, h] "
-		.. "(pixels of the game window, top-left origin, as snap): one of the two. Answers {frame?, shown, rect, onscreen, "
-		.. "clamped?}: rect is the glow in pixels; shown = false, the frame is hidden (ask the player to open its window "
+		.. "(pixels of the game window, top-left origin, as snap): one of the two. Answers {frame?, shown, rect?, onscreen, "
+		.. "clamped?}: rect is the glow in pixels (none: the frame has no place yet); shown = false, the frame is hidden (ask the player to open its window "
 		.. "first); onscreen = false, none of it is on the screen; clamped, its text was moved to stay on the screen; "
 		.. "secret = true, its place is secret. Text takes {kind:<id>:<name>} links as guide.note",
 	run = function(_, a)
@@ -453,7 +453,7 @@ guide:Point("highlight", { title = L"HIGHLIGHT",
 
 guide:Point("note", { title = L"NOTE", args = { text = "string", frame = "string?", title = "string?", seconds = "number?" },
 	doc = "a note for the player, by a frame (as for guide.highlight: under it, or above it when it does not fit) or "
-		.. "mid-screen, with a title; for seconds (30, at most 600) or until they click it away; text and title take "
+		.. "mid-screen, with a title; for seconds (1 to 600, 30) or until they click it away; text is not empty; text and title take "
 		.. "{kind:<id>:<name>} links (item, spell, recipe, achievement, currency, quest) as chat.send: the player can "
 		.. "hover them. Answers {shown, rect?, clamped?}: shown = false, its frame is hidden; rect is the note in pixels; "
 		.. "clamped, it was moved to stay on the screen",
@@ -464,8 +464,10 @@ guide:Point("note", { title = L"NOTE", args = { text = "string", frame = "string
 			target, why = Target(a.frame)
 			if not target then error(why, 0) end
 		end
+		local text = Clean(a.text)
+		if not text or text == "" then error("text is empty: say something", 0) end
 		Drop()
-		local out = Show(Clean(a.text), target, Clean(a.title), Seconds(a.seconds), false)
+		local out = Show(text, target, Clean(a.title), Seconds(a.seconds), false)
 		out.shown = (not target or target:IsVisible()) and true or false
 		return out
 	end })
@@ -477,6 +479,7 @@ guide:Point("waypoint", { title = L"WAYPOINT", args = { x = "number", y = "numbe
 		local map = a.map or C_Map.GetBestMapForUnit("player")
 		if not map then error("no map here", 0) end
 		if a.x < 0 or a.x > 100 or a.y < 0 or a.y > 100 then error("x and y are 0 to 100", 0) end
+		if C_Map.GetMapInfo and not C_Map.GetMapInfo(map) then error(("no map %d"):format(map), 0) end
 		if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(map) then
 			error(("map %d takes no pin"):format(map), 0)
 		end
@@ -495,6 +498,7 @@ guide:Point("tour", { title = L"TOUR", args = { steps = "table", title = "string
 		local steps = {}
 		for i, s in ipairs(a.steps) do
 			if type(s) ~= "table" or type(s.text) ~= "string" then error(("step %d is {text, frame?}"):format(i), 0) end
+			if (Clean(s.text) or "") == "" then error(("step %d: its text is empty"):format(i), 0) end
 			if s.frame ~= nil then
 				local _, why = Target(tostring(s.frame))
 				if why then error(("step %d: %s"):format(i, why), 0) end

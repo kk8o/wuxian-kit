@@ -1523,11 +1523,12 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "role?, key, text? (on the screen), label? (an adapter's name for it), rect [x, y, w, h] (game window pixels, "
 		.. "top-left), checked?, selected?, disabled?, blocked?, secret?, offscreen?, data? (game ids, raw values)}. "
 		.. "Default: telling nodes only; full: all. window: only that one, by its frame's name (an open window or a HUD "
-		.. "part; no menu and no interact then; not open: windows empty), or \"menu\": the menu open; limit: nodes per window (80, max "
-		.. "400); brief: no nodes; fields: keep these node fields; depth: max depth; include: [\"empty\", "
+		.. "part; no menu and no interact then; not open: windows empty), or \"menu\": the menu open; limit: nodes per window (1 "
+		.. "to 400, 80); brief: no nodes; fields: keep these node fields (and ref); depth: max depth; include: [\"empty\", "
 		.. "\"offscreen\"]; since: only windows opened or changed after that seq, while watching (with watch, or a watch "
 		.. "still on: watching then true); not watching it is left out (watching false: every window); hud = false: no HUD; "
-		.. "watch = seconds: watch and emit guide.ui. A ref or path goes to guide.node / highlight. Only what is drawn "
+		.. "watch = seconds (1 to 600): watch and emit guide.ui. windows are not in the order they opened: "
+		.. "guide.state's are. A ref or path goes to guide.node / highlight. Only what is drawn "
 		.. "is there.",
 	run = function(_, a)
 		if a.watch then T:Lease(a.watch) end
@@ -1536,8 +1537,9 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 
 guide:See("find", { title = L"FIND", args = { text = "string?", role = "string?", window = "string?", type = "string?",
 		path = "string?", data = "table?", interaction = "string?" },
-	doc = "nodes of the UI now (menu, windows, then HUD), at most 20, as guide.tree gives them plus `window`. text: in "
-		.. "text or label, no case, exact first; role: button, edit, check, radio, slider, row; type: the frame type; "
+	doc = "nodes of the UI now (menu, windows, then HUD), at most 20 (20: there may be more; narrow it by window, role "
+		.. "or path), as guide.tree gives them plus `window`. text: in "
+		.. "text or label, no case, exact first; role: button, edit, check, radio, slider, row (another: none found); type: the frame type; "
 		.. "path: under that frame; data: these fields equal ({itemID = 117}; finds empty slots too); interaction: in "
 		.. "windows of that interaction (Merchant); window: that one (`menu`, a HUD part). Empty: not on the screen.",
 	run = function(_, a)

@@ -285,7 +285,8 @@ class Changes(unittest.TestCase):
         for cond, why in (("{}", "needs at least one"), ("{ errors = false }", "needs at least one"),
                           ("{ bogus = 1 }", "no condition bogus"), ("{ tab = 2 }", "tab goes with window"),
                           ("{ message = 'warn' }", "message is"), ("{ any = {} }", "any is a list"),
-                          ("{ any = { { nope = true } } }", "no condition nope"), ("'Merchant'", "a condition is a table")):
+                          ("{ any = { { nope = true } } }", "no condition nope"), ("'Merchant'", "a condition is a table"),
+                          ("{ { menu = true } }", "not a list")):
             self.assertIn(why, self.fails(s, f"T:Wait({cond}, 1)"), cond)
 
     # ------------------------------------------------------------------------------------------------------------------
@@ -323,6 +324,12 @@ class Changes(unittest.TestCase):
         s.run(120.1)
         self.assertEqual(self.events(s, "guide.waited")[-1]["id"], got["wait"])
         self.assertIn("no condition bogus", self.fails(s, "WuxianKit:Call('guide.wait', { ['until'] = { bogus = 1 } })"))
+        # hover is read only while watched: not watching, asking for it is an error (also inside any)
+        for cond in ("{ hover = true }", "{ any = { { menu = true }, { hover = 'X' } } }"):
+            self.assertIn("only while the UI is watched", self.fails(s, f"WuxianKit:Call('guide.wait', {{ ['until'] = {cond} }})"))
+        s.lua.execute(b"T.watch.on = true")
+        self.assertIn("wait", self.call(s, "guide.wait", "{ ['until'] = { hover = true }, timeout = 1 }"))
+        s.lua.execute(b"T.watch.on = false")
         self.assertIn("until is missing", self.fails(s, "WuxianKit:Call('guide.wait', {})"))
         # since: what came after that seq counts (the agent clicked first, then asked to wait)
         before = self.lua(s, "T.seq")

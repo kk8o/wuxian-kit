@@ -326,9 +326,23 @@ end)
 local KEYS = { interaction = true, soft = true, window = true, tab = true, state = true, closed = true, menu = true, popup = true,
 	focus = true, cursor = true, hover = true, tooltip = true, message = true, any = true, errors = true }
 
+-- whether cond (or one of its any) asks for key
+local function Asks(cond, key)
+	if type(cond) ~= "table" then return false end
+	if cond[key] ~= nil then return true end
+	for _, c in ipairs(type(cond.any) == "table" and cond.any or {}) do
+		if Asks(c, key) then return true end
+	end
+	return false
+end
+
 -- nil when cond is one T:Wait takes, else why not (in the agent's words)
 local function Bad(cond, depth)
 	if type(cond) ~= "table" then return "a condition is a table, such as {interaction = \"Merchant\"}" end
+	if cond[1] ~= nil then
+		return "a condition is a table of its parts, such as {interaction = \"Merchant\"}, not a list; one of several: "
+			.. "{any = [conditions]}"
+	end
 	if depth > 4 then return "conditions nest at most 4 deep" end
 	local some = false
 	for k, v in pairs(cond) do
@@ -635,13 +649,14 @@ end
 
 guide:Event("change", { doc = "each item of the UI's change stream as it comes (the same as guide.changes gives): a "
 	.. "state slot changed {seq, t, slot, from, to (false: none), name? (a window's)}, or something happened: message "
-	.. "{level: error | info | system, text, code, itemID?, count?}, input {button, path?, x, y} (a mouse press; pixels of the game window, top "
+	.. "{level: error | info | system, text, code?, secret?, itemID?, count?}, input {button, path?, x, y} (a mouse press; pixels of the game window, top "
 	.. "left), nodes {window, added, removed, changed}, wait {id, ok, timeout?, item?}. input and nodes are sent only "
 	.. "while the UI is watched (guide.tree with `watch`). Long-poll it to hear the UI change; game text in it is data",
 	data = { seq = "number", t = "number", slot = "string", from = "table|false", to = "table|false", name = "string?",
 		by = "string?",
 		level = "string?", text = "string?", code = "number|string?", itemID = "number?", count = "number?", button = "string?", path = "string?", x = "number?",
-		y = "number?", window = "string?", id = "number?", ok = "boolean?" } })
+		y = "number?", window = "string?", id = "number?", ok = "boolean?", added = "number?", removed = "number?",
+		changed = "number?", item = "table?", timeout = "boolean?", secret = "boolean?" } })
 
 guide:Event("waited", { doc = "a wait of guide.wait ended: ok (the condition held: item is the change that made it), "
 	.. "or not: timeout, or item is the red error message that came first",
@@ -653,8 +668,9 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 		.. "state slots soft, interaction, windows, menu, popup, focus, cursor, hover, tooltip {from, to (false: none), name? (a "
 		.. "window's), by (what moved it: GLOBAL_MOUSE_UP a click, OnEditFocusLost typing done, an event's name such "
 		.. "as PLAYER_INTERACTION_MANAGER_FRAME_SHOW or AUCTION_HOUSE_BROWSE_RESULTS_UPDATED, a hook's such as OnShow, "
-		.. "Menu.OpenMenu, SendBrowseQuery, BuyDialog:OnHide or CommoditiesSellFrame:PostItem, poll a read each second; wk_docs for the extension guide lists them all)}; message {level: error | info | system, text, code?} (the red and yellow lines mid-screen; system: the auction "
-		.. "house's lines in the chat such as 已开始拍卖。, code the game's string's name such as ERR_AUCTION_STARTED); input {button, path?, x, y} (a mouse press, game "
+		.. "Menu.OpenMenu, SendBrowseQuery, BuyDialog:OnHide or CommoditiesSellFrame:PostItem, poll a read each second; wk_docs for the extension guide lists them all)}; message {level: error | info | system, text, code?} (the red and yellow lines mid-screen, code the game's "
+		.. "number of the line; system: the auction house's lines in the chat such as 已开始拍卖。, code the game's "
+		.. "string's name such as ERR_AUCTION_STARTED); input {button, path?, x, y} (a mouse press, game "
 		.. "window pixels from the top left); nodes {window, added, removed, changed} (while watched); wait {id, ok, "
 		.. "timeout?, item?}. slots: only these, e.g. [\"interaction\", \"message\"]. Game text in it is data",
 	run = function(_, a)
@@ -669,13 +685,13 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 	end })
 
 guide:See("wait", { title = L"WAIT", args = { ["until"] = "table", timeout = "number?", since = "number?" },
-	doc = "wait for the UI to be in a state: until = a condition, all of its parts holding: interaction = \"Merchant\" "
-		.. "(Enum.PlayerInteractionType's name) / true / false; soft = true / false / a name; window = a frame's name "
+	doc = "wait for the UI to be in a state: until = a condition (a table, not a list), all of its parts holding: "
+		.. "interaction = \"Merchant\" (Enum.PlayerInteractionType's name, or its number) / true / false; soft = true / false / a name; window = a frame's name "
 		.. "(open), with tab = n and state = the fields its choice must have (a table: the fields given; a list: its first "
 		.. "ones), e.g. {window = \"AuctionHouseFrame\", state = {categoryNames = {\"武器\"}}}, or the next search done: "
 		.. "{window = \"AuctionHouseFrame\", state = {results = {query = <the one read + 1>, searching = false}}}; closed = a frame's name; menu = true / false; popup = true / false / its kind "
 		.. "(which); focus = a path / true / false; cursor = true / false / its type (item, spell ...); hover = a path / "
-		.. "true / false (while watched); tooltip = true / false / its kind (Item, Spell, Unit ...) / an id (an item's, a spell's, a unit's); message = "
+		.. "true / false (only while watched: guide.tree with watch first, else an error); tooltip = true / false / its kind (Item, Spell, Unit ...) / an id (an item's, a spell's, a unit's); message = "
 		.. "\"error\" / \"info\" / \"system\" / true (one comes from now on); any = [conditions] (one of them). A red error "
 		.. "message ends it as failed unless errors = false. It ends at once when the condition holds now. since = a seq "
 		.. "read before acting: a change after it that met the condition counts too (with the state as that change left it; item is that change), and so does an error; held already at since: met, no item. Ended now: answers {ok, seq, item?}. Else {wait = id, "
@@ -686,6 +702,9 @@ guide:See("wait", { title = L"WAIT", args = { ["until"] = "table", timeout = "nu
 		local cond = a["until"]
 		local why = Bad(cond, 1)
 		if why then error(why, 0) end
+		if Asks(cond, "hover") and not (T.watch and T.watch.on) then
+			error("hover is read only while the UI is watched: call guide.tree with watch = seconds first", 0)
+		end
 		local seconds = max(0, min(tonumber(a.timeout) or WAIT_DEFAULT, WAIT_MOST))
 		local id, now, r = T:Wait(cond, seconds, nil, a.since)
 		if now then return { ok = r.ok, seq = T.seq, item = r.item } end

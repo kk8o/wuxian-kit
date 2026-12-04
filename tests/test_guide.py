@@ -58,6 +58,13 @@ class Guide(unittest.TestCase):
         self.assertEqual((py(s.g("__waypoint"))["uiMapID"], s.g("__superTracked")), (2521, True))
         self.assertIn("map 947 takes no pin", self.fails(s, "WuxianKit:Call('guide.waypoint', { x = 1, y = 1, map = 947 })"))
         self.assertIn("x and y are 0 to 100", self.fails(s, "WuxianKit:Call('guide.waypoint', { x = 101, y = 1 })"))
+        s.lua.execute(b"local info = C_Map.GetMapInfo C_Map.GetMapInfo = function(m) if m == 99999 then return nil end"
+                      b" return info and info(m) or { mapID = m } end")
+        self.assertIn("no map 99999", self.fails(s, "WuxianKit:Call('guide.waypoint', { x = 1, y = 1, map = 99999 })"))
+        # an empty note or step says nothing: an error
+        self.assertIn("text is empty", self.fails(s, "WuxianKit:Call('guide.note', { text = '' })"))
+        self.assertIn("step 2: its text is empty",
+                      self.fails(s, "WuxianKit:Call('guide.tour', { steps = { { text = 'a' }, { text = '' } } })"))
         self.call(s, "guide.clear")
         self.assertEqual((self.marks(s), s.g("__waypoint")), ([], None))      # its pin goes too
         self.call(s, "guide.waypoint", "{ x = 10, y = 10 }")
