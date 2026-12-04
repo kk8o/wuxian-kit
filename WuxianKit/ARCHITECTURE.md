@@ -44,7 +44,7 @@ WuxianKit/
     Proposals.lua          提案管线：预览、执行、战斗排队、等待生效、快照撤销、执行前取消、免确认
     Comm.lua               玩家客户端之间的插件消息（WuxianKit.Comm）
     Bridge.lua             经 WoWBridge 交给 Agent
-    UI/                    提案窗口、扩展框架窗口（/wk）、应用卡片（AppPanel）、样式（WuxianKit.Skin）
+    UI/                    提案窗口、扩展框架窗口（/wk）、应用卡片（AppPanel）、样式（WuxianKit.Skin；颜色取共用色板 Palette.lua，与 WoWBridge 的同一份文件，版本新的生效）
     Builtins.lua           核心自己的扩展 kit：扩展开关、提案查询、撤销、清单、称呼；本机端名单与 ext:Local；来源 bus、状态面 me
     Apps/                  应用运行时（第 10 节），五个文件：
       Decl.lua             声明：WuxianKit:App、字段、校验、记住与撤回、存储

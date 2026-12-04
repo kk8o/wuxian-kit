@@ -7,9 +7,16 @@ local L = ns.L
 local UI = {}
 ns.UI = UI
 
-local HEX = { panel = "23242a", panel2 = "2b2f37", line = "35363d", fg = "e8e4d8", muted = "9c9ea6", gold = "d8a85a",
-	goldD = "8a6424", goldSoft = "3a3120", sky = "7fb3e0", skySoft = "323b47", ok = "6fcf97", bad = "f28b82",
-	amber = "e89a3c", ink = "1b1c21" }
+-- 无限工坊's colours by name from the shared palette (Palette.lua: _G.WuxianPalette, the newest of WuxianKit's and
+-- WoWBridge's), each with its value here for a palette without it; skySoft and amber are the core's own
+local OWN = { panel = "23242a", panel2 = "2b2f37", line = "35363d", fg = "e8e4d8", muted = "9c9ea6", gold = "d8a85a",
+	goldD = "8a6424", goldSoft = "3a3120", sky = "7fb3e0", ok = "6fcf97", bad = "f28b82", ink = "1b1c21" }
+local shared = type(_G.WuxianPalette) == "table" and type(_G.WuxianPalette.hex) == "table" and _G.WuxianPalette.hex or {}
+local HEX = { skySoft = "323b47", amber = "e89a3c" }
+for k, own in pairs(OWN) do
+	local hex = shared[k]
+	HEX[k] = type(hex) == "string" and hex:match("^%x%x%x%x%x%x$") and hex or own
+end
 local C = {}
 for k, hex in pairs(HEX) do
 	C[k] = { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 1 }
