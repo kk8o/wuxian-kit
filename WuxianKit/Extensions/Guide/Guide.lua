@@ -26,8 +26,8 @@ local L = Kit:Words {
 
 local Clear                                -- below: everything the guide shows, put away
 
--- the UI tree (Tree.lua, Adapters.lua, Inspector.lua; loaded after this file) is part of the guide: it starts and stops
--- with it
+-- the UI tree (Tree.lua, Changes.lua, State.lua, Adapters.lua; its panels Dom.lua and Debugger.lua; loaded after this
+-- file) is part of the guide: it starts and stops with it
 local guide = Kit:Extension("guide", { title = L"TITLE", version = Kit.VERSION, docs = "Extensions/Guide",
 	defaults = { inspector = false },
 	setup = function()

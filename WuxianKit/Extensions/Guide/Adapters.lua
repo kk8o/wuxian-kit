@@ -232,7 +232,9 @@ T:Panel("AuctionHouseFrame", function(ah)
 	if fb then
 		if fb.GetLevelRange then
 			local lo, hi = fb:GetLevelRange()
-			if Plain(lo) and Plain(hi) then st.minLevel, st.maxLevel = lo, hi end
+			-- 0: no bound (the boxes empty)
+			if Plain(lo) and type(lo) == "number" and lo > 0 then st.minLevel = lo end
+			if Plain(hi) and type(hi) == "number" and hi > 0 then st.maxLevel = hi end
 		end
 		if fb.GetFilters then
 			local on, list = fb:GetFilters(), {}

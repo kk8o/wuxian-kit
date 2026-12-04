@@ -326,6 +326,87 @@ class State(unittest.TestCase):
             ({"type": "item", "id": 2589}, {"type": "money", "secret": True}),
             ({"type": "money", "secret": True}, False)])
 
+    def test_hover(self):
+        # what the mouse is over, read only while the tree watches, once it stayed there 0.15 s
+        s = self.start(b"Bag = CreateFrame('Button', 'BagSlot', ContainerFrame1) ContainerFrame1:Show()")
+        s.lua.execute(b"__foci = { BagSlot }")
+        s.run(1)
+        self.assertIs(self.slot(s, "hover"), False)                                 # not watched: not read
+        s.lua.execute(b"WuxianKit.UITree:Hold('test', true)")
+        s.run(0.1)
+        self.assertIs(self.slot(s, "hover"), False)                                 # not yet stayed
+        s.run(0.3)
+        hover = self.slot(s, "hover")
+        self.assertEqual((hover["path"], hover["window"]), ("BagSlot", "ContainerFrame1"))
+        self.assertRegex(hover["ref"], r"^ui:\d+$")
+        s.lua.execute(b"__foci = { BagSlot }")
+        s.run(1)
+        self.assertEqual(len(self.changes(s, slots=["hover"])), 1)                  # still there: no change
+        # passing over a frame quicker than that is not heard
+        s.lua.execute(b"__foci = { ContainerFrame1 }")
+        s.run(0.1)
+        s.lua.execute(b"__foci = {}")
+        s.run(1)
+        self.assertEqual([(c["from"] and c["from"]["path"], c["to"]) for c in self.changes(s, slots=["hover"])][1:],
+                         [("BagSlot", False)])
+        s.lua.execute(b"__foci = { BagSlot }")
+        s.run(1)
+        s.lua.execute(b"WuxianKit.UITree:Hold('test', false)")
+        s.run(0.2)
+        self.assertIs(self.slot(s, "hover"), False)
+        self.assertEqual(self.changes(s, slots=["hover"], by=True)[-1]["by"], "watch off")
+
+    def test_tooltip(self):
+        # what GameTooltip shows: its lines (a right side after a tab), read once it was set; hidden: false
+        s = self.start(b"Bag = CreateFrame('Button', 'BagSlot', ContainerFrame1) ContainerFrame1:Show()")
+        s.lua.execute(b"""
+            Enum = Enum or {}
+            Enum.TooltipDataType = { Item = 0, Spell = 1, Unit = 2 }
+            __lines = {}
+            for i = 1, 3 do
+                _G['GameTooltipTextLeft' .. i] = CreateFrame('Frame'):CreateFontString()
+                _G['GameTooltipTextRight' .. i] = CreateFrame('Frame'):CreateFontString()
+            end
+            function GameTooltip:NumLines() return #__lines end
+            function GameTooltip:GetTooltipData() return self.data end
+            function __tip(data, lines)
+                __lines = lines
+                for i = 1, 3 do
+                    local l = lines[i] or {}
+                    _G['GameTooltipTextLeft' .. i]:SetText(l[1])
+                    _G['GameTooltipTextRight' .. i]:SetText(l[2])
+                    if l[2] then _G['GameTooltipTextRight' .. i]:Show() else _G['GameTooltipTextRight' .. i]:Hide() end
+                end
+                GameTooltip:SetOwner(BagSlot)
+                GameTooltip.data = data
+                GameTooltip:Show()
+            end
+        """)
+        s.lua.execute(b"__tip({ type = 0, id = 2589 }, { { '|cffffffffLinen Cloth|r' }, { 'Trade Goods' }, "
+                      b"{ 'Sell Price:', '13c' } })")
+        self.assertIs(self.slot(s, "tooltip"), False)                               # read once it stayed
+        s.run(0.1)
+        self.assertIs(self.slot(s, "tooltip"), False)
+        s.run(0.1)
+        tip = self.slot(s, "tooltip")
+        self.assertEqual(len(tip.pop("rect")), 4)                                   # where it is, in pixels
+        self.assertEqual(tip, {"owner": "BagSlot", "kind": "Item", "id": 2589,
+                                                   "lines": ["Linen Cloth", "Trade Goods", "Sell Price:\t13c"]})
+        s.lua.execute(b"GameTooltip:Hide()")
+        self.assertIs(self.slot(s, "tooltip"), False)
+        # swept over a crowd: a tooltip each frame, only the last one (it stayed) is a change; one shown and hidden
+        # quicker than that is none
+        for i in range(5):
+            s.lua.execute(f"__tip({{ type = 2 }}, {{ {{ 'Player {i}' }} }})".encode())
+            s.run(0.03)
+        s.run(0.3)
+        s.lua.execute(b"__tip({ type = 0, id = 1 }, { { 'Quick' } }) GameTooltip:Hide()")
+        s.run(0.3)
+        self.assertEqual([c["to"] and c["to"]["lines"] for c in self.changes(s, slots=["tooltip"])][2:],
+                         [["Player 4"], False])                                 # Quick: only its hiding
+        self.assertEqual([c["by"] for c in self.changes(s, slots=["tooltip"], by=True)][:2],
+                         ["GameTooltip:Show", "OnHide"])
+
     def test_read_at_login(self):
         # what is so when the UI loads is read, and no change is recorded for it
         s = self.start(VENDOR + b" __interaction = 5 MerchantFrame:Show() CharacterFrame:Show() "
@@ -340,7 +421,7 @@ class State(unittest.TestCase):
             "windows": [{"name": "CharacterFrame", "area": "left", "esc": True, "tab": 1},
                         {"name": "MerchantFrame", "interaction": "Merchant", "area": "left", "esc": True}],
             "menu": {"open": True}, "popup": {"which": "CAMP"}, "focus": {"path": "CharacterFrame.Search"},
-            "cursor": {"type": "item", "id": 2589}})
+            "cursor": {"type": "item", "id": 2589}, "hover": False, "tooltip": False})
         self.assertEqual(self.changes(s), [])
         # gossip goes on beside the merchant: the merchant wins whichever the game names first
         s.lua.execute(b"C_PlayerInteractionManager.IsInteractingWithNpcOfType = function(t) return t == 3 or t == 5 end")

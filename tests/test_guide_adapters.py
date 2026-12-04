@@ -5,7 +5,7 @@ thing is node.label, node.text stays the screen's: labels are read off the raw n
 hang on how the tree exports them."""
 import unittest
 
-from kitmock import Session, lupa, py
+from kitmock import Session, click, lupa, py
 
 # the same panel as test_guide_tree.py's (kept apart: each file is its own)
 SETUP = rb"""
@@ -73,6 +73,30 @@ end
 CLICKS = ["LeftButtonUp", "RightButtonUp"]
 
 
+AH_PANEL = rb"""
+Enum.AuctionHouseFilter = { None = 0, UncollectedOnly = 1, UsableOnly = 2, PoorQuality = 6, CommonQuality = 7,
+	ArtifactQuality = 12 }
+AuctionCategories = { { name = "Weapons" }, { name = "Armor" }, { name = "Containers" }, { name = "Consumables" },
+	{ name = "Tradeskill", subCategories = { { name = "Parts" }, { name = "Cloth" }, { name = "|cffffffffLeather|r" } } } }
+UIPanelWindows.AuctionHouseFrame = { area = "doublewide" }
+local ah = place(CreateFrame("Frame", "AuctionHouseFrame", UIParent), 40, 140, 800, 540)
+ah:EnableMouse(true)
+ah.displayMode = { "CategoriesList", "SearchBar", "BrowseResultsFrame" }
+ah.SearchBar = CreateFrame("Frame", nil, ah)
+ah.SearchBar.SearchBox = CreateFrame("EditBox", nil, ah.SearchBar)
+ah.SearchBar.SearchBox:SetText("")
+local fb = CreateFrame("Button", nil, ah.SearchBar)
+ah.SearchBar.FilterButton = fb
+fb.GetLevelRange = function() return 1, 1 end
+fb.GetFilters = function() return { [1] = false, [2] = false, [6] = true, [7] = false, [12] = true } end
+fb.ClearFiltersButton = CreateFrame("Button", nil, fb)
+fb.ResetButton = CreateFrame("Button", nil, fb)
+fb.ResetButton:Hide()
+ah.CategoriesList = CreateFrame("Frame", nil, ah)
+ah.CategoriesList.GetSelectedCategory = function() return 5, 3, nil end
+"""
+
+
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Adapters(unittest.TestCase):
     def start(self):
@@ -115,28 +139,7 @@ class Adapters(unittest.TestCase):
         # the auction house opened again with the last search's settings (seen in the game: a level range of 1-1, poor
         # quality, 杂货 > 皮革, the little x by the filter button): the window's state tells them, read of the game
         s = self.start()
-        s.lua.execute(rb"""
-Enum.AuctionHouseFilter = { None = 0, UncollectedOnly = 1, UsableOnly = 2, PoorQuality = 6, CommonQuality = 7,
-	ArtifactQuality = 12 }
-AuctionCategories = { { name = "Weapons" }, { name = "Armor" }, { name = "Containers" }, { name = "Consumables" },
-	{ name = "Tradeskill", subCategories = { { name = "Parts" }, { name = "Cloth" }, { name = "|cffffffffLeather|r" } } } }
-UIPanelWindows.AuctionHouseFrame = { area = "doublewide" }
-local ah = place(CreateFrame("Frame", "AuctionHouseFrame", UIParent), 40, 140, 800, 540)
-ah:EnableMouse(true)
-ah.displayMode = { "CategoriesList", "SearchBar", "BrowseResultsFrame" }
-ah.SearchBar = CreateFrame("Frame", nil, ah)
-ah.SearchBar.SearchBox = CreateFrame("EditBox", nil, ah.SearchBar)
-ah.SearchBar.SearchBox:SetText("")
-local fb = CreateFrame("Button", nil, ah.SearchBar)
-ah.SearchBar.FilterButton = fb
-fb.GetLevelRange = function() return 1, 1 end
-fb.GetFilters = function() return { [1] = false, [2] = false, [6] = true, [7] = false, [12] = true } end
-fb.ClearFiltersButton = CreateFrame("Button", nil, fb)
-fb.ResetButton = CreateFrame("Button", nil, fb)
-fb.ResetButton:Hide()
-ah.CategoriesList = CreateFrame("Frame", nil, ah)
-ah.CategoriesList.GetSelectedCategory = function() return 5, 3, nil end
-""")
+        s.lua.execute(AH_PANEL)
         s.run(1)
         tree = self.call(s, "guide.tree", "{ window = 'AuctionHouseFrame', brief = true }")
         self.assertEqual(tree["windows"][0]["state"], {
@@ -155,6 +158,48 @@ ah.CategoriesList.GetSelectedCategory = function() return 5, 3, nil end
         self.assertEqual(self.call(s, "guide.tree", test)["windows"][0]["state"], {"page": 2, "sort": ["name", "up"]})
         s.lua.execute(b"WuxianKit.UITree:Panel('TestPanel', function(f) error('no') end)")
         self.assertNotIn("state", self.call(s, "guide.tree", test)["windows"][0])
+
+    def test_a_panel_choice_is_state(self):
+        # a window's choice is in the windows slot: a change of it is a change of the window (read after a click, when
+        # a box lets go of the keyboard, each second, when guide.state is asked); a wait can ask for it
+        s = self.start()
+        s.lua.execute(AH_PANEL + b"AuctionHouseFrame:Hide()")
+        s.fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+        s.lua.execute(b"AuctionHouseFrame:Show()")
+        def window():
+            ws = self.call(s, "guide.state")["windows"]
+            return next(w for w in ws if w["name"] == "AuctionHouseFrame")
+        self.assertEqual(window()["state"]["categoryNames"], ["Tradeskill", "Leather"])
+        def last():
+            items = py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))
+            return items[-1]
+        seq = py(s.lua.eval(b"WuxianKit.UITree.seq"))
+        # a click picks Weapons: heard on the next frame
+        s.lua.execute(b"AuctionHouseFrame.CategoriesList.GetSelectedCategory = function() return 1 end")
+        s.fire("GLOBAL_MOUSE_UP", "LeftButton")
+        s.run(0.05)
+        item = last()
+        self.assertEqual((item["name"], item["by"], item["from"]["state"]["categoryNames"], item["to"]["state"]["categoryNames"]),
+                         ("AuctionHouseFrame", "GLOBAL_MOUSE_UP", ["Tradeskill", "Leather"], ["Weapons"]))
+        self.assertEqual(item["seq"], seq + 1)
+        # a wait for a choice: the fields given (a list: its first ones)
+        cond = "{ window = 'AuctionHouseFrame', state = { categoryNames = { '%s' } } }"
+        self.assertTrue(self.call(s, "guide.wait", "{ ['until'] = " + cond % "Weapons" + " }")["ok"])
+        self.assertIn("wait", self.call(s, "guide.wait", "{ ['until'] = " + cond % "Armor" + ", timeout = 10 }"))
+        with self.assertRaisesRegex(Exception, "state goes with window"):
+            self.call(s, "guide.wait", "{ ['until'] = { state = { search = 'x' } } }")
+        # changed with no click (a key, another addon): the poll hears it, and the wait ends
+        s.lua.execute(b"AuctionHouseFrame.CategoriesList.GetSelectedCategory = function() return 2 end")
+        s.run(1.1)
+        self.assertEqual((last()["by"], last()["to"]["state"]["categoryNames"]), ("poll", ["Armor"]))
+        self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 0)
+        # typing in its search box: not read letter by letter; the box letting go reads it, as does guide.state
+        n = len(py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items")))
+        s.lua.execute(b"__focus = AuctionHouseFrame.SearchBar.SearchBox AuctionHouseFrame.SearchBar.SearchBox:SetText('Lin')")
+        s.run(2)
+        self.assertEqual(len(py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))), n)
+        self.assertEqual(window()["state"]["search"], "Lin")
+        self.assertEqual(last()["by"], "guide.state")
 
     def test_bag_slots(self):
         # a bag slot: the item's name is the label, the count only in the data; an empty slot is counted, its data
@@ -393,13 +438,20 @@ ah.CategoriesList.GetSelectedCategory = function() return 5, 3, nil end
         s.lua.execute(b"__target = nil TargetFrame:Hide()")
         s.run(1)
         self.assertEqual(self.ui(s)[-1], {"kind": "close", "window": "TargetFrame", "op": 1})
-        # the inspector lists it after the windows (how it shows a label is the inspector's: not tested here)
+        # 界面树 lists it after the windows, folded; opened, a button shows what it holds
         s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")
         s.run(1)
-        text = s.g("WuxianKitUITreeInspector")[b"text"][b"text"].decode()
-        for part in ("== MainActionBar ==", "#78"):
-            self.assertIn(part, text)
-        self.assertLess(text.index("== TestPanel"), text.index("== MainActionBar =="))
+        win = s.g("WuxianKitUITree")
+        roots = py(s.lua.eval(b"(function() local out = {} for _, l in ipairs(WuxianKitUITree.lines()) do "
+                              b"if l.kind == 'root' then out[#out + 1] = l.r.name end end return out end)()"))
+        self.assertEqual(roots, ["TestPanel", "PlayerFrame", "MainActionBar", "BagsBar"])
+        rows = [win[b"rows"][i] for i in range(1, 22) if win[b"rows"][i][b"shown"]]
+        bar = [r for r in rows if "MainActionBar" in r[b"text"][b"text"].decode()][0]
+        self.assertNotIn("Heroic Strike", " ".join(r[b"text"][b"text"].decode() for r in rows))
+        click(bar[b"fold"])
+        s.run(1)
+        rows = [win[b"rows"][i] for i in range(1, 22) if win[b"rows"][i][b"shown"]]
+        self.assertIn('"Heroic Strike"', " ".join(r[b"text"][b"text"].decode() for r in rows))
 
     # the stance bar, the micro menu and the minimap (UTF-8: the micro menu's tooltips are this client's)
     MORE = """

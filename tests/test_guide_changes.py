@@ -366,7 +366,7 @@ class Changes(unittest.TestCase):
             __tok = src.spec.on(src.ext, 'message', function(item) item.id = 99 __heard[#__heard + 1] = item end)
         """)
         self.assertEqual(self.lua(s, "__check"), {3: "a ui source is a slot (soft, interaction, windows, menu, popup, "
-                                                     "focus, cursor, message, input, nodes, wait) or *"})
+                                                     "focus, cursor, hover, tooltip, message, input, nodes, wait) or *"})
         self.assertEqual(self.lua(s, "__covers"), [True, False])
         s.fire("UI_ERROR_MESSAGE", 51, "No")
         s.lua.execute(b"T:Push('menu', false, { open = true })")

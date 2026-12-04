@@ -29,8 +29,11 @@ changes. It only reads: nothing here clicks or types.
 - `wk_guide_state` with `{}`: the UI now, one slot each (`false`: none). `interaction` is the game's own kind of what
   the player deals with (`Merchant`, `MailInfo`, `Auctioneer`, `Banker`, `Gossip`, `QuestGiver`, `TaxiNode`,
   `Trainer` ...) and who (`unit`); `windows` the open panels, first opened first (`area`, `esc`: Escape closes it,
-  `tab`); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
-  the cursor holds), `soft` (what in the world the game marks for interacting). `player`: where the character is and
+  `tab`, `state`: the panel's own choice, such as the auction house's `categoryNames`, `search`, `filters`); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
+  the cursor holds), `soft` (what in the world the game marks for interacting), `hover` (while watched: what the
+  mouse stayed over for 0.15 s: `path`, `ref`, `window`; over the world `{world, unit}`), `tooltip` (the game's
+  tooltip: `owner`, `kind` such as Item or Spell, `id`, `lines`; a right side after a tab). A change of a window's
+  choice is a `windows` change (`by` tells how it was heard). `player`: where the character is and
   faces, read now: `map`, `zone`, `subzone`, `x`, `y` (the map's 0–100, as `wk_guide_waypoint` takes them), `facing`
   (radians: 0 is north, growing as the character turns left), `world` (yards: `x` north, `y` west), `moving`, `speed`,
   `mounted`, `flying`, `swimming`, `instance`. Inside instances the game hides some of them. `seq` is the number of
@@ -43,8 +46,9 @@ changes. It only reads: nothing here clicks or types.
   moved it, an event's name (`PLAYER_INTERACTION_MANAGER_FRAME_SHOW`) or a hook's (`OnShow`, `Menu.OpenMenu`,
   `OnEditFocusGained`, `PanelTemplates_SetTab`, `next frame`).
 - `wk_guide_wait` with `{"until": {"interaction": "Merchant"}, "timeout": 30}`: wait for a state. Conditions:
-  `interaction`, `soft`, `window` (open; with `tab`), `closed`, `menu`, `popup`, `focus`, `cursor` (each `true`,
-  `false` or a name), `message` ("error", "info" or `true`), `any` (a list: one of them). A red error message ends it
+  `interaction`, `soft`, `window` (open; with `tab`, or `state`: the fields
+  its choice must have, a list by its first ones, `{"window": "AuctionHouseFrame", "state": {"categoryNames": ["武器"]}}`), `closed`, `menu`, `popup`, `focus`, `cursor`, `hover`
+  (while watched), `tooltip` (a kind or an id) (each `true`, `false` or a name), `message` ("error", "info" or `true`), `any` (a list: one of them). A red error message ends it
   as failed unless `errors: false`. Read `seq` before the player acts and pass `since`: what came in between counts.
   It answers `{ok, item?}` when it ends at once, else `{wait: id}`; then wait on the event `guide.waited` (`events`)
   or read `wk_guide_changes` from that `seq`.

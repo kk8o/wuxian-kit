@@ -53,7 +53,8 @@ Extensions\Guide\Tree.lua
 Extensions\Guide\Changes.lua
 Extensions\Guide\State.lua
 Extensions\Guide\Adapters.lua
-Extensions\Guide\Inspector.lua
+Extensions\Guide\Debug.lua
+Extensions\Guide\Dom.lua
 Extensions\Guide\Debugger.lua
 Extensions\Sense\Sense.lua
 Extensions\Game\Game.lua

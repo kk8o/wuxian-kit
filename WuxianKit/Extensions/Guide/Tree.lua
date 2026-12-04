@@ -14,7 +14,7 @@
 --   watching    T:Watch: mouse presses, releases and a ticker (option `poll`) re-read the open windows, changes are
 --               gathered per operation (a mouse press starts one) and told: T:Subscribe(fn) in the game, the event
 --               guide.ui to the agent, a `nodes` item in the numbered stream (Changes.lua). On while the option `watch`
---               is on, the inspector shows, or an agent asked for a while (guide.tree with `watch`).
+--               is on, a debugging panel shows, or an agent asked for a while (guide.tree with `watch`).
 --
 -- What the client does that shaped it (all seen in the game, 1.60.1.71139):
 --   * A list button or a menu item is rebuilt or gone once clicked: at GLOBAL_MOUSE_UP GetMouseFoci() is empty for
@@ -106,8 +106,9 @@ local function IdOf(f)
 	return id
 end
 
--- T:Frame(id): the frame of a node id while it lives (guide.highlight takes "ui:<id>")
+-- T:Frame(id): the frame of a node id while it lives (guide.highlight takes "ui:<id>"); T:Ref(frame): its ref
 function T:Frame(id) return byId[tonumber(id) or 0] end
+function T:Ref(f) return "ui:" .. IdOf(f) end
 
 -- T:Skip(frame): leaves a frame and what is in it out of every tree
 function T:Skip(f) skip[f] = true end
@@ -573,7 +574,7 @@ function T:Menu()
 	end
 end
 
--- the watcher's state, for the inspector. marks: root -> the seq after which it last opened or changed (guide.tree's
+-- the watcher's state, for the debugging panels (Dom.lua, Debugger.lua). marks: root -> the seq after which it last opened or changed (guide.tree's
 -- since)
 local W = { on = false, wins = {}, tops = {}, views = {}, acc = {}, ops = 0, subs = {}, pending = {}, marks = {} }
 T.watch = W
@@ -664,6 +665,9 @@ local function PanelOf(c)
 	local ok, st = pcall(fn, c)
 	if ok and type(st) == "table" then return Plainly(st, 1) end
 end
+-- T.PanelState(frame): a window's own choice as its T:Panel reads it now (nil: none told); State.lua keeps it in the
+-- windows slot
+T.PanelState = PanelOf
 
 ------------------------------------------------------------------------------------------------------------------------
 -- as data for an agent
@@ -1254,7 +1258,7 @@ end
 -- (a window the game did not register opens without one), so it counts as after the last one
 local function Mark(c) W.marks[c] = (T.seq or 0) + 1 end
 
--- what the game marks for interacting changed (W.near: the last one seen, for the inspector)
+-- what the game marks for interacting changed (W.near: the last one seen)
 local function Near(quiet)
 	local it = T:Interact()
 	local sig = it and ((it.name or "?") .. "|" .. (it.id or "") .. "|" .. (it.cursor or "") .. "|" .. tostring(it.ready)) or ""
@@ -1457,14 +1461,14 @@ local function Stop()
 	W.ticker = nil
 end
 
--- T:Refresh(): watching goes on or off by who wants it: the option, a holder (T:Hold: the inspector), an agent's lease
+-- T:Refresh(): watching goes on or off by who wants it: the option, a holder (T:Hold: a debugging panel), an agent's lease
 function T:Refresh()
 	local want = guide.active and (guide:Get("watch") or next(W.holders or {}) ~= nil
 		or (W.lease and GetTime() <= W.lease))
 	if want then Start() else Stop() end
 end
 
--- T:Hold(who, on): `who` wants the watching while it holds (the inspector while it shows)
+-- T:Hold(who, on): `who` wants the watching while it holds (a debugging panel while it shows)
 function T:Hold(who, on)
 	W.holders = W.holders or {}
 	W.holders[who] = on and true or nil

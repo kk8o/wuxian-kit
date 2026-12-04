@@ -1,14 +1,19 @@
 -- 界面树的状态槽 (part of 界面指引): small state machines that hold only facts of the game, each moved by its own
--- events and hooks (no timer): soft, interaction, windows, menu, popup, focus, cursor. Every change goes to the
+-- events and hooks (a timer only for hover, which no event tells): soft, interaction, windows, menu, popup, focus,
+-- cursor, hover, tooltip. Every change goes to the
 -- numbered stream (Changes.lua, T:Push). T:State() reads them all at once; the agent's guide.state is that.
 --
 --   soft         what the game marks for interacting (T:Interact)            PLAYER_SOFT_INTERACT_CHANGED
 --   interaction  { type, code, unit }: the game's interaction with an NPC     PLAYER_INTERACTION_MANAGER_FRAME_SHOW / HIDE
---   windows      the registered windows open, first opened first             their OnShow / OnHide; PanelTemplates_SetTab
+--   windows      the registered windows open, first opened first; a window   their OnShow / OnHide; PanelTemplates_SetTab;
+--                with a T:Panel also keeps its own choice (state)              its choice: see Choices below
 --   menu         { open = true }                                              the menu manager's Open / Close methods
 --   popup        { which, text? }: the confirm dialog on top                  StaticPopup1-4 OnShow / OnHide
 --   focus        { path }: the edit box that has the keyboard                 OnEditFocusGained / Lost of the windows' boxes
 --   cursor       { type, id? }: what the cursor holds                         CURSOR_CHANGED
+--   hover        { path, ref, window? } or { world, unit? }: what the mouse is on, while watched    GetMouseFoci, asked
+--   tooltip      { owner?, kind?, id?, unit?, lines, rect?, secret? }: what GameTooltip shows    its Show, OnHide; the tooltip
+--                data's post call
 --
 -- A slot with nothing is false. At load, when the guide is turned on and at PLAYER_ENTERING_WORLD every slot is read
 -- from the game as it is (no change is recorded then: nothing moved, we only looked).
@@ -29,7 +34,8 @@ local isS = issecretvalue or function() return false end
 local function Yes(v) return not isS(v) and v and true or false end
 local function Live(f) return T.Live(f) and true or false end
 
-local S = { soft = false, interaction = false, windows = {}, menu = false, popup = false, focus = false, cursor = false }
+local S = { soft = false, interaction = false, windows = {}, menu = false, popup = false, focus = false, cursor = false,
+	hover = false, tooltip = false }
 T.state = S
 T.registry = T.registry or {}        -- name -> { interaction?, esc? }: frames T:Window made windows
 
@@ -225,6 +231,7 @@ end
 
 -- a box lost the keyboard: to another box (the game may say so already), else to none. Another box that gained it
 -- first keeps the slot
+local Choices
 local function Lost(box)
 	if not guide.active then return end
 	local now = ReadFocus(box)
@@ -233,6 +240,7 @@ local function Lost(box)
 	elseif S.focus and S.focus.path == PathOf(box) then
 		Set("focus", false, false, "OnEditFocusLost")
 	end
+	if Choices then Choices("OnEditFocusLost", true) end
 end
 
 local boxes = setmetatable({}, { __mode = "k" })     -- edit boxes whose focus is heard
@@ -327,11 +335,14 @@ function T.WindowInfo(f)
 	return out
 end
 
--- a window as the slot holds it: { name, interaction?, area?, esc, tab? }
+-- a window as the slot holds it: { name, interaction?, area?, esc, tab?, state? } (state: its own choice, as its
+-- T:Panel reads it: the auction house's category, search, filters)
 local function Entry(f, name)
 	local info = T.WindowInfo(f) or { esc = false }
+	local choice = T.PanelState and T.PanelState(f) or nil
+	if type(choice) == "table" and next(choice) == nil then choice = nil end
 	return { name = name, interaction = info.interaction, area = info.area, esc = info.esc,
-		tab = info.tabs and info.tabs.selected or nil }
+		tab = info.tabs and info.tabs.selected or nil, state = choice }
 end
 
 local function IndexOf(name)
@@ -340,11 +351,13 @@ local function IndexOf(name)
 	end
 end
 
+local Poll
 local function Opened(f, name, quiet, by)
 	if IndexOf(name) then return end
 	HookBoxes(f)
 	local e = Entry(f, name)
 	S.windows[#S.windows + 1] = e
+	if e.state then Poll() end
 	if not quiet then Push("windows", false, e, { name = name, by = by }) end
 end
 
@@ -355,7 +368,7 @@ local function Closed(name, by)
 	Push("windows", e, false, { name = name, by = by })
 end
 
--- a window's entry read anew (its tab changed, T:Window told more): one change when it differs
+-- a window's entry read anew (its tab or its choice changed, T:Window told more): one change when it differs
 local function Renew(f, name, by)
 	local i = IndexOf(name)
 	if not i then return end
@@ -366,6 +379,45 @@ local function Renew(f, name, by)
 end
 
 local hooked = {}                            -- name -> the frame its OnShow / OnHide are hooked on
+
+-- a window's own choice changes with no event: read again those that have a T:Panel after a mouse button goes up (next
+-- frame: the click's own work is done), when an edit box lets go of the keyboard, each second while one is open, and
+-- when guide.state is asked. Not while the player types in that window (each letter would be a change): the box
+-- letting go reads it
+local CHOICE_EVERY = 1
+
+local function Typing(f)
+	local box = type(GetCurrentKeyBoardFocus) == "function" and GetCurrentKeyBoardFocus()
+	for _ = 1, 30 do
+		if type(box) ~= "table" or type(box.GetParent) ~= "function" then return false end
+		if box == f then return true end
+		box = box:GetParent()
+	end
+	return false
+end
+
+function Choices(by, typing)
+	if not guide.active or type(T.panels) ~= "table" then return end
+	for i = 1, #S.windows do
+		local w = S.windows[i]
+		local f = w and hooked[w.name]
+		if f and T.panels[w.name] and Live(f) and (typing or not Typing(f)) then Renew(f, w.name, by) end
+	end
+end
+T.Choices = Choices
+
+-- the poll runs only while a window with a T:Panel is open
+local poll
+function Poll()
+	if poll or not (C_Timer and C_Timer.NewTicker) then return end
+	poll = C_Timer.NewTicker(CHOICE_EVERY, function()
+		for _, w in ipairs(S.windows) do
+			if type(T.panels) == "table" and T.panels[w.name] then return Choices("poll") end
+		end
+		poll:Cancel()
+		poll = nil
+	end)
+end
 
 -- hooks a registered window: the frame, and whether it was hooked just now
 local function Hook(name)
@@ -427,7 +479,10 @@ local function ReadWindows()
 		end
 	end
 	for i = #S.windows, 1, -1 do S.windows[i] = nil end
-	for i, w in ipairs(list) do S.windows[i] = w end
+	for i, w in ipairs(list) do
+		S.windows[i] = w
+		if w.state then Poll() end
+	end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -538,6 +593,141 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- hooking and reading it all
 
+------------------------------------------------------------------------------------------------------------------------
+-- hover, tooltip
+
+-- hover: what the mouse is on, while the UI is watched. No event says the mouse moved onto another frame: the frame
+-- under it (the deepest, not the guide's own) is asked ten times a second, and counts once the mouse stayed on it a
+-- little, so sweeping across a bag is not a change per slot. { path, ref, window? } on the UI; over the world
+-- { world = true, unit? } when a unit is there (the mouseover), else false
+local HOVER_EVERY, HOVER_STAY = 0.1, 0.15
+local hovered, candidate, candidateAt = nil, nil, 0
+
+local function Unit(u)
+	if not (UnitExists and Yes(UnitExists(u))) then return end
+	local out = {}
+	if UnitGUID and T.Guid then out.kind, out.id = T.Guid(UnitGUID(u)) end
+	local name = UnitName and UnitName(u)
+	if name == nil or isS(name) then out.secret = true else out.name = name end
+	return out
+end
+
+local function HoverValue(f)
+	if f == nil then return false end
+	if f == WorldFrame then
+		local unit = Unit("mouseover")
+		return unit and { world = true, unit = unit } or false
+	end
+	local v = { path = PathOf(f) }
+	if T.Ref then v.ref = T:Ref(f) end
+	local root = T.Root and T:Root(f)
+	if root and T.Name then v.window = T:Name(root) end
+	return v
+end
+
+local function Hover()
+	if not guide.active then return end
+	local W = T.watch
+	if not (W and W.on) then
+		candidate, hovered = nil, nil
+		if S.hover then Set("hover", false, false, "watch off") end
+		return
+	end
+	local f = T.Hovered and T:Hovered() or nil
+	-- over the world GetMouseFoci may name no frame at all; a unit under the mouse says it is the world
+	if f == nil and UnitExists and Yes(UnitExists("mouseover")) then f = WorldFrame end
+	local now = GetTime()
+	if f ~= candidate then
+		candidate, candidateAt = f, now
+		return
+	end
+	if now - candidateAt < HOVER_STAY then return end
+	if f == hovered and f ~= WorldFrame then return end          -- over the world the unit there may change
+	hovered = f
+	Set("hover", HoverValue(f), false, "GetMouseFoci")
+end
+if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(HOVER_EVERY, Hover) end
+
+-- tooltip: what GameTooltip shows (the game's own tooltip; it is drawn above the windows and is no window of the
+-- tree). { owner? (the path of the frame it is about), kind? (Enum.TooltipDataType's name: Item, Spell, Unit ...), id?,
+-- unit? { kind, id } (a unit's), lines (its texts; a line's right side after a tab), rect? { x, y, w, h } (where it is,
+-- in pixels as the tree's), secret? (some text unreadable) }.
+-- Read once it stayed 0.15 s (several calls build one tooltip; one sweeping the mouse over a crowd or a bag shows a
+-- tooltip each frame: only the one it stops on is a change); hidden: false
+local TIP_LINES = 30
+local tipKinds
+
+local function TipKind(code)
+	if not tipKinds then
+		tipKinds = {}
+		for k, v in pairs(Enum and Enum.TooltipDataType or {}) do tipKinds[v] = k end
+	end
+	return tipKinds[code]
+end
+
+local function ReadTooltip()
+	local tip = GameTooltip
+	if type(tip) ~= "table" or type(tip.IsShown) ~= "function" or not Yes(tip:IsShown()) then return false end
+	local v = { lines = {} }
+	local owner = type(tip.GetOwner) == "function" and tip:GetOwner()
+	if type(owner) == "table" and type(owner.IsForbidden) == "function" and not owner:IsForbidden() then
+		v.owner = PathOf(owner)
+	end
+	if T.Rect then
+		local x, y, w, h = T.Rect(tip)
+		if x then v.rect = { x, y, w, h } end
+	end
+	if type(tip.GetTooltipData) == "function" then
+		local ok, data = pcall(tip.GetTooltipData, tip)
+		if ok and type(data) == "table" then
+			if type(data.type) == "number" and not isS(data.type) then v.kind = TipKind(data.type) end
+			if type(data.id) == "number" and not isS(data.id) then v.id = data.id end
+			if type(data.guid) == "string" and not isS(data.guid) and T.Guid then
+				local kind, id = T.Guid(data.guid)
+				v.unit = { kind = kind, id = id }
+			end
+		end
+	end
+	local n = type(tip.NumLines) == "function" and tip:NumLines() or 0
+	if isS(n) or type(n) ~= "number" then n = 0 end
+	for i = 1, math.min(n, TIP_LINES) do
+		local left, right = _G["GameTooltipTextLeft" .. i], _G["GameTooltipTextRight" .. i]
+		local l = left and left.GetText and left:GetText()
+		local r = right and right.GetText and Yes(right:IsShown()) and right:GetText()
+		if isS(l) or isS(r) then
+			v.secret = true
+		else
+			l, r = Text(l), Text(r)
+			if l or r then v.lines[#v.lines + 1] = (l or "") .. (r and ("\t" .. r) or "") end
+		end
+	end
+	return v
+end
+
+local TIP_STAY = 0.15
+local tipGen = 0
+local function Tip(by)
+	if not guide.active then return end
+	tipGen = tipGen + 1
+	local gen = tipGen
+	C_Timer.After(TIP_STAY, function()
+		if gen == tipGen and guide.active then Set("tooltip", ReadTooltip(), false, by) end
+	end)
+end
+if type(GameTooltip) == "table" and type(GameTooltip.HookScript) == "function" then
+	hooksecurefunc(GameTooltip, "Show", function() Tip("GameTooltip:Show") end)
+	GameTooltip:HookScript("OnHide", function()
+		tipGen = tipGen + 1
+		if guide.active then Set("tooltip", false, false, "OnHide") end
+	end)
+end
+if type(TooltipDataProcessor) == "table" and type(TooltipDataProcessor.AddTooltipPostCall) == "function"
+	and TooltipDataProcessor.AllTypes ~= nil then
+	TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, function(tip)
+		if tip == GameTooltip then Tip("TooltipDataProcessor") end
+	end)
+end
+
 -- hooks what is there to hook (a load-on-demand panel once its addon loaded). quiet: only hook; else a window that
 -- turns out to be open already is a change (it opened before we could hear it)
 local function HookAll(quiet)
@@ -560,6 +750,8 @@ local function Resync()
 	S.popup = ReadPopup()
 	S.focus = ReadFocus()
 	S.cursor = ReadCursor()
+	S.hover, hovered, candidate = false, nil, nil
+	S.tooltip = ReadTooltip()
 end
 
 if type(PanelTemplates_SetTab) == "function" then
@@ -597,6 +789,12 @@ end
 if Valid("CURSOR_CHANGED") then
 	guide:On("CURSOR_CHANGED", function() Set("cursor", ReadCursor(), false, "CURSOR_CHANGED") end)
 end
+if Valid("GLOBAL_MOUSE_UP") then
+	guide:On("GLOBAL_MOUSE_UP", function()
+		if guide.active then C_Timer.After(0, function() Choices("GLOBAL_MOUSE_UP") end) end
+	end)
+end
+
 -- the guide turned on again: what happened while it was off was not heard, so every slot is read anew
 Kit:On("kit.extension", function(_, d)
 	if type(d) == "table" and d.id == "guide" and d.on then Resync() end
@@ -610,7 +808,7 @@ function T:State()
 	local wins = {}
 	for i, w in ipairs(S.windows) do wins[i] = w end
 	return { seq = T.seq or 0, soft = S.soft, interaction = S.interaction, windows = wins, menu = S.menu, popup = S.popup,
-		focus = S.focus, cursor = S.cursor }
+		focus = S.focus, cursor = S.cursor, hover = S.hover, tooltip = S.tooltip }
 end
 
 function T:Soft() return S.soft end
@@ -676,13 +874,19 @@ guide:See("state", { title = L"STATE", args = {},
 	doc = "the UI's state now, one slot each (false: none): soft (what the game marks for interacting, as guide.tree's "
 		.. "interact), interaction {type (Enum.PlayerInteractionType's name: Merchant, MailInfo, Auctioneer, Banker, "
 		.. "Gossip, QuestGiver, TaxiNode, Trainer ...), code, unit {guid?, name?, kind?, id?}}, windows (the registered "
-		.. "windows open, first opened first: {name, interaction?, area?, esc (Escape closes it), tab?}; empty: none), "
+		.. "windows open, first opened first: {name, interaction?, area?, esc (Escape closes it), tab?, state? (the "
+		.. "window's own choice, as guide.tree's state: the auction house's category, categoryNames, search, filters)}; "
+		.. "empty: none), "
 		.. "menu {open}, popup {which, text?} (the confirm dialog on top), focus {path} (the edit box with the keyboard), "
-		.. "cursor {type, id?} (what the cursor holds: GetCursorInfo's first two values). seq: the number of the last "
+		.. "cursor {type, id?} (what the cursor holds: GetCursorInfo's first two values), hover (what the mouse is on, "
+		.. "only while the UI is watched: {path, ref, window?}; over the world {world, unit? {kind, id, name?}}), "
+		.. "tooltip (what the game's tooltip shows: {owner? (the path it is about), kind? (Item, Spell, Unit ...), id?, "
+		.. "unit?, lines (texts; a right side after a tab), rect? [x, y, w, h] (pixels), secret?}). seq: the number of the last "
 		.. "change; guide.changes gives what follows it. player: read now {map, zone, subzone?, x, y (the map's "
 		.. "0-100), facing (radians, 0 north, growing to the left), world {x north, y west, map} (yards), moving, speed, "
 		.. "mounted, flying, swimming, instance?}; inside instances the game may hide some",
 	run = function()
+		Choices("guide.state", true)
 		local out = T:State()
 		out.player = T:Player()
 		return out

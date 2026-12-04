@@ -160,7 +160,7 @@ or is one an agent declared.
 - `route:<what>`: the quest step the player is on: step, progress, arrive, done, or `*`. The guide of the extension
   `route` (任务指引, Quest guide) has the fields.
 - `ui:<slot>`: the UI's change stream (extension `guide`): interaction, windows, menu, popup, focus, cursor, soft,
-  message (the game's red and yellow lines), input, nodes, wait, or `*`. The guide's own guide has the fields.
+  hover, tooltip, message (the game's red and yellow lines), input, nodes, wait, or `*`. The guide's own guide has the fields.
 - `bus:<topic>`: any WuxianKit event topic, or a prefix such as `gate.*`; not `kit.*` or `app.*`.
 - Sources of other addons: an extension's guide (`wk_docs` with `{"extension": "<id>"}`) lists the sources it
   registers.
@@ -182,7 +182,8 @@ carries a snapshot of each in `state`, read as the wake is sent:
 - `route` (extension `route`): the quest step now: `provider`, `guide`, `key`, `goals` (`op`, `target`, `need`,
   `have`, `done`, the quest's name, the place's zone), `since`; none while there is no step.
 - `today` (extension `game`): this character's day so far: `date`, `levels`, `quests`, `kills`, `deaths`, `xp`, `zones`.
-- `ui` (extension `guide`): the UI now: `seq`, `interaction`, `windows`, `menu`, `popup`, `focus`, `cursor`, `soft`.
+- `ui` (extension `guide`): the UI now: `seq`, `interaction`, `windows`, `menu`, `popup`, `focus`, `cursor`, `soft`, `hover`,
+  `tooltip`.
 - Facets of other addons: an extension's guide lists the facets it registers.
 
 Facts come from the kit; what to say, when and how is yours. Take the player's level, the step and the day's count

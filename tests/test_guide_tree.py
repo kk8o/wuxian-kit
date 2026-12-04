@@ -1,7 +1,9 @@
 """界面树 (the UI tree of 界面指引) under Lua 5.1 in the mock client: the open windows read as nodes (type, key, text, role,
 state, place in pixels), rows and what adapters put behind icons, what a dialog's overlay blocks, what is left out (chat,
 hidden frames, the guide's own), finding by text and role, a node's ref as a highlight's frame, watching (an operation
-per mouse press, windows and a menu opening and closing, changes told once gathered), and the inspector."""
+per mouse press, windows and a menu opening and closing, changes told once gathered), and the two panels: 界面树 (the
+tree as a DOM) and 状态机调试 (the state machines)."""
+import re
 import unittest
 
 from kitmock import Session, click, lupa, py
@@ -61,6 +63,11 @@ __menu = nil
 Menu = { GetManager = function() return { GetOpenMenu = function() return __menu end } end }
 """
 
+
+
+def plain(t):
+    """a text of the panels without its colour codes"""
+    return re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", t.decode() if isinstance(t, bytes) else t)
 
 
 def py_rows(t):
@@ -263,24 +270,185 @@ class Tree(unittest.TestCase):
         s.run(31)
         self.assertFalse(watch())
 
-    def test_the_inspector(self):
+    def test_the_ui_dom(self):
+        """/wk tree: the windows and their nodes as guide.tree gives them, framed on the screen; a node picked (a line,
+        or the screen) shows the JSON WoWBridge.Call answers, as the App's request gets it"""
         s = self.start()
+        s.lua.execute(b"""
+            __calls = {}
+            WoWBridge = { Call = function(addon, name, args)
+                __calls[#__calls + 1] = { addon = addon, name = name, args = args }
+                return '{"ok":true,"result":{"asked":"' .. name .. '"}}'
+            end }
+        """)
         s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")
-        win = s.g("WuxianKitUITreeInspector")
+        s.run(1)
+        win = s.g("WuxianKitUITree")
         self.assertTrue(win[b"shown"])
-        self.assertTrue(py(s.lua.eval(b"WuxianKit.UITree.watch.on")))                 # while it shows, the UI is watched
-        text = win[b"text"][b"text"].decode()
-        for part in ("== TestPanel (current) ==", "Button TestPanelOK \"OK\" [120,526 80x22]", "[x] CheckButton TestPanelCheck",
-                     "4 rows, 1 empty", "[selected] ", "#2589"):          # (an adapter's label: the inspector's to show)
-            self.assertIn(part, text)
-        self.assertNotIn("psst", text)
-        # it is no window of the tree itself
+        self.assertTrue(self.lua(s, "WuxianKit.UITree.watch.on"))                    # while it shows, the UI is watched
+        lines = lambda: self.lua(s, "(function() local out = {} for _, l in ipairs(WuxianKitUITree.lines()) do "
+                                    "out[#out + 1] = { kind = l.kind, root = l.r.name, ref = l.n and ('ui:' .. l.n.id) } "
+                                    "end return out end)()")
+        # its lines are guide.tree's: the same window, the same nodes in the same order
+        tree, _ = self.panel(s)
+        got = lines()
+        self.assertEqual(got[0], {"kind": "root", "root": "TestPanel"})
+        self.assertEqual([l["ref"] for l in got if l["kind"] == "node"], [n["ref"] for n in tree["windows"][0]["nodes"]])
+        rows = [r for r in py_rows(win[b"rows"]) if r[b"shown"]]
+        texts = [plain(r[b"tag"][b"text"]) + "|" + plain(r[b"text"][b"text"]) + "|" + plain(r[b"meta"][b"text"]) for r in rows]
+        self.assertIn('button|"OK"|120,526 80x22', texts)
+        for part in ('check|[x] "Usable only"', 'row|[selected] "9g 22s 0c || Sword 1"', '"Linen Cloth"'):
+            self.assertTrue(any(part in t for t in texts), (part, texts))
+        self.assertFalse(any("psst" in t for t in texts))
+        # nothing picked: the windows in brief, asked as the App asks
+        last = py(s.g("__calls"))[-1]
+        self.assertEqual((last["addon"], last["name"], last["args"]), ("WuxianKit", "guide.tree", {"brief": True}))
+        # a node picked: guide.node of its ref, the answer as it is; framed on the screen, its window too
+        ok = [n for n in tree["windows"][0]["nodes"] if n.get("text") == "OK"][0]
+        click(rows[texts.index('button|"OK"|120,526 80x22')])
+        s.run(1)
+        last = py(s.g("__calls"))[-1]
+        self.assertEqual((last["name"], last["args"]), ("guide.node", {"ref": ok["ref"]}))
+        self.assertEqual(win[b"json"][b"text"].decode(), '{"ok":true,"result":{"asked":"guide.node"}}')
+        marks = py_rows(win[b"marks"][b"list"])
+        self.assertEqual([(py(m[b"rect"]), m[b"shown"]) for m in marks[:2]], [([100, 268, 400, 300], True), ([120, 526, 80, 22], True)])
+        self.assertIn(ok["ref"], plain(marks[1][b"tag"][b"text"]))
+        # the boxes: every node listed that has a place on the screen, of the picked window
+        boxes = [b for b in py_rows(win[b"boxes"][b"list"]) if b[b"shown"]]
+        self.assertEqual(len(boxes), len([n for n in tree["windows"][0]["nodes"] if n.get("rect") and not n.get("offscreen")]))
+        # its window's guide.tree instead, the node marked in it
+        click(win[b"jsonOf"])
+        s.run(1)
+        last = py(s.g("__calls"))[-1]
+        self.assertEqual((last["name"], last["args"]), ("guide.tree", {"window": "TestPanel"}))
+        # picking on the screen: the node under a pixel, as guide.at finds it (a row of the list)
+        sword = [n for n in tree["windows"][0]["nodes"] if n.get("role") == "row" and "Sword 1" in n.get("label", n.get("text", ""))][0]
+        self.assertEqual("ui:%d" % self.lua(s, "WuxianKitUITree.PointAt(300, 344)"), sword["ref"])
+        self.assertEqual(plain(py_rows(win[b"marks"][b"list"])[2][b"tag"][b"text"]).split()[0], sword["ref"])
+        # every node: as guide.tree's full gives them
+        click(win[b"nodes"])
+        s.run(1)
+        full, _ = self.panel(s, full="true", limit=400)
+        self.assertEqual([l["ref"] for l in lines() if l["kind"] == "node"], [n["ref"] for n in full["windows"][0]["nodes"]])
+        # it is no window of the tree itself; closed, the watching stops and the boxes go
         self.assertEqual([w["name"] for w in self.call(s, "guide.tree")["windows"]], ["TestPanel"])
         click(win[b"close"])
         self.assertFalse(win[b"shown"])
-        self.assertFalse(py(s.lua.eval(b"WuxianKit.UITree.watch.on")))
+        self.assertFalse(self.lua(s, "WuxianKit.UITree.watch.on"))
+        self.assertFalse(any(b[b"shown"] for b in py_rows(win[b"boxes"][b"list"])))
         s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")                                    # and back, by the command
         self.assertTrue(win[b"shown"])
+
+    def test_the_drawing(self):
+        """模拟界面 (/wk mirror, a floating panel of its own): the window drawn again from the tree's data alone, the
+        nodes at their rects scaled into the stage; the state machine's marks on it; the window drawn follows the mouse
+        unless a tab picks one. A node picked there shows its JSON in the 界面树"""
+        s = self.start()
+        s.lua.execute(b"WoWBridge = { Call = function(addon, name, args) __asked = { name = name, args = args } return '{}' end }")
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")
+        tree_win = s.g("WuxianKitUITree")
+        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "Mock UI: off")         # its switch on the 界面树
+        click(tree_win[b"mirror"])
+        s.run(1)
+        win = s.g("WuxianKitUIMirror")
+        self.assertTrue(win[b"shown"])
+        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "Mock UI: on")
+        sm = lambda: plain(tree_win[b"sm"][b"text"]).rsplit(": ", 1)[1]                # the 状态机's switch, too
+        self.assertEqual(sm(), "off")
+        click(tree_win[b"sm"])
+        self.assertEqual(sm(), "on")
+        click(s.g("WuxianKitStateDebugger")[b"close"])                               # closed on its own panel
+        self.assertEqual(sm(), "off")
+        tree, _ = self.panel(s)
+        scene = lambda: self.lua(s, "(function() local sc = WuxianKitUIMirror.scene() local out = { name = sc.rt and "
+                                    "sc.rt.name, s = sc.s, items = {} } for _, it in ipairs(sc.items) do out.items[#out.items "
+                                    "+ 1] = { ref = 'ui:' .. it.n.id, rect = { it.x, it.y, it.w, it.h } } end return out end)()")
+        def texts(layer):
+            return [plain(p[b"text"][b"text"] or b"") for p in py_rows(win[b"layers"]()[layer][b"pieces"])
+                    if p[b"text"][b"shown"]]
+        def rings():
+            return [py(p[b"e"][1][b"point"])[1:] for p in py_rows(win[b"layers"]()[b"mark"][b"pieces"]) if p[b"e"][1][b"shown"]]
+        sc = scene()
+        # the nodes guide.tree tells, in its order, each where the tree says, scaled into the stage (here 1:1, centred: 110 in)
+        self.assertEqual((sc["name"], sc["s"]), ("TestPanel", 1))
+        told = [n for n in tree["windows"][0]["nodes"] if n.get("rect") and not n.get("offscreen")]
+        self.assertEqual([i["ref"] for i in sc["items"]], [n["ref"] for n in told])
+        ok = [n for n in told if n.get("text") == "OK"][0]
+        self.assertEqual([i["rect"] for i in sc["items"] if i["ref"] == ok["ref"]][0], [130, 258, 80, 22])
+        drawn = texts(b"base")
+        for part in ("OK", "[x] Usable only", "9g 22s 0c || Sword 1", "Linen Cloth"):
+            self.assertIn(part, drawn)
+        self.assertNotIn("psst", " ".join(drawn))
+        self.assertIn("TestPanel", plain(win[b"head"][b"text"]))
+        # the mouse over a drawn node: framed on the stage and on the screen, its words below
+        self.assertEqual("ui:%d" % self.lua(s, "WuxianKitUIMirror.StageAt(130, 265)"), ok["ref"])
+        self.assertIn([130 - 1, -(258 - 1)], rings())
+        self.assertIn("OK", plain(win[b"detail"][b"text"]))
+        self.assertIn([120, 526, 80, 22], [py(m[b"rect"]) for m in py_rows(tree_win[b"marks"][b"list"]) if m[b"shown"]])
+        win[b"stage"][b"scripts"][b"OnMouseUp"](win[b"stage"], b"LeftButton")      # picked: its JSON
+        self.assertEqual(py(s.g("__asked")), {"name": "guide.node", "args": {"ref": ok["ref"]}})
+        self.lua(s, "WuxianKitUIMirror.StageAt(-1, -1)")
+        # the state machine's slots: the hovered node white, the edit box with the keyboard green; the tooltip by the
+        # window drawn over it, its lines; the slots in words
+        search = [n for n in told if n.get("role") == "edit"][0]
+        s.lua.execute(f"local st = WuxianKit.UITree.state st.hover = {{ ref = '{ok['ref']}', path = 'TestPanelOK', "
+                      f"window = 'TestPanel' }} st.focus = {{ path = '{search['path']}' }} "
+                      f"st.tooltip = {{ kind = 'Item', id = 2589, lines = {{ 'Linen Cloth', 'Sell Price:\\t13c' }}, "
+                      f"rect = {{ 300, 300, 150, 60 }} }}".encode())
+        s.lua.execute(b"WuxianKitUIMirror.Redraw()")
+        marks = rings()
+        self.assertIn([130 - 1, -(258 - 1)], marks)                                 # hover
+        x, y = search["rect"][0] - 100 + 110, search["rect"][1] - 268
+        self.assertIn([x - 1, -(y - 1)], marks)                                     # focus
+        self.assertIn("Linen Cloth\nSell Price:  13c", texts(b"top"))
+        head = plain(win[b"head"][b"text"])
+        for part in ("hover " + ok["ref"], "tooltip Item 2589 Linen Cloth", "focus"):
+            self.assertIn(part, head)
+        s.lua.execute(b"local st = WuxianKit.UITree.state st.hover, st.focus, st.tooltip = false, false, false")
+        # another window opened: the newest is drawn, until the mouse stays in another; a tab picks one (自动: none)
+        click(py_rows(win[b"tabs"])[0])
+        s.lua.execute(b"OtherWindow:Show()")
+        s.run(1)
+        self.assertEqual(scene()["name"], "OtherWindow")
+        s.lua.execute(b"WuxianKit.UITree.state.hover = { ref = 'ui:1', path = 'TestPanelOK', window = 'TestPanel' } "
+                      b"WuxianKitUIMirror.Redraw() WuxianKit.UITree.state.hover = false WuxianKitUIMirror.Redraw()")
+        self.assertEqual(scene()["name"], "TestPanel")                              # the last one stayed in
+        tabs = [t for t in py_rows(win[b"tabs"]) if t[b"shown"]]
+        self.assertEqual([plain(t[b"text"]) for t in tabs], ["auto", "OtherWindow", "TestPanel"])
+        click(tabs[1])
+        self.assertEqual(scene()["name"], "OtherWindow")
+        self.assertEqual(py(s.g("__asked")), {"name": "guide.tree", "args": {"window": "OtherWindow"}})
+        click(tabs[0])
+        self.assertEqual(scene()["name"], "TestPanel")
+        # closed, the 界面树 still watches; both closed, the watching stops
+        click(win[b"close"])
+        self.assertFalse(win[b"shown"])
+        self.assertTrue(self.lua(s, "WuxianKit.UITree.watch.on"))
+        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "Mock UI: off")
+        click(tree_win[b"close"])
+        self.assertFalse(self.lua(s, "WuxianKit.UITree.watch.on"))
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"mirror")                                  # and back, by the command
+        self.assertTrue(win[b"shown"])
+        self.assertTrue(self.lua(s, "WuxianKit.UITree.watch.on"))
+
+    def test_the_json_parts(self):
+        """the JSON pane's marks: a key's value, the node holding a ref (braces in strings are text), laid out or not"""
+        s = self.start()
+        j = ('{"ok":true,"result":{"windows":[{"name":"A","nodes":[{"ref":"ui:1","text":"x}]"},'
+             '{"ref":"ui:12","rect":[1,2,3,4]}]}],"menu":{"open":true},"seq":7}}')
+        s.lua.globals()[b"__j"] = j.encode()
+        D = "WuxianKit.UITree.Debug"
+        span = lambda code, text: (lambda ab: text[ab[0] - 1:ab[1]])(s.lua.eval(code.encode()))
+        self.assertEqual(span(f"{D}.Holding(__j, 'ui:12')", j), '{"ref":"ui:12","rect":[1,2,3,4]}')
+        self.assertEqual(span(f"{D}.Holding(__j, 'ui:1')", j), '{"ref":"ui:1","text":"x}]"}')
+        self.assertEqual(span(f"{D}.Span(__j, 'menu')", j), '"menu":{"open":true}')
+        self.assertEqual(span(f"{D}.Span(__j, 'seq')", j), '"seq":7')
+        pretty = self.lua(s, f"{D}.Pretty(__j)")
+        self.assertEqual(re.sub(r"\s", "", pretty), j.replace(" ", ""))               # whitespace only
+        s.lua.globals()[b"__p"] = pretty.encode()
+        self.assertEqual(re.sub(r"\s", "", span(f"{D}.Span(__p, 'menu')", pretty)), '"menu":{"open":true}')
+        self.assertEqual(re.sub(r"\s", "", span(f"{D}.Holding(__p, 'ui:12')", pretty)), '{"ref":"ui:12","rect":[1,2,3,4]}')
+        self.assertIsNone(self.lua(s, f"{D}.Holding(__j, 'ui:2')"))
 
     def test_the_state_debugger(self):
         """/wk sm: the slots, the stream with what moved each item, and the JSON asked of WoWBridge.Call as the App's is"""
@@ -316,6 +484,15 @@ class Tree(unittest.TestCase):
         seq = self.lua(s, "WuxianKit.UITree.seq")
         s.lua.execute(f"WuxianKit.UITree:Review('unwanted', {seq})".encode())
         self.assertEqual(self.call(s, "guide.reviews")["reviews"][0]["item"]["by"], "Menu.OpenMenu")
+        # 界面读取: the watching and each window read; a window picked there: its guide.tree, brief
+        self.assertIn("watching", plain(win[b"readLine"][b"text"]))
+        read = py_rows(win[b"readRows"])[0]
+        self.assertEqual(plain(read[b"cols"][1][b"text"]), "TestPanel")
+        self.assertRegex(plain(read[b"text"][b"text"]), r"^\d+ nodes · ")
+        click(read)
+        s.run(1)
+        last = py(s.g("__calls"))[-1]
+        self.assertEqual((last["name"], last["args"]), ("guide.tree", {"window": "TestPanel", "brief": True}))
         # the panel is none of the tree's windows
         self.assertNotIn("WuxianKitStateDebugger", [w["name"] for w in self.call(s, "guide.tree")["windows"]])
         click(win[b"close"])

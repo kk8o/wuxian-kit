@@ -53,7 +53,7 @@ WuxianKit/
       Api.lua              kit.app.*、kit.apps、状态、事件 kit.app
       Report.lua           上报：kit.app.report、存下的上报、ext:OnReport
   Extensions/<名称>/        零件：<名称>.lua 等代码、AGENT.md、可选 skills/
-  Extensions/Guide/        界面指引；其中 Tree.lua、Adapters.lua、Inspector.lua 是界面树（第 17 节）
+  Extensions/Guide/        界面指引；其中 Tree.lua、Changes.lua、State.lua、Adapters.lua 是界面树，Dom.lua、Debugger.lua 是它的调试面板（第 17 节）
   Extensions/Route/        系统扩展「任务指引」（第 13 节）
     Route.lua              接口 Route:Provide、来源 route、状态面 route、选择提供者
     Native.lua             内置提供者「游戏自带」
@@ -242,7 +242,7 @@ ext:Source(name, spec) -> source
 | `chat` | 聊天（`chat`） | 频道：`guild`、`officer`、`party`、`raid`、`instance`、`whisper`、`say`、`yell`、`channel`、`community`，或 `*` | 聊天消息的拷贝（见下） |
 | `game` | 游戏动态（`game`） | 主题（`combat`、`aura`、`growth`、`quest`、`travel`、`guild`）、kind（如 `quest.turnin`）或 `*` | `{ kind, topic, data, time }`（第 11 节） |
 | `route` | 任务指引（`route`） | `step`、`progress`、`arrive`、`done` 或 `*` | `{ kind, data, time }`，kind 是 `route.<what>`（第 13 节） |
-| `ui` | 界面指引（`guide`） | 槽名（`soft`、`interaction`、`windows`、`menu`、`popup`、`focus`、`cursor`、`message`、`input`、`nodes`、`wait`）或 `*` | 转换记录的一条 `{ seq, t, slot, ... }`（第 17 节） |
+| `ui` | 界面指引（`guide`） | 槽名（`soft`、`interaction`、`windows`、`menu`、`popup`、`focus`、`cursor`、`hover`、`tooltip`、`message`、`input`、`nodes`、`wait`）或 `*` | 转换记录的一条 `{ seq, t, slot, ... }`（第 17 节） |
 
 覆盖：`chat:*` 覆盖各频道；`game:*` 覆盖各主题和 kind，`game:<主题>` 覆盖它的 kind；`route:*` 覆盖各 what；`ui:*` 覆盖各槽。
 
@@ -313,7 +313,7 @@ ext:Facet(name, spec) -> facet
 | `group` | 角色信息（`sense`） | `size`、`kind`（`solo`、`party`、`raid`）、`instance`、`instanceType` |
 | `route` | 任务指引（`route`） | `provider`、`guide`、`key`、`goals`（精简）、`since`；没有当前步时没有（第 13 节） |
 | `today` | 游戏动态（`game`） | `date`、`levels`、`quests`、`kills`、`deaths`、`xp`、`zones`（第 11 节） |
-| `ui` | 界面指引（`guide`） | `seq`、`soft`、`interaction`、`windows`、`menu`、`popup`、`focus`、`cursor`（`T:State()`，第 17 节） |
+| `ui` | 界面指引（`guide`） | `seq`、`soft`、`interaction`、`windows`、`menu`、`popup`、`focus`、`cursor`、`hover`、`tooltip`（`T:State()`，第 17 节） |
 
 别的插件登记状态面：
 
@@ -999,7 +999,9 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 |---|---|
 | `Tree.lua` | 遍历、节点、窗口的认定、遮挡、快照与查找、跟踪；能力 `guide.tree`、`guide.find`，事件 `guide.ui`，选项 `watch`、`poll` |
 | `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱、商人 |
-| `Inspector.lua` | 调试窗口；选项 `inspector`、命令 `/wk tree` |
+| `Debug.lua` | 两个调试面板共用的部件：JSON 区、屏幕框、列表行、底衬 |
+| `Dom.lua` | 界面树面板与模拟界面（可视化 UI DOM）；选项 `inspector`、`mirror`，命令 `/wk tree`、`/wk mirror` |
+| `Debugger.lua` | 状态机调试；选项 `smdebug`、命令 `/wk sm` |
 
 ### 节点
 
@@ -1054,7 +1056,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | 做什么 | 被问到时把打开的窗口读一遍 | 鼠标按下、松开各读一次，另每隔 `poll` 秒读一次，有变化才通知 |
 | 开销 | 没人问就没有 | 每次几毫秒（拍卖行满屏约 8 毫秒） |
 | 入口 | `T:Snapshot`、`T:Find`；`guide.tree`、`guide.find` | `T:Subscribe`；事件 `guide.ui` |
-| 何时开 | 一直可用 | 选项 `watch` 开着、调试窗口显示着，或 Agent 用 `guide.tree { watch = 秒 }` 要了一段时间 |
+| 何时开 | 一直可用 | 选项 `watch` 开着、调试面板显示着，或 Agent 用 `guide.tree { watch = 秒 }` 要了一段时间 |
 
 跟踪时变化按「一次操作」累计：鼠标按下算一次新操作的开始，之后各个根的新增、消失、改变都记在这次操作名下，直到下一次按下。一次点击会同时改几个根（面板、弹出的菜单、它打开的窗口），所以不是「最后一次读取为准」。交给 Agent 的 `change` 事件每个窗口攒半秒发一次。
 
@@ -1076,7 +1078,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | `T:Subscribe(fn)` | 跟踪期间 `fn(kind, info)`：`open` / `close` `{ window, name }`、`menu` `{ open }`、`change` `{ window, name, view }`、`op` `{ n, clicked }` |
 | `T:Hold(who, on)`、`T:Lease(seconds)` | 要求跟踪：`who` 持有期间；从现在起若干秒 |
 | `T:Adapter(name, fn)` | 登记一个面板适配器，见下 |
-| `T:Skip(frame)` | 这个 frame 和它里面的不进树（指引自己的高亮、说明、调试窗口） |
+| `T:Skip(frame)` | 这个 frame 和它里面的不进树（指引自己的高亮、说明、调试面板与屏幕框） |
 
 `T.VERSION` 是快照的版本号（现在是 1）：字段的意思变了才加。
 
@@ -1094,7 +1096,7 @@ end)
 - 按登记的先后问，第一个有答复的算数。
 - 只读，不改任何东西；`data` 里只放数字、字符串、布尔。
 - 现有的：`bag`（格子按钮的 `GetBagID` + `GetID` → `C_Container.GetContainerItemInfo`）、`auction`（行上的 `rowData`）、`mail`（`MailItem<n>` → `GetInboxHeaderInfo`，`OpenMailAttachmentButton<n>` → `GetInboxItem`，`SendMailAttachment<n>` → `GetSendMailItem`）、`unit`（头像的 `.unit` → `UnitName`、`UnitGUID`、`UnitLevel`、`UnitClass`）、`action`（按钮的 `.action` → `GetActionInfo`、`C_Spell.GetSpellName` / `C_Item.GetItemNameByID` / `GetActionText`，按键取 `GetBindingKey(按钮的 commandName)`）、`stance`（`GetShapeshiftFormInfo`）、`bagbar`（背包栏按钮的 `GetBagID` → `C_Container`，排在 `bag` 前面）、`merchant`（`MerchantItem<n>`：图标按钮的 `GetID` 是货物序号 → `C_MerchantFrame.GetItemInfo`、`GetMerchantItemID`，货币与物品花费取 `GetMerchantItemCostItem`；购回页与 `MerchantBuyBackItem` → `GetBuybackItemInfo`；`usable`、`purchasable` 照游戏给的值写，只在为否时出现）。
-- 没有适配器的面板也能读：控件、文字、位置、状态都有，只是图标背后的内容没有。新面板先看调试窗口里缺什么，再补适配器。
+- 没有适配器的面板也能读：控件、文字、位置、状态都有，只是图标背后的内容没有。新面板先在界面树面板里看缺什么，再补适配器。
 
 没有适配器也成立的两条通用规则：没有文字的按钮，把它子节点的文字拼成它的文字，算一行；金、银、铜三个兄弟节点合成一个价格。
 
@@ -1108,7 +1110,9 @@ end)
 | `guide.highlight`、`note`、`tour` 的 `frame` | 除了全局名和路径，还可以写 `ui:<id>` |
 | 选项 `watch` | 持续跟踪界面，默认关 |
 | 选项 `poll` | 检查间隔，0.2–2 秒，默认 0.3 |
-| 选项 `inspector`、`/wk tree`、页面按钮 | 调试窗口 |
+| 选项 `inspector`、`/wk tree`、页面按钮 | 界面树面板 |
+| 选项 `mirror`、`/wk mirror`、页面按钮 | 模拟界面 |
+| 选项 `smdebug`、`/wk sm`、页面按钮 | 状态机调试 |
 
 ### 第二版接口（v2：状态槽、转换记录、节点事实）
 
@@ -1124,7 +1128,7 @@ end)
 | `Adapters.lua` | 面板适配：图标背后的游戏编号与原始值；常驻界面的登记 |
 | `Guide.lua` | 指给玩家看：高亮、提示、导览、地图标记，回执 |
 
-载入顺序：`Guide.lua`、`Tree.lua`、`Changes.lua`、`State.lua`、`Adapters.lua`、`Inspector.lua`。
+载入顺序：`Guide.lua`、`Tree.lua`、`Changes.lua`、`State.lua`、`Adapters.lua`、`Debug.lua`、`Dom.lua`、`Debugger.lua`。
 
 #### 约定
 
@@ -1140,22 +1144,24 @@ end)
 |---|---|---|
 | `soft` | `{ name?, kind, id?, cursor?, ready?, secret? }`，即 `T:Interact()` | `PLAYER_SOFT_INTERACT_CHANGED` |
 | `interaction` | `{ type, code, unit = { guid?, name?, kind?, id? } }`：`type` 是 `Enum.PlayerInteractionType` 里的名字（`Merchant`），`code` 是数字 | `PLAYER_INTERACTION_MANAGER_FRAME_SHOW / HIDE`（参数是类型）；对方读 `npc` 单位 |
-| `windows` | 开着的已登记窗口，先开的在前：`{ { name, interaction?, area?, esc, tab? } }`；没有窗口是空表 | 已登记窗口的 `OnShow` / `OnHide`（`HookScript`）；`PanelTemplates_SetTab` 挂钩（页签） |
+| `windows` | 开着的已登记窗口，先开的在前：`{ { name, interaction?, area?, esc, tab?, state? } }`；没有窗口是空表。`state` 是窗口自己的选择，即它的 `T:Panel` 读到的（拍卖行：`category`、`categoryNames`、`search`、`filters`、等级、`display`），和 `guide.tree` 窗口的 `state` 是同一份 | 已登记窗口的 `OnShow` / `OnHide`（`HookScript`）；`PanelTemplates_SetTab` 挂钩（页签）；选择没有事件，有 `T:Panel` 的窗口在这些时候重读：鼠标键松开后的下一帧（`GLOBAL_MOUSE_UP`）、输入栏失去焦点、开着时每秒一次（`poll`）、问 `guide.state` 时。玩家在这个窗口的输入栏里打字时不读（每个字都会是一条），失去焦点时再读 |
 | `menu` | `{ open = true }` 或 `false` | 菜单管理器的 `OpenMenu`、`OpenContextMenu`、`CloseMenu`、`CloseMenus` 挂钩，再问 `GetOpenMenu` |
 | `popup` | `{ which, text? }`：`StaticPopup1–4` 里最上面显示着的那个（`which` 是它的种类名） | `StaticPopup<n>` 的 `OnShow` / `OnHide` |
 | `focus` | `{ path }`：有键盘焦点的输入栏 | 已登记窗口里输入栏的 `OnEditFocusGained / Lost`（窗口第一次显示时挂上） |
 | `cursor` | `{ type, id? }`：鼠标上拿着的东西（`GetCursorInfo` 的头两个值） | `CURSOR_CHANGED` |
+| `hover` | 鼠标停在界面上：`{ path, ref?, window? }`（`ref` 是 `ui:<id>`，`window` 是它所在的窗口）；停在世界里：`{ world = true, unit }`（`mouseover` 单位，没有单位就是 `false`） | 只在跟踪开着时读：每 0.1 秒问 `GetMouseFoci`，同一个框体停满 0.15 秒才记（划过去的不记）；跟踪关了记一条 `false`（`by` 是 `watch off`） |
+| `tooltip` | 游戏的提示框 `GameTooltip`：`{ owner?（它说的那个框体的路径）, kind?（`Enum.TooltipDataType` 里的名字：`Item`、`Spell`、`Unit` …）, id?, unit? = { kind, id }, lines（每行的文字，右半边在制表符后，至多 30 行）, rect?（`{ x, y, w, h }`，像素，同树的 rect）, secret? }` | `GameTooltip:Show` 挂钩与 `TooltipDataProcessor` 的回调；停满 0.15 秒才读（一个提示框由几次调用拼成；鼠标扫过人群或背包时每帧换一个，只记停下的那个）；`OnHide` 记 `false` |
 
 - 「已登记窗口」：`UIPanelWindows`、`UISpecialFrames` 里的框体名，`ContainerFrame1–13`，`T:Window` 登记的；按需载入的界面（拍卖行等）在 `ADDON_LOADED` 时补挂。
 - 内置对照表（框体 → 交互类型）：`MerchantFrame` Merchant、`MailFrame` / `OpenMailFrame` MailInfo、`AuctionHouseFrame` Auctioneer、`BankFrame` Banker、`GuildBankFrame` GuildBanker、`ClassTrainerFrame` Trainer、`TaxiFrame` / `FlightMapFrame` TaxiNode、`GossipFrame` Gossip、`QuestFrame` QuestGiver、`TradeFrame` TradePartner、`StableFrame` StableMaster。
 - 加载与 `PLAYER_ENTERING_WORLD` 时按现状算出各槽（交互逐类问 `C_PlayerInteractionManager.IsInteractingWithNpcOfType`），这一次不记转换。
 - 每次变化调 `T:Push(slot, from, to, extra)`；窗口槽每个窗口一条：`T:Push("windows", 旧值或 false, 新值或 false, { name = 名字 })`，页签变了也是一条。
 - 扩展重新启用时按现状重算（不记转换）；关着时各槽停在关前的值，能力不答。
-- 已知的限制：新式页签（`TabSystem`，如专业面板）不走 `PanelTemplates_SetTab`，换页签听不到；`focus` 只挂已登记窗口第一次显示时就有的输入栏；`popup` 取最后显示、仍开着的那个。
+- 已知的限制：新式页签（`TabSystem`，如专业面板）不走 `PanelTemplates_SetTab`，换页签听不到；`focus` 只挂已登记窗口第一次显示时就有的输入栏；`popup` 取最后显示、仍开着的那个；`tooltip` 只读 `GameTooltip`（物品比较用的 `ShoppingTooltip`、别的插件自己的提示框不读）；窗口的选择只有带 `T:Panel` 的窗口有（现在只有拍卖行），别的插件改了它要等下一次重读（至多 1 秒）才记。
 
 | 接口 | 作用 |
 |---|---|
-| `T:State()` | `{ seq, soft, interaction, windows, menu, popup, focus, cursor }` |
+| `T:State()` | `{ seq, soft, interaction, windows, menu, popup, focus, cursor, hover, tooltip }` |
 | `T:Player()` | 玩家此刻的位置与朝向，问时现读（不是槽：一走就变，游戏也没有事件）：`{ map?, zone?, subzone?, x?, y?（地图的 0–100，和地图上显示的一样）, facing?（弧度，0 朝北、向左转增大，即 `GetPlayerFacing`）, world? = { x（向北）, y（向西）, map }（码，`UnitPosition`）, speed?（码/秒）, moving, mounted, flying, swimming, instance? }`。副本里游戏会藏起一部分，藏起的不给 |
 | `T:Soft()`、`T:Interaction()` | 两个槽的值 |
 | `T:Window(name, info)` | 把一个框体登记为窗口：`info = { interaction?, esc? }`；第三方插件的面板也能进 |
@@ -1179,7 +1185,7 @@ end)
 | 来源 `ui` | 应用 `hear` 写 `ui:<槽>`（`ui:interaction`、`ui:windows`、`ui:message`……） |
 | 状态面 `ui` | 应用 `see` 读 `T:State()` |
 
-条件 `cond`（几项同时给就都要成立）：`interaction = "Merchant" / true / false`；`soft = true / false / "名字"`；`window = "框体名"`（开着），可另带 `tab = n`；`closed = "框体名"`；`menu = true / false`；`popup = true / false / "种类名"`；`focus = "路径" / true / false`；`cursor = true / false / "类型"`；`message = "error" / "info" / true`（之后出现一条）；`any = { 条件, ... }`（其一成立）。
+条件 `cond`（几项同时给就都要成立）：`interaction = "Merchant" / true / false`；`soft = true / false / "名字"`；`window = "框体名"`（开着），可另带 `tab = n`、`state = { 字段 = 值 }`（选择里给出的字段都相同；表只比给出的那几项，列表就是前几项：`{ categoryNames = { "武器" } }` 在「武器」下的任何一类都成立）；`closed = "框体名"`；`menu = true / false`；`popup = true / false / "种类名"`；`focus = "路径" / true / false`；`cursor = true / false / "类型"`；`hover = "路径" / true / false`（跟踪开着时）；`tooltip = true / false / "种类名" / 编号`；`message = "error" / "info" / true`（之后出现一条）；`any = { 条件, ... }`（其一成立）。
 
 #### 节点（`Tree.lua`）
 
@@ -1217,9 +1223,27 @@ end)
 - 光框加粗加亮，动作条按钮这种小框也看得清。
 - `guide.clear` → `{ highlights, notes, tour, pin }`：清掉的个数，或 `true` / `false`。
 
-### 调试窗口
+### 界面树面板（Dom.lua，`/wk tree`）
 
-把读到的东西原样列给玩家看，用来核对树对不对：每个打开的窗口一段（当前的在前，弹出菜单在最上），滚轮翻页，不因为长而省略。每段依次是：这次操作带来的变化、可操作的控件（这次新出现的排最前，被挡住的只报个数）、新出现的文字、列表的行（带数据与位置）。显示期间保持跟踪。标题栏的「状态机」按钮开关状态机调试。
+可视化的 UI DOM：Agent 读到的界面，人一边操作一边对照。面板背景透明，底衬浓淡可调，只读，不经链路；显示期间保持跟踪。
+
+- 节点树：顺序同 `guide.tree`：弹出菜单、窗口（新开的在前）、常驻界面（HUD，默认收起）。每个窗口下是它的节点，按树的先后、按层缩进；默认只列 `guide.tree` 默认会给的节点（`T.Telling`，每个窗口 80 个，多出的报个数），也就是 Agent 不带参数时拿到的那些。「节点：全部」列出读到的每个框体（同 `full`，至多 400）。窗口行显示列出数 / 读到数与读一次的毫秒数；节点行显示角色、文字或 `label`、勾选与选中、不可用、被挡、读不到、屏幕外，以及像素位置；这次操作新出现的标 +，变了的标 ~。
+- 屏幕框：在树读到的 rect 上画框，按角色着色（按钮蓝、输入绿、勾选与滑块橙、行金、文字灰、被挡红，不可用的淡）。「框：选中」只框选中的窗口，「框：全部」框所有展开的窗口（至多 300 个），「框：关」只留选中与悬停。悬停一行，屏幕上框出它；选中的节点框粗金边、标 `ui:<id>`。框的位置用树读到的，不跟着真实框体走：树读错了，框就偏。
+- 拾取：铺一层接收鼠标的透明层，指到哪里就按 `guide.at` 的命中测试找到那个节点（列表里没有就取最近的、列出的祖先），节点树跟着展开、滚到那一行；左键选中，右键退出。这层只接玩家自己的点击，不向游戏转发。
+- JSON：没选时调 `guide.tree {brief = true}`；选窗口调 `guide.tree {window = 名字}`（参数和面板上的设置一致：`full`、`hud`）；选节点调 `guide.node {ref}`，或切到「JSON：窗口」看它所在窗口的 `guide.tree` 并高亮这个节点。和状态机调试一样经 `WoWBridge.Call`，标题写出调用和参数，方便原样重放。
+- 工具栏前两个是开关，「模拟界面：开 / 关」「状态机：开 / 关」，写着那个面板现在开没开；面板在自己那里关掉，这里也跟着变。
+
+### 模拟界面（Dom.lua，`/wk mirror`）
+
+一个单独的悬浮框（选项 `mirror`，位置存在 `uimirror`，底衬 `mirrorBack`），不占界面树面板。只用树的数据把一个窗口重新画出来，跟着操作实时更新（状态机每有一条变化、节点每变一次就重画，至多每 0.1 秒一次）。画面上缺什么，就是 Agent 拿不到什么，不用再一条条去问。和界面树面板各开各的，开着任一个都保持跟踪。
+
+- 画的是哪个窗口：上方页签选中的；选「自动」时画鼠标最后停留的窗口（状态槽 `hover` 的 `window`），新开一个窗口就先画它。界面树面板里选中了某个窗口的节点时，画那个窗口。
+- 节点：界面树面板列出的那些（`guide.tree` 默认给的，`节点：全部` 时全部），各自放在树读到的 rect 上，按比例缩进画布（至多 1:1，居中）。边框按角色着色、带文字或 `label`；勾选画 `[x]`，选中的行或按钮填金色，不可用的淡，被挡的红框；没有文字也没有 `label` 的控件画「?」，即 Agent 叫不出名字的东西；这次操作新出现的填绿、变了的填橙。
+- 窗口上方的东西：弹出菜单、确认框，以及 `tooltip` 槽（按它的 `rect`），在窗口旁边时画在窗口上面一层。
+- 状态标记：`hover` 指的节点白框，`focus` 的输入栏绿框，选中的节点金框；节点不在画面里就框最近的、画出来的祖先。
+- 画布上方两行字：第一行是窗口名、交互类型和窗口自己的选择（`guide.tree` 窗口的 `state`，逐个字段）；第二行是画不出来的槽：交互对象、菜单、确认框、焦点、鼠标上拿着的东西、悬停、提示框。
+- 鼠标移到画面里的一个节点：画面与游戏屏幕上同时框出它，下面两行写出它的 `ui:<id>`、类型、rect、文字和 `data`；左键选中，界面树面板开着时在那里显示它的 JSON。
+- 标题栏的「界面树」开关界面树面板。
 
 ### 状态机调试（Debugger.lua，`/wk sm`）
 
@@ -1230,7 +1254,9 @@ Agent 不向游戏发鼠标键盘，操作都由玩家来做；它看不看得�
 - 转换流：最新的在上，每条带来源 `by`，可以只看选中的槽，滚轮翻页。每条状态变化有「标错」（变错了、晚了、不该变）；面板下方的「漏了」用于游戏变了但没有槽记下的情况。标记存进 `guide.db.reviews`（最多 200 条），由 `guide.reviews` 交出去。
 - 等待：`T:Waits()` 列出进行中的等待；「试等」依次起一个 30 秒的等待（menu、popup、interaction、cursor、focus、menu 关）。
 - JSON：选中什么，就显示工坊 App 拿到的同一份文字。面板自己调 `WoWBridge.Call("WuxianKit", name, args)`，App 的数据调用在游戏里走的也是这个函数，所以一致是构造出来的。选槽调 `guide.state`，并高亮这个槽对应的那一段；选转换流的一条调 `guide.changes {since = seq - 1, slots = {slot}}`；选等待调 `guide.waits`。显示字节数，「排版」只加空白。没有 WoWBridge 时只提示，不显示 JSON。
+- 界面读取：跟踪开没开、谁持有、检查间隔、常驻界面合计读几毫秒；第几次操作、这次点了什么；每个在读的窗口（菜单在前，再新开的在前，当前窗口标金）的节点数、读一次的毫秒数、这次操作 +新 -消失 ~改变，以及最后一次变化之后的序号（`guide.tree` 的 `since` 用它）。选一个窗口调 `guide.tree {window, brief = true}`，并在屏幕上框出它。节点本身看界面树面板。
 - 屏幕对照：在树读到的 rect 上框出选中的槽所指的东西：windows 框窗口，interaction 框对应的窗口，menu 框菜单，popup 框确认框，focus 框输入框；input 条目在点击处画一个小框。
+- 标题栏的「界面树」开关界面树面板。
 
 ### 隐私与边界
 

@@ -4,51 +4,56 @@
 -- and at the bottom the JSON 无限工坊's App gets for what is picked: the panel asks WoWBridge.Call itself, the same call
 -- the App's goes through, so it is the same text, not a copy made to look like it. On the screen it frames what the
 -- picked slot is about (a window, the confirm dialog, the box with the keyboard, the menu), where the tree says it is.
--- A person marks a wrong move (T:Review): guide.reviews hands the marks on. It only reads: nothing here clicks.
--- /wk sm, the button beside 界面树, or the option.
+-- A person marks a wrong move (T:Review): guide.reviews hands the marks on. 界面读取 is the watching's own account (who
+-- holds it, the operation the last mouse press began and what it clicked, each window read: its nodes, how long the read
+-- took, what this operation brought; the HUD's reads together): a window picked there shows its guide.tree, brief. The
+-- nodes themselves are 界面树's (Dom.lua). It only reads: nothing here clicks. /wk sm, the button beside 界面树, or the
+-- option.
 local Kit = WuxianKit
 local S, C = Kit.Skin, Kit.Skin.C
 local T = Kit.UITree
+local W = T.watch
+local D = T.Debug
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
 	zhCN = { TITLE = "状态机调试", OPT = "状态机调试", OPT_HINT = "七个状态槽、转换流、等待，以及工坊 App 收到的 JSON。也可以用 /wk sm。",
-		HELP = "打开或关闭状态机调试", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", BACK = "底衬 %d%%",
+		HELP = "打开或关闭状态机调试", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", TREE = "界面树",
 		SLOTS = "状态条", STATES = "状态槽与消息", GRAPH = "状态图 · %s", STREAM = "转换流", ALL = "全部", ONLY = "只看 %s", WAITS = "等待",
-		TRY = "试等", MISSED = "漏了", JSON = "JSON · %s · %d 字节", NO_WB = "没有 WoWBridge：工坊 App 收不到数据，这里也没有 JSON。",
-		PRETTY = "排版", RAW = "原文", MARK = "标错", WRONG = "变错了", LATE = "晚了", UNWANTED = "不该变",
+		TRY = "试等", MISSED = "漏了", MARK = "标错", WRONG = "变错了", LATE = "晚了", UNWANTED = "不该变",
 		MARKED = "已标 %d 条", NOW = "刚刚", AGO = "%d 秒前", READ_NOW = "现读", NO_WAITS = "没有进行中的等待",
 		WAIT_ROW = "#%d %s · 已等 %.0f / %d 秒", TRY_HINT = "试等：选一个条件，30 秒内成立就会出现在转换流里",
 		NONE_SEEN = "这次还没变过", MISSED_DONE = "已记下：在 #%d 漏了一次变化", MARK_DONE = "已标 #%d：%s",
-		PLAYER = "player" },
+		PLAYER = "player", READ = "界面读取", WATCH_ON = "监视 开", WATCH_OFF = "监视 关", HOLDERS = "持有 %s", POLL = "每 %.1f 秒",
+		HUD = "HUD %d 个 · %.1f 毫秒", OP = "第 %d 次操作", CLICKED = "点了 %s", NO_OP = "还没有点击", READS = "%d 节点 · %.1f 毫秒",
+		SINCE_OP = "本次操作 +%d -%d ~%d", MARKED_AT = "改于 #%d", NO_READ = "没有在读的窗口" },
 	enUS = { TITLE = "State machines", OPT = "State machines", OPT_HINT = "The seven state slots, the change stream, the "
 			.. "waits, and the JSON 无限工坊's App gets. Also /wk sm.",
-		HELP = "open or close the state machines' debugger", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", BACK = "back %d%%",
+		HELP = "open or close the state machines' debugger", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", TREE = "UI tree",
 		SLOTS = "Slots", STATES = "slots and messages", GRAPH = "Graph · %s", STREAM = "Changes", ALL = "all", ONLY = "only %s", WAITS = "Waits",
-		TRY = "Try a wait", MISSED = "Missed", JSON = "JSON · %s · %d bytes", NO_WB = "No WoWBridge: the App gets nothing, and there is no JSON here.",
-		PRETTY = "Pretty", RAW = "Raw", MARK = "Mark", WRONG = "wrong", LATE = "late", UNWANTED = "unwanted",
+		TRY = "Try a wait", MISSED = "Missed", MARK = "Mark", WRONG = "wrong", LATE = "late", UNWANTED = "unwanted",
 		MARKED = "%d marked", NOW = "now", AGO = "%ds ago", READ_NOW = "read now", NO_WAITS = "no wait under way",
 		WAIT_ROW = "#%d %s · %.0f / %d s", TRY_HINT = "Try a wait: pick a condition; when it holds within 30 s it shows in the changes",
 		NONE_SEEN = "no change yet", MISSED_DONE = "noted: a change missed at #%d", MARK_DONE = "marked #%d: %s",
-		PLAYER = "player" },
+		PLAYER = "player", READ = "Reading the UI", WATCH_ON = "watching", WATCH_OFF = "not watching", HOLDERS = "held by %s",
+		POLL = "every %.1f s", HUD = "HUD %d · %.1f ms", OP = "operation %d", CLICKED = "clicked %s", NO_OP = "no click yet",
+		READS = "%d nodes · %.1f ms", SINCE_OP = "this operation +%d -%d ~%d", MARKED_AT = "changed #%d", NO_READ = "no window read" },
 }
 
 local floor, max, min = math.floor, math.max, math.min
 local isS = issecretvalue or function() return false end
 
-local W, ROW, PAD = 460, 16, 10
-local STATE_SLOTS = { "soft", "interaction", "windows", "menu", "popup", "focus", "cursor" }
-local BACKS = { 0, 0.3, 0.6, 0.85 }
-local GREY, GREEN, RED, GOLD, BLUE = "|cff9c9ea6", "|cff6fcf97", "|cfff28b82", "|cffd8a85a", "|cff7fb3e0"
+local WIDTH, HEIGHT, ROW, PAD = 460, 760, D.ROW, 10
+local STATE_SLOTS = { "soft", "interaction", "windows", "menu", "popup", "focus", "cursor", "hover", "tooltip" }
+local GREY, GREEN, RED, GOLD = "|cff9c9ea6", "|cff6fcf97", "|cfff28b82", "|cffd8a85a"
 
 local win
 local sel = { kind = "slot", slot = "interaction" }
 local mode = "state"                                -- the stream: state (the slots, messages, waits), slot (the picked one's), all
 local MODES = { "state", "slot", "all" }
 local IN_STATE = { soft = true, interaction = true, windows = true, menu = true, popup = true, focus = true, cursor = true,
-	message = true, wait = true }
-local pretty = false
-local dirty, refreshed = true, 0
+	tooltip = true, message = true, wait = true }
+local dirty = true
 local note, noteAt
 local Render
 local soon = false
@@ -70,21 +75,7 @@ end
 local stats = {}                                    -- slot -> { count, seq, at, seen = { label = order }, order = {labels}, moves = { "a>b" = n } }
 local flashes = {}                                  -- slot -> GetTime() of the last change
 
-local function Plain(s) return (tostring(s):gsub("|", "||")) end
-
-local function Short(s, n)
-	s = tostring(s)
-	local out, c = {}, 0
-	for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-		c = c + 1
-		if c > n then
-			out[#out + 1] = ".."
-			break
-		end
-		out[#out + 1] = ch
-	end
-	return table.concat(out)
-end
+local Plain, Short = D.Plain, D.Short
 
 -- a slot's value in a few words: what the graph calls a state
 local function Label(slot, v)
@@ -95,7 +86,16 @@ local function Label(slot, v)
 		local who = type(v.unit) == "table" and not v.unit.secret and v.unit.name
 		return tostring(v.type or v.code or "?") .. (who and (" · " .. who) or "")
 	elseif slot == "windows" then
-		return tostring(v.name or "?") .. (v.tab and (" tab " .. v.tab) or "")
+		local st, choice = v.state, nil
+		if type(st) == "table" then
+			local parts = {}
+			if type(st.categoryNames) == "table" then
+				for i, n in ipairs(st.categoryNames) do parts[i] = tostring(n) end
+			end
+			if type(st.search) == "string" and st.search ~= "" then parts[#parts + 1] = "\"" .. st.search .. "\"" end
+			if #parts > 0 then choice = table.concat(parts, " > ") end
+		end
+		return tostring(v.name or "?") .. (v.tab and (" tab " .. v.tab) or "") .. (choice and (" · " .. choice) or "")
 	elseif slot == "menu" then
 		return "open"
 	elseif slot == "popup" then
@@ -106,6 +106,16 @@ local function Label(slot, v)
 		return tostring(v.type or "?") .. (v.id and (" " .. tostring(v.id)) or "")
 	elseif slot == "soft" then
 		return tostring(v.secret and "<secret>" or v.name or v.kind or "?")
+	elseif slot == "hover" then
+		if v.world then
+			local u = type(v.unit) == "table" and v.unit or {}
+			return "world · " .. tostring(u.secret and "<secret>" or u.name or u.kind or "?")
+		end
+		return tostring(v.path or "?")
+	elseif slot == "tooltip" then
+		if v.kind then return tostring(v.kind) .. (v.id and (" " .. tostring(v.id)) or "") end
+		local first = type(v.lines) == "table" and v.lines[1]
+		return first and tostring(first):gsub("\t.*", "") or "shown"
 	end
 	return "{..}"
 end
@@ -148,147 +158,25 @@ end
 T:On("*", Heard)
 
 ------------------------------------------------------------------------------------------------------------------------
--- the JSON the App gets: WoWBridge.Call, the call its own requests go through
+-- the JSON the App gets (Debug.lua's pane asks WoWBridge.Call, the call its own requests go through)
 
-local function Bridge(name, args)
-	local wb = WoWBridge
-	if type(wb) ~= "table" or type(wb.Call) ~= "function" then return nil end
-	local ok, text = pcall(wb.Call, "WuxianKit", name, args or {})
-	if ok and type(text) == "string" then return text end
-end
-
--- the end of the JSON value that starts at i (an object, an array, a string, or a word / number)
-local function ValueEnd(s, i)
-	local c = s:sub(i, i)
-	if c == '"' then
-		local j = i + 1
-		while j <= #s do
-			local d = s:sub(j, j)
-			if d == "\\" then j = j + 2 elseif d == '"' then return j else j = j + 1 end
-		end
-		return #s
-	elseif c == "{" or c == "[" then
-		local depth, j, inStr = 0, i, false
-		while j <= #s do
-			local d = s:sub(j, j)
-			if inStr then
-				if d == "\\" then j = j + 1 elseif d == '"' then inStr = false end
-			elseif d == '"' then
-				inStr = true
-			elseif d == "{" or d == "[" then
-				depth = depth + 1
-			elseif d == "}" or d == "]" then
-				depth = depth - 1
-				if depth == 0 then return j end
-			end
-			j = j + 1
-		end
-		return #s
-	end
-	local e = s:find("[,}%]]", i)
-	return e and e - 1 or #s
-end
-
--- where `"key":value` sits in s (1-based, inclusive), the first one
-local function Span(s, key)
-	local a, b = s:find('"' .. key .. '":', 1, true)
-	if not a then return end
-	return a, ValueEnd(s, b + 1)
-end
-
--- whitespace only: the same text, laid out
-local function Pretty(s)
-	local out, depth, inStr, i = {}, 0, false, 1
-	local function nl() out[#out + 1] = "\n" .. ("  "):rep(depth) end
-	while i <= #s do
-		local c = s:sub(i, i)
-		if inStr then
-			out[#out + 1] = c
-			if c == "\\" then
-				out[#out + 1] = s:sub(i + 1, i + 1)
-				i = i + 1
-			elseif c == '"' then
-				inStr = false
-			end
-		elseif c == '"' then
-			inStr = true
-			out[#out + 1] = c
-		elseif c == "{" or c == "[" then
-			local close = c == "{" and "}" or "]"
-			if s:sub(i + 1, i + 1) == close then
-				out[#out + 1] = c .. close
-				i = i + 1
-			else
-				out[#out + 1] = c
-				depth = depth + 1
-				nl()
-			end
-		elseif c == "}" or c == "]" then
-			depth = depth - 1
-			nl()
-			out[#out + 1] = c
-		elseif c == "," then
-			out[#out + 1] = c
-			nl()
-		elseif c == ":" then
-			out[#out + 1] = ": "
-		else
-			out[#out + 1] = c
-		end
-		i = i + 1
-	end
-	return table.concat(out)
-end
-
--- what the picked thing is, as the App would ask for it: (name, args, key to mark)
+-- what the picked thing is, as the App would ask for it: (name, args, the part to mark)
 local function Asked()
 	if sel.kind == "item" then
 		return "guide.changes", { since = sel.seq - 1, slots = { sel.slot } }, nil
 	elseif sel.kind == "wait" then
 		return "guide.waits", {}, nil
+	elseif sel.kind == "window" then
+		if sel.menu then return "guide.tree", { brief = true, hud = false }, { key = "menu" } end
+		return "guide.tree", { window = sel.name, brief = true }, nil
 	end
-	return "guide.state", {}, sel.slot
+	return "guide.state", {}, { key = sel.slot }
 end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- on the screen: what the picked slot is about, framed where the tree says it is
 
-local boxes = {}
-
-local function Box(i)
-	local b = boxes[i]
-	if b then return b end
-	b = CreateFrame("Frame", nil, UIParent)
-	b:SetFrameStrata("TOOLTIP")
-	b:EnableMouse(false)
-	T:Skip(b)
-	b.edges = {}
-	for k = 1, 4 do
-		local t = b:CreateTexture(nil, "OVERLAY")
-		S.Fill(t, C.sky, 0.95)
-		b.edges[k] = t
-	end
-	b.edges[1]:SetPoint("TOPLEFT") b.edges[1]:SetPoint("TOPRIGHT") b.edges[1]:SetHeight(2)
-	b.edges[2]:SetPoint("BOTTOMLEFT") b.edges[2]:SetPoint("BOTTOMRIGHT") b.edges[2]:SetHeight(2)
-	b.edges[3]:SetPoint("TOPLEFT") b.edges[3]:SetPoint("BOTTOMLEFT") b.edges[3]:SetWidth(2)
-	b.edges[4]:SetPoint("TOPRIGHT") b.edges[4]:SetPoint("BOTTOMRIGHT") b.edges[4]:SetWidth(2)
-	b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	b.tag:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 0, 2)
-	S.Ink(b.tag, C.sky)
-	boxes[i] = b
-	return b
-end
-
--- a rect of game window pixels (top left) as UIParent's units
-local function Put(b, x, y, w, h, tag)
-	local _, physH = GetPhysicalScreenSize()
-	local u = UIParent:GetEffectiveScale() * physH / 768
-	b:ClearAllPoints()
-	b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / u, (physH - y) / u)
-	b:SetSize(max(4, w / u), max(4, h / u))
-	b.tag:SetText(tag and Plain(Short(tag, 40)) or "")
-	b:Show()
-end
+local boxes = D.Boxes(30)
 
 local function FrameRect(f)
 	if type(f) ~= "table" or not T.Live(f) then return end
@@ -304,6 +192,10 @@ local function Frames()
 	end
 	local st = T.state or {}
 	local slot = sel.slot
+	if sel.kind == "window" then
+		add(sel.root, sel.name)
+		return out
+	end
 	if sel.kind == "item" then
 		local item
 		for _, it in ipairs(T:Changes(sel.seq - 1, { sel.slot }).items) do
@@ -331,81 +223,32 @@ local function Frames()
 		end
 	elseif slot == "focus" and st.focus then
 		add(T:Resolve(st.focus.path), st.focus.path)
+	elseif slot == "hover" and st.hover and st.hover.path then
+		add(T:Resolve(st.hover.path), st.hover.path)
+	elseif slot == "tooltip" and st.tooltip then
+		add(GameTooltip, "GameTooltip")
 	end
 	return out
 end
 
 local function Frame()
 	local list = (win and win:IsShown() and not win.folded) and Frames() or {}
-	for i, r in ipairs(list) do
-		if i > 8 then break end
-		Put(Box(i), r[1], r[2], r[3], r[4], r[5])
+	local n = min(#list, 8)
+	for i = 1, n do
+		local r = list[i]
+		boxes:Put(i, r[1], r[2], r[3], r[4], C.sky, 2, r[5])
 	end
-	for i = #list + 1, #boxes do boxes[i]:Hide() end
+	boxes:From(n + 1)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- the panel
 
--- rows of a list: columns of these widths (each a text of its own: the font is not of one width), then r.text for the
--- rest; meta: a text at the right end, of that width
-local function Rows(parent, n, height, onClick, cols, meta)
-	local rows = {}
-	for i = 1, n do
-		local r = CreateFrame("Button", nil, parent)
-		r:SetHeight(height or ROW)
-		r:SetPoint("TOPLEFT", 0, -(i - 1) * (height or ROW))
-		r:SetPoint("TOPRIGHT", 0, -(i - 1) * (height or ROW))
-		r.bg = r:CreateTexture(nil, "BACKGROUND")
-		r.bg:SetAllPoints()
-		r.bg:SetColorTexture(0, 0, 0, 0)
-		local x = 4
-		r.cols = {}
-		for k, w in ipairs(cols or {}) do
-			local c = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			c:SetPoint("LEFT", x, 0)
-			c:SetWidth(w - 4)
-			c:SetJustifyH("LEFT")
-			c:SetWordWrap(false)
-			r.cols[k] = c
-			x = x + w
-		end
-		if meta then
-			r.meta = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			r.meta:SetPoint("RIGHT", -4, 0)
-			r.meta:SetWidth(meta)
-			r.meta:SetJustifyH("RIGHT")
-			r.meta:SetWordWrap(false)
-			S.Ink(r.meta, C.muted)
-		end
-		r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		r.text:SetPoint("LEFT", x, 0)
-		r.text:SetPoint("RIGHT", meta and r.meta or r, meta and "LEFT" or "RIGHT", -4, 0)
-		r.text:SetJustifyH("LEFT")
-		r.text:SetWordWrap(false)
-		r:RegisterForClicks("LeftButtonUp")
-		r:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
-		rows[i] = r
-	end
-	return rows
-end
+local Rows, Heading, Small = D.Rows, D.Heading, D.Small
 
-local function Heading(parent, anchor, y)
-	local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y or -6)
-	S.Ink(fs, C.gold)
-	return fs
-end
-
-local function Small(parent, label, onClick, w)
-	local b = S.Button(parent, label, false, onClick)
-	b:SetSize(w or 56, 18)
-	b.label:SetFontObject("GameFontHighlightSmall")
-	return b
-end
-
-local function Pick(kind, slot, seq, id)
+local function Pick(kind, slot, seq, id, root)
 	sel = { kind = kind, slot = slot, seq = seq, id = id }
+	if kind == "window" then sel.root, sel.name, sel.menu = root, slot, root == W.menu end
 	dirty = true
 	Render()
 end
@@ -452,16 +295,8 @@ local TRIES = { { menu = true }, { popup = true }, { interaction = true }, { cur
 local tryAt = 0
 
 local function Build()
-	win = S.Panel("WuxianKitStateDebugger", W, 720, "smdebug")
+	win = S.Panel("WuxianKitStateDebugger", WIDTH, HEIGHT, "smdebug")
 	T:Skip(win)
-	for _, r in ipairs({ win:GetRegions() }) do               -- the panel's own fill: its strength is the back's
-		if r.GetDrawLayer and r:GetDrawLayer() == "BACKGROUND" then win.back = r end
-	end
-	local function Back()
-		if win.back then S.Fill(win.back, C.panel, BACKS[guide.db.smBack or 3] or 0.6) end
-	end
-	win.ApplyBack = Back
-
 	win.title = S.Text(win, C.gold)
 	win.title:SetPoint("TOPLEFT", PAD, -8)
 	win.title:SetText(L.TITLE)
@@ -475,12 +310,10 @@ local function Build()
 		Render()
 	end, 48)
 	win.fold:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
-	win.backBtn = Small(win, "", function()
-		guide.db.smBack = ((guide.db.smBack or 3) % #BACKS) + 1
-		Back()
-		Render()
-	end, 70)
+	win.backBtn, win.ApplyBack = D.Back(win, "smBack", function() Render() end)
 	win.backBtn:SetPoint("RIGHT", win.fold, "LEFT", -4, 0)
+	win.tree = Small(win, L.TREE, function() if T.ToggleTree then T.ToggleTree() end end, 52)
+	win.tree:SetPoint("RIGHT", win.backBtn, "LEFT", -4, 0)
 
 	local body = CreateFrame("Frame", nil, win)
 	body:SetPoint("TOPLEFT", PAD, -30)
@@ -494,22 +327,22 @@ local function Build()
 	-- the slots
 	local slotsBox = CreateFrame("Frame", nil, body)
 	slotsBox:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -3)
-	slotsBox:SetSize(W - 2 * PAD, 8 * ROW)
-	win.slotRows = Rows(slotsBox, 8, ROW, function(r) Pick("slot", r.slot) end, { 84 }, 150)
+	slotsBox:SetSize(WIDTH - 2 * PAD, (#STATE_SLOTS + 1) * ROW)
+	win.slotRows = Rows(slotsBox, #STATE_SLOTS + 1, ROW, function(r) Pick("slot", r.slot) end, { 84 }, 150)
 	for i, s in ipairs(STATE_SLOTS) do win.slotRows[i].slot = s end
-	win.slotRows[8].slot = "player"
+	win.slotRows[#STATE_SLOTS + 1].slot = "player"
 
 	-- the graph
 	win.graphHead = Heading(body, slotsBox, -6)
 	win.graph = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	win.graph:SetPoint("TOPLEFT", win.graphHead, "BOTTOMLEFT", 4, -3)
-	win.graph:SetWidth(W - 2 * PAD - 8)
+	win.graph:SetWidth(WIDTH - 2 * PAD - 8)
 	win.graph:SetJustifyH("LEFT")
 	win.graph:SetSpacing(2)
 
 	-- the stream
 	local streamTop = CreateFrame("Frame", nil, body)
-	streamTop:SetPoint("TOPLEFT", win.graphHead, "BOTTOMLEFT", 0, -66)
+	streamTop:SetPoint("TOPLEFT", win.graphHead, "BOTTOMLEFT", 0, -56)
 	streamTop:SetSize(1, 1)
 	win.streamHead = Heading(body, streamTop, 0)
 	win.only = Small(body, "", function()
@@ -528,8 +361,8 @@ local function Build()
 	S.Ink(win.marked, C.bad)
 	local streamBox = CreateFrame("Frame", nil, body)
 	streamBox:SetPoint("TOPLEFT", win.streamHead, "BOTTOMLEFT", 0, -4)
-	streamBox:SetSize(W - 2 * PAD, 10 * ROW)
-	win.streamRows = Rows(streamBox, 10, ROW, function(r)
+	streamBox:SetSize(WIDTH - 2 * PAD, 7 * ROW)
+	win.streamRows = Rows(streamBox, 7, ROW, function(r)
 		if r.seq then Pick("item", r.slot, r.seq) end
 	end, { 40, 78 })
 	for _, r in ipairs(win.streamRows) do
@@ -561,7 +394,7 @@ local function Build()
 	win.missed:SetPoint("LEFT", win.try, "RIGHT", 4, 0)
 	local waitBox = CreateFrame("Frame", nil, body)
 	waitBox:SetPoint("TOPLEFT", win.waitHead, "BOTTOMLEFT", 0, -4)
-	waitBox:SetSize(W - 2 * PAD, 3 * ROW)
+	waitBox:SetSize(WIDTH - 2 * PAD, 3 * ROW)
 	win.waitRows = Rows(waitBox, 3, ROW, function(r) if r.id then Pick("wait", nil, nil, r.id) end end)
 	win.note = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	win.note:SetPoint("TOPLEFT", waitBox, "BOTTOMLEFT", 0, -2)
@@ -569,38 +402,24 @@ local function Build()
 	win.note:SetJustifyH("LEFT")
 	S.Ink(win.note, C.ok)
 
+	-- reading the UI: the watching, the operation, each window read
+	win.readHead = Heading(body, waitBox, -18)
+	win.readLine = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	win.readLine:SetPoint("TOPLEFT", win.readHead, "BOTTOMLEFT", 0, -3)
+	win.readLine:SetPoint("RIGHT", body, "RIGHT")
+	win.readLine:SetHeight(28)
+	win.readLine:SetJustifyH("LEFT")
+	win.readLine:SetJustifyV("TOP")
+	local readBox = CreateFrame("Frame", nil, body)
+	readBox:SetPoint("TOPLEFT", win.readLine, "BOTTOMLEFT", 0, -2)
+	readBox:SetSize(WIDTH - 2 * PAD, 3 * ROW)
+	win.readRows = Rows(readBox, 3, ROW, function(r)
+		if r.root then Pick("window", r.name, nil, nil, r.root) end
+	end, { 130 }, 70)
+
 	-- the JSON
-	win.jsonHead = Heading(body, waitBox, -18)
-	win.prettyBtn = Small(body, L.PRETTY, function()
-		pretty = not pretty
-		dirty = true
-		Render()
-	end, 44)
-	win.prettyBtn:SetPoint("LEFT", win.jsonHead, "RIGHT", 8, 0)
-	local sf = CreateFrame("ScrollFrame", nil, body)
-	sf:SetPoint("TOPLEFT", win.jsonHead, "BOTTOMLEFT", 0, -4)
-	sf:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
-	local jbg = sf:CreateTexture(nil, "BACKGROUND")
-	jbg:SetAllPoints()
-	S.Fill(jbg, C.ink, 0.6)
-	local eb = CreateFrame("EditBox", nil, sf)
-	eb:SetMultiLine(true)
-	eb:SetAutoFocus(false)
-	eb:SetFontObject("GameFontHighlightSmall")
-	eb:SetWidth(W - 2 * PAD - 8)
-	eb:SetTextInsets(4, 4, 4, 4)
-	eb:SetMaxLetters(0)
-	eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-	eb:SetScript("OnTextChanged", function(self, user)          -- read only: what the player types is put back
-		if user and self.kept then self:SetText(self.kept) end
-	end)
-	sf:SetScrollChild(eb)
-	sf:EnableMouseWheel(true)
-	sf:SetScript("OnMouseWheel", function(self, delta)
-		local most = max(0, eb:GetHeight() - self:GetHeight())
-		self:SetVerticalScroll(min(most, max(0, self:GetVerticalScroll() - delta * 40)))
-	end)
-	win.json, win.jsonScroll = eb, sf
+	win.pane = D.JsonPane(body, readBox, WIDTH - 2 * PAD, -6)
+	win.json = win.pane.eb
 
 	win:SetScript("OnShow", function()
 		T:Hold("smdebug", true)
@@ -609,9 +428,11 @@ local function Build()
 		end
 		Soon()
 		Render()
+		if T.PanelsChanged then T.PanelsChanged() end
 	end)
 	win:SetScript("OnHide", function()
 		T:Hold("smdebug", false)
+		if T.PanelsChanged then T.PanelsChanged() end
 		if win.ticker then
 			win.ticker:Cancel()
 			win.ticker = nil
@@ -619,7 +440,73 @@ local function Build()
 		if marker then marker:Hide() end
 		Frame()
 	end)
-	Back()
+end
+
+-- 界面读取: who holds the watching, how often it looks, the HUD's reads together; the operation the last mouse press
+-- began and what it clicked; each window read (the menu, then the newest first; the current one gold): its nodes, how
+-- long the read took, what this operation brought (+ new, - gone, ~ changed), the seq it last changed after
+local function Reading()
+	win.readHead:SetText(L.READ)
+	local holders = {}
+	for k in pairs(W.holders or {}) do holders[#holders + 1] = tostring(k) end
+	table.sort(holders)
+	local hudN, hudMs = 0, 0
+	for _, c in ipairs(T:Pinned()) do
+		local v = W.views[c]
+		if v then hudN, hudMs = hudN + 1, hudMs + (v.ms or 0) end
+	end
+	local line1 = (W.on and L.WATCH_ON or L.WATCH_OFF)
+		.. (#holders > 0 and ("  ·  " .. L.HOLDERS:format(table.concat(holders, ", "))) or "")
+		.. "  ·  " .. L.POLL:format(tonumber(guide:Get("poll")) or 0.3) .. "  ·  " .. L.HUD:format(hudN, hudMs)
+	local k = W.clicked
+	local what = k and (tostring(k.type) .. " " .. Short(k.key or "?", 20) .. (k.text and (' "' .. Short(k.text, 16) .. '"') or ""))
+	local line2 = L.OP:format(W.ops or 0) .. "  ·  " .. (what and L.CLICKED:format(Plain(what)) or L.NO_OP)
+	win.readLine:SetText(GREY .. line1 .. "|r\n" .. line2)
+	local list = {}
+	if W.menu and W.views[W.menu] then list[#list + 1] = W.menu end
+	for i = #(W.wins or {}), 1, -1 do
+		local c = W.wins[i]
+		if c ~= W.menu and T.Live(c) and W.views[c] then list[#list + 1] = c end
+	end
+	if sel.kind == "window" then
+		local still = false
+		for _, c in ipairs(list) do
+			if c == sel.root then still = true end
+		end
+		if not still then sel = { kind = "slot", slot = "interaction" } end
+	end
+	for i, r in ipairs(win.readRows) do
+		local c = list[i]
+		if c then
+			local v, acc = W.views[c], W.acc[c]
+			r.root, r.name = c, v.name
+			local current = c == W.panel
+			r.cols[1]:SetText((current and GOLD or "") .. Plain(Short(v.name, 22)) .. (current and "|r" or ""))
+			local s = L.READS:format(#v.nodes, v.ms or 0)
+			if acc then
+				local na, nc = 0, 0
+				for _, n in pairs(acc.added) do
+					if T.Live(n.frame) then na = na + 1 end
+				end
+				for _ in pairs(acc.changed) do nc = nc + 1 end
+				s = s .. "  ·  " .. L.SINCE_OP:format(na, acc.removed, nc)
+			end
+			r.text:SetText(s)
+			r.meta:SetText(W.marks and W.marks[c] and L.MARKED_AT:format(W.marks[c]) or "")
+			D.Ground(r, sel.kind == "window" and sel.root == c)
+			r:Show()
+		elseif i == 1 then
+			r.root = nil
+			r.cols[1]:SetText("")
+			r.text:SetText(GREY .. L.NO_READ .. "|r")
+			r.meta:SetText("")
+			D.Ground(r, false)
+			r:Show()
+		else
+			r.root = nil
+			r:Hide()
+		end
+	end
 end
 
 local function Ago(at)
@@ -658,7 +545,7 @@ end
 
 local function Graph()
 	local slot = sel.slot or "interaction"
-	if slot == "player" or sel.kind == "wait" then slot = "interaction" end
+	if slot == "player" or sel.kind == "wait" or sel.kind == "window" then slot = "interaction" end
 	win.graphHead:SetText(L.GRAPH:format(slot))
 	local st = stats[slot]
 	if not st then
@@ -698,7 +585,7 @@ end
 
 local function Stream()
 	local slot = sel.slot
-	if slot == "player" or not slot then slot = nil end
+	if slot == "player" or sel.kind == "window" or not slot then slot = nil end
 	win.streamHead:SetText(L.STREAM)
 	if mode == "slot" and not slot then mode = "state" end
 	win.only:SetText(mode == "slot" and L.ONLY:format(slot) or mode == "all" and L.ALL or L.STATES)
@@ -775,32 +662,13 @@ local function Waits()
 end
 
 local function Json()
-	local name, args, key = Asked()
-	local text = Bridge(name, args)
-	if not text then
-		win.jsonHead:SetText(L.JSON:format(name, 0))
-		win.json.kept = L.NO_WB
-		win.json:SetText(L.NO_WB)
-		return
-	end
-	win.jsonHead:SetText(L.JSON:format(name, #text))
-	local shown = pretty and Pretty(text) or text
-	if shown == win.json.raw then return end
-	win.json.raw = shown
-	local safe = shown:gsub("|", "||")
-	win.json.kept = safe
-	win.json:SetText(safe)
-	if key then
-		local a, b = Span(safe, key)
-		if a then win.json:HighlightText(a - 1, b) else win.json:HighlightText(0, 0) end
-	end
+	win.pane:Show(Asked())
 end
 
 function Render()
 	if not (win and win:IsShown()) then return end
 	dirty = false
 	win.seqText:SetText("seq " .. tostring(T.seq or 0))
-	win.backBtn:SetText(L.BACK:format(floor((BACKS[guide.db.smBack or 3] or 0.6) * 100 + 0.5)))
 	win.fold:SetText(win.folded and L.UNFOLD or L.FOLD)
 	if win.folded then
 		win.body:Hide()
@@ -809,11 +677,12 @@ function Render()
 		return
 	end
 	win.body:Show()
-	win:SetHeight(720)
+	win:SetHeight(HEIGHT)
 	SlotRows()
 	Graph()
 	Stream()
 	Waits()
+	Reading()
 	Json()
 	Frame()
 end
