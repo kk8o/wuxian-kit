@@ -196,6 +196,11 @@ function CreateFrame(kind, name, parent)
 	frames[#frames + 1] = f
 	return f
 end
+function GetFramesRegisteredForEvent(event)
+	local out = {}
+	for _, f in ipairs(frames) do if f.events[event] then out[#out + 1] = f end end
+	return unpack(out)
+end
 function __fire(event, ...)
 	for _, f in ipairs(frames) do
 		if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
@@ -352,6 +357,7 @@ C_ChatInfo = {
 	end,
 	RegisterAddonMessagePrefix = function() return true end,
 }
+function SendChatMessage(...) return C_ChatInfo.SendChatMessage(...) end   -- (the old name)
 __guid = "Player-1-00000001"      -- the character playing (a test logs in as another by setting it)
 function UnitGUID(unit) return unit == "player" and __guid or nil end
 __group = nil                     -- the party beside the player: { { name, class, level, role } }

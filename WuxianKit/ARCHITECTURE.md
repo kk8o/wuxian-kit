@@ -103,6 +103,7 @@ demo:Scope("settings", L"SCOPE")
 |---|---|
 | `ext.db` | 自己的存储（`WuxianKitDB.ext[id]`），已填入 `defaults` |
 | `ext:On(event, fn)` | 游戏事件，启用期间才交给它 |
+| `ext:Need(event, needed)` | 它对这个游戏事件的处理现在要不要（默认要）：没有处理要的事件不注册，游戏也就不调进来。聊天这类频繁的事件，没人用时这样关掉 |
 | `ext:Every(seconds, fn)` | 定时器，启用期间运行 |
 | `ext:Emit(topic, data)` | 总线事件 `<id>.<topic>`，同时交给 Agent（`kit.*`、`app.*` 是核心自己的主题，第 9 节） |
 | `ext:Event(topic, { doc, data, forward?, kept? })` | 声明会发出的事件，写进清单（`data`：字段 → 类型）。带 `forward` 的事件只在有人听时外送，清单条目带 `quiet = true`：WoWBridge 的 `Listening(topic)` 为真（0.10.3 起，无限工坊真的订阅了；先问它）或 `forward()` 说要（扩展自己的租约），有一个就发；总线上照样都有。`kept`：扩展自己留着每一条、Agent 能再读，没发出的不进 `kit.dropped` |
@@ -266,6 +267,8 @@ ext:Source(name, spec) -> source
 | `time` | 时间（整数秒） |
 
 聊天锁定（首领战、史诗钥石、PvP）时文字是机密值，什么也听不到。
+
+聊天事件只在有订阅（应用听 `chat`，或别的插件 `WuxianKit.Chat:On`）时注册：世界频道、喊话一条约 1 KB，游戏把参数算在第一个收到它的插件头上。玩家自己说过话（`chat.send` 的延后发送）挂在 `C_ChatInfo.SendChatMessage` 上记，不靠聊天事件；`chat.send` 自己发的不算。
 
 别的插件登记来源：
 

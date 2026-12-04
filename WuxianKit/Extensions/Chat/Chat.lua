@@ -346,15 +346,33 @@ local function Read(event, text, sender, _, channelName, _, _, _, _, channelBase
 	return msg
 end
 
--- the player's own messages, per channel: chat.send waits a moment after one (the option yield). Heard always, while
--- the extension is on; nothing else is read unless WuxianKit.Chat:On has subscribers (then every line is, and Read
--- tells them)
-local spoke = {}
+-- the chat events are registered only while WuxianKit.Chat:On has subscribers (then every line is read, and Read tells
+-- them): a busy channel's lines cost memory in every addon the client hands them to first
 for _, event in ipairs(EVENT_LIST) do
-	chat:On(event, function(_, ev, ...)
-		if ev == "CHAT_MSG_WHISPER_INFORM" or IsMine((select(12, ...))) then spoke[EVENTS[ev]] = GetTime() end
-		if next(chatSubs) ~= nil then Read(ev, ...) end
-	end)
+	chat:On(event, function(_, ev, ...) Read(ev, ...) end)
+end
+
+local function Heed()
+	local any = next(chatSubs) ~= nil
+	for _, event in ipairs(EVENT_LIST) do chat:Need(event, any) end
+end
+Heed()
+
+-- the player's own messages, per channel: chat.send waits a moment after one (the option yield). Seen as they are sent
+-- (whoever sends them in the player's name, but not chat.send itself), with no chat event to hear
+local spoke, sending = {}, false
+local SPOKE = { SAY = "say", YELL = "yell", GUILD = "guild", OFFICER = "officer", PARTY = "party", RAID = "raid",
+	RAID_WARNING = "raid", INSTANCE_CHAT = "instance", WHISPER = "whisper", CHANNEL = "channel" }
+local function Spoke(_, chatType)
+	if sending or type(chatType) ~= "string" or issecret(chatType) then return end
+	local c = SPOKE[chatType:upper()]
+	if c then spoke[c] = GetTime() end
+end
+do
+	local api = C_ChatInfo and C_ChatInfo.SendChatMessage
+	local old = SendChatMessage
+	if type(api) == "function" then hooksecurefunc(C_ChatInfo, "SendChatMessage", Spoke) end
+	if type(old) == "function" and old ~= api then hooksecurefunc("SendChatMessage", Spoke) end
 end
 
 -- the public table for other addons; a call with : works too
@@ -382,10 +400,12 @@ Chat.On = Public(function(channel, fn)
 	end
 	chatToken = chatToken + 1
 	chatSubs[chatToken] = { channel = channel, fn = fn }
+	Heed()
 	return chatToken
 end)
 Chat.Off = Public(function(t)
 	if t ~= nil then chatSubs[t] = nil end
+	Heed()
 end)
 Kit.Chat = Chat
 
@@ -540,6 +560,9 @@ chat:Say("send", { title = L"SEND",
 		if #text > MAX_BYTES then error(("the message is %d bytes with its links, more than %d"):format(#text, MAX_BYTES), 0) end
 		local target = a.target
 		if a.channel == "channel" then target = tonumber(target) or target end
-		C_ChatInfo.SendChatMessage(text, SEND[a.channel], nil, target)
+		sending = true                                         -- (not the player's own words: no yield after it)
+		local ok, err = pcall(C_ChatInfo.SendChatMessage, text, SEND[a.channel], nil, target)
+		sending = false
+		if not ok then error(err, 0) end
 		return { channel = a.channel, text = text }
 	end })

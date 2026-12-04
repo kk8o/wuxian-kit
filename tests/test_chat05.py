@@ -206,7 +206,7 @@ class Chat05(unittest.TestCase):
                                     .encode()), b"stale is a whole number, 1 or more")
 
     def test_waits_while_the_player_types_or_just_spoke(self):
-        s = self.start(saved={"WuxianKitDB": b"{ grants = { ['chat.guild'] = true } }"})
+        s = self.start(saved={"WuxianKitDB": b"{ grants = { ['chat.guild'] = true, ['chat.party'] = true } }"})
         s.lua.execute(b"__box = CreateFrame('EditBox') __box.focus = true "
                       b"ChatEdit_GetActiveWindow = function() return __box end")
         p = self.call(s, "chat.send", "{ channel = 'guild', text = 'auto' }")
@@ -215,16 +215,28 @@ class Chat05(unittest.TestCase):
         s.lua.execute(b"__box.focus = false")
         s.run(1.5)
         self.assertEqual(py(s.g("__sent"))[-1]["text"], "auto")
-        self.say(s, "CHAT_MSG_GUILD", "I'll do it", "Wuxian-Realm", "Player-1-00000001")   # the player's own words
+        self.assertEqual(py(s.g("__sent"))[-1]["text"], "auto")           # (its own message: no yield after it)
+        s.lua.execute(b"C_ChatInfo.SendChatMessage(\"I'll do it\", 'GUILD')")  # the player's own words, as sent
         p = self.call(s, "chat.send", "{ channel = 'guild', text = 'second' }")
         self.assertEqual(p["state"], "waiting")
         s.run(5)
-        self.assertEqual(len(py(s.g("__sent"))), 1)
+        self.assertEqual(py(s.g("__sent"))[-1]["text"], "I'll do it")
         s.run(4)                                                           # eight seconds after the player spoke
         self.assertEqual(py(s.g("__sent"))[-1]["text"], "second")
-        self.say(s, "CHAT_MSG_PARTY", "brb", "Wuxian-Realm", "Player-1-00000001")    # another channel: guild goes
+        s.lua.execute(b"SendChatMessage('brb', 'PARTY')")                 # another channel: guild goes
         p = self.call(s, "chat.send", "{ channel = 'guild', text = 'third' }")
         self.assertEqual(p["state"], "done")
+        p = self.call(s, "chat.send", "{ channel = 'party', text = 'fourth' }")
+        self.assertEqual(p["state"], "waiting")
+
+    def test_no_chat_event_while_no_one_hears(self):
+        s = self.start()
+        frames = b"(function() local n = 0 for _, e in ipairs({ 'CHAT_MSG_CHANNEL', 'CHAT_MSG_GUILD', 'CHAT_MSG_YELL' }) "                  b"do n = n + #{ GetFramesRegisteredForEvent(e) } end return n end)()"
+        self.assertEqual(s.lua.eval(frames), 0)                            # a busy channel costs nothing at rest
+        s.lua.execute(b"__tok = WuxianKit.Chat:On('guild', function() end)")
+        self.assertEqual(s.lua.eval(frames), 3)
+        s.lua.execute(b"WuxianKit.Chat:Off(__tok)")
+        self.assertEqual(s.lua.eval(frames), 0)
 
     def test_the_window_says_why_and_yield_off(self):
         s = self.start()

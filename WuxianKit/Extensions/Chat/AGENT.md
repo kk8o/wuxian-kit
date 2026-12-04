@@ -79,7 +79,8 @@ temporary app: `wk_kit_app_open` with `{"app": "peek", "temp": {"title": "Peek",
 ### Waiting for the player
 
 With the option 我在输入或刚发言时，延后发送 (Hold messages while I type or just spoke), on by default, a message waits
-while the player is typing in a chat box and for 8 seconds after the player's own message in that channel; the window
+while the player is typing in a chat box and for 8 seconds after the player's own message in that channel (one
+chat.send sent does not count); the window
 shows 等你说完 (Waiting for you to finish). It is sent as soon as it can be (or when the player clicks Run, once it is
 ready); it only fails if it expires meanwhile.
 

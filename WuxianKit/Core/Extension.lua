@@ -12,6 +12,9 @@
 --           (Agent access spec); prompt: the name of one of its skills (ext.prompt; kept for the workshop, no button:
 --           an app's card hands its start line to an AI)
 --   ext:On(event, fn(self, event, ...))   a game event, handed over while it is on
+--   ext:Need(event, needed)                whether its handlers of event want the event now (each is wanted until it
+--                                          says not): one no handler wants is not registered, so the client does not
+--                                          call in for it (an event as frequent as the chat channels' costs memory)
 --   ext:Every(seconds, fn(self))           a timer, running while it is on
 --   ext:Emit(topic, data)                  the bus event "<id>.<topic>" (and so an agent event)
 --   ext:Event(topic, { doc, data, forward, kept })   declares one it emits, for the agent's manifest (data: field ->
@@ -53,20 +56,26 @@ local started = false                             -- the built-in ones went on: 
 local handlers = {}                               -- game event -> { { ext, fn } }
 
 local frame = CreateFrame("Frame")
+local function Wanted(h, event)
+	return h.ext.active and not (h.ext.unneeded and h.ext.unneeded[event])
+end
+
 frame:SetScript("OnEvent", function(_, event, ...)
-	for _, h in ipairs(handlers[event] or {}) do
-		if h.ext.active then ns.Safe(h.fn, h.ext, event, ...) end
+	local list = handlers[event]
+	if not list then return end
+	for _, h in ipairs(list) do
+		if Wanted(h, event) then ns.Safe(h.fn, h.ext, event, ...) end
 	end
 end)
 
--- a game event is registered while an extension that is on has a handler for it: one turned off costs nothing per
--- event (the client does not even call in), and is registered again when it is back on
+-- a game event is registered while an extension that is on has a handler for it that it needs (ext:Need): one turned
+-- off costs nothing per event (the client does not even call in), and is registered again when it is back on
 local registered = {}                             -- game event -> true while the frame has it
 
 local function Listen(event)
 	local want = false
-	for _, h in ipairs(handlers[event]) do
-		if h.ext.active then
+	for _, h in ipairs(handlers[event] or {}) do
+		if Wanted(h, event) then
 			want = true
 			break
 		end
@@ -232,6 +241,15 @@ function Extension:On(event, fn)
 	self.gameEvents = self.gameEvents or {}
 	self.gameEvents[event] = true
 	if self.active then Listen(event) end
+end
+
+function Extension:Need(event, needed)
+	if type(event) ~= "string" then error("ext:Need(event, needed): event is a game event's name", 2) end
+	local off = not needed
+	if off == ((self.unneeded and self.unneeded[event]) == true) then return end
+	self.unneeded = self.unneeded or {}
+	self.unneeded[event] = off or nil
+	if handlers[event] then Listen(event) end
 end
 
 function Extension:Every(seconds, fn)
