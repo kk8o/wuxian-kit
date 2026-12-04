@@ -277,8 +277,10 @@ end
 -- a frame's place in window pixels, top-left origin; nil, nil, nil, nil, true when it is secret
 local function RectOf(f)
 	local ok, l, b, w, h = pcall(f.GetRect, f)
-	if not ok or not l then return end
+	if not ok then return end
+	-- (secret first: `not l` on a secret number is an error, 12-03: 561 times in five minutes)
 	if isS(l) or isS(b) or isS(w) or isS(h) then return nil, nil, nil, nil, true end
+	if not l then return end
 	local s = f:GetEffectiveScale() * physH / 768
 	return floor(l * s + 0.5), floor(physH - (b + h) * s + 0.5), floor(w * s + 0.5), floor(h * s + 0.5)
 end
@@ -504,7 +506,7 @@ function T:Forget(root) prev[IdOf(root)] = nil end
 local function IsContainer(c)
 	if c:GetParent() ~= UIParent or Yes(c:IsMouseEnabled()) then return false end
 	local ok, _, _, w, h = pcall(c.GetRect, c)
-	if not ok or not w or isS(w) or isS(h) then return false end
+	if not ok or isS(w) or isS(h) or not w then return false end
 	local W, H = UIParent:GetWidth(), UIParent:GetHeight()
 	return ((w >= W * 0.95 and h >= H * 0.95) or w <= 2 or h <= 2) and select("#", c:GetChildren()) > 0
 end
@@ -512,7 +514,7 @@ end
 -- large enough, and takes the mouse or holds a few things: a panel, not a hint or a floating text
 local function WindowLike(c)
 	local ok, _, _, w, h = pcall(c.GetRect, c)
-	if not ok or not w or isS(w) or isS(h) or w < 60 or h < 60 then return false end
+	if not ok or isS(w) or isS(h) or not w or w < 60 or h < 60 then return false end
 	return (Yes(c:IsMouseEnabled()) or select("#", c:GetChildren()) >= 4) and true or false
 end
 
