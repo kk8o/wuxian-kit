@@ -349,6 +349,22 @@ class Changes(unittest.TestCase):
         got = self.call(s, "guide.wait", f"{{ ['until'] = {{ popup = 'CONFIRM_BINDER' }}, since = {before} }}")
         self.assertEqual((got["ok"], "item" in got), (True, False))
         s.lua.execute(b"T:Push('menu', { open = true }, false)")
+        # a change after since made it hold and it holds still: item is that change (the state now is not asked first)
+        before = self.lua(s, "T.seq")
+        s.lua.execute(b"T.state.menu = { open = true } T:Push('menu', false, { open = true })")
+        got = self.call(s, "guide.wait", f"{{ ['until'] = {{ menu = true }}, since = {before} }}")
+        self.assertEqual((got["ok"], got["item"]["slot"], got["item"]["seq"]), (True, "menu", before + 1))
+        # without since it holds now: at once, no item
+        self.assertEqual(sorted(self.call(s, "guide.wait", "{ ['until'] = { menu = true } }")), ["ok", "seq"])
+        s.lua.execute(b"T.state.menu = false T:Push('menu', { open = true }, false)")
+        # a unit's tooltip by its id
+        s.lua.execute(b"T.state.tooltip = { kind = 'Unit', unit = { kind = 'npc', id = 251965 }, lines = { 'x' } }")
+        self.assertIs(self.call(s, "guide.wait", "{ ['until'] = { tooltip = 251965 } }")["ok"], True)
+        self.assertEqual(sorted(self.call(s, "guide.wait", "{ ['until'] = { tooltip = 7 }, timeout = 1 }")), ["seq", "wait"])
+        s.lua.execute(b"T.state.tooltip = false")
+        # a since below 0 reads as 0: nothing said lost that was not
+        self.assertEqual(self.call(s, "guide.changes", "{ since = -5 }").get("lost"),
+                         self.call(s, "guide.changes", "{ since = 0 }").get("lost"))
         # a system line asked for by its level
         before = self.lua(s, "T.seq")
         s.lua.execute(b"T:Note('message', { level = 'info', text = 'hi' }) "

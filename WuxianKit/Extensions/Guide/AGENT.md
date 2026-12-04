@@ -42,8 +42,8 @@ changes. It only reads: nothing here clicks or types.
   (radians: 0 is north, growing as the character turns left), `world` (yards: `x` north, `y` west), `moving`, `speed`,
   `mounted`, `flying`, `swimming`, `instance`. Inside instances the game hides some of them. `seq` is the number of
   the last change.
-- Watched: the guide follows the mouse (`hover`), the clicks (`input`) and the controls changing (`nodes`) only while
-  something watches the UI: `wk_guide_tree` with `watch` (seconds), the extension's option `watch`, or one of the three
+- Watched: the guide follows the mouse (`hover`) and the controls changing (`nodes`) only while something watches the
+  UI, and sends the clicks (`input`, kept in the stream always) as events only then: `wk_guide_tree` with `watch` (seconds), the extension's option `watch`, or one of the three
   panels below being open. The other slots are kept all the time.
 - `wk_guide_changes` with `{"since": seq}`: what changed after that number, in order. Each item has `seq`, `slot` and
   `from` / `to` for a slot (a window's has `name`), or what happened: `message` (`level` error or info, `text`: the
@@ -69,14 +69,14 @@ changes. It only reads: nothing here clicks or types.
     chat line), `UI_ERROR_MESSAGE`.
   - A read with no event: `poll` (each second while a window with its own choice is open: a key, another addon),
     `guide.state` (you asked), `next frame`.
-  - What the player clicked is the `input` item just before (while watched): its `path`.
+  - What the player clicked is the `input` item just before: its `path`.
 - `wk_guide_wait` with `{"until": {"interaction": "Merchant"}, "timeout": 30}`: wait for a state. Conditions:
   `interaction`, `soft`, `window` (open; with `tab`, or `state`: the fields
   its choice must have, a list by its first ones, `{"window": "AuctionHouseFrame", "state": {"categoryNames": ["武器"]}}`), `closed`, `menu`, `popup`, `focus`, `cursor`, `hover`
-  (while watched), `tooltip` (a kind or an id) (each `true`, `false` or a name), `message` ("error", "info", "system" or `true`), `any` (a list: one of them). A red error message ends it
+  (while watched), `tooltip` (a kind, or an item's, spell's or unit's id) (each `true`, `false` or a name), `message` ("error", "info", "system" or `true`), `any` (a list: one of them). A red error message ends it
   as failed unless `errors: false`. It ends at once when the condition holds now. Read `seq` before the player acts
   and pass `since`: a change after it that met the condition counts too, even if the UI moved on since (`item` is that
-  change; met already at `since`: no `item`). To wait for
+  change, whether it still holds or not; met already at `since`: no `item`). To wait for
   something to happen again (the next search, not the last one still showing), wait for a value that changes, such
   as a search's `query`.
   It answers `{ok, item?}` when it ends at once, else `{wait: id}`; then wait on the event `guide.waited` (`events`)
@@ -143,7 +143,7 @@ changes. It only reads: nothing here clicks or types.
     client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,
     购买, 返回, 创建拍卖); the purchase's dialog `AuctionHouseFrame.BuyDialog` with `BuyNowButton` (立即购买), `CancelButton`,
     `OkayButton`. Options: `window` (only that one, by its frame's name: an open window or a HUD part; no `menu` or
-  `interact` then; not open: `windows` empty), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
+  `interact` then; not open: `windows` empty; `"menu"`: the menu open), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
   were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,
   `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number;
   `watching` in the answer says whether it was used: `false`, not watching, every window).
@@ -177,8 +177,8 @@ changes. It only reads: nothing here clicks or types.
   in the tree's order (a list's rows top to bottom), an exact text or label first; at most 20. Empty means it is not drawn now: a list that is not expanded or scrolled away holds
   only the lines showing. Point at what opens it, then look again.
 - `wk_guide_node` with `{"path": "..."}` or `{"ref": "ui:12"}` (`depth` 0–3 for its children): every fact of one
-  node: `shown`, `visible`, `z`, `clip` (the part you can see), `hit` (`[x, y]`: a pixel that lands on it, when its
-  centre is covered), `mouse`, `clicks` (the mouse buttons it takes), `protected`, `scripts`, `edit` (`value`,
+  node: `shown`, `visible`, `z`, `clip` (the part you can see), `hit` (`[x, y]`: a pixel where a click lands on it or inside
+  it; `blocked` when its middle is covered), `mouse`, `clicks` (the mouse buttons it takes), `protected`, `scripts`, `edit` (`value`,
   `focus`, `max`, `numeric`; never a password), `slider`, `scroll`, `tip`.
 - `wk_guide_at` with `{"x": 640, "y": 360}`: the node at that pixel of a screenshot (`snap`): the top one that takes
   the mouse, and its window.

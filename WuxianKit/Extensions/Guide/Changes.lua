@@ -120,7 +120,7 @@ end
 -- T:Changes(since, slots): { seq, items, lost? }: the items after `since` (0: all kept), only of those slots (a list, or
 -- nil for all); lost: how many after `since` are no longer kept
 function T:Changes(since, slots)
-	since = tonumber(since) or 0
+	since = math.max(0, tonumber(since) or 0)
 	local want
 	if type(slots) == "table" and #slots > 0 then
 		want = {}
@@ -428,7 +428,10 @@ local function Holds(cond, st, item)
 			if not Is(st.hover, v, "path") then return false end
 		elseif k == "tooltip" then
 			if type(v) == "number" then
-				if not (type(st.tooltip) == "table" and st.tooltip.id == v) then return false end
+				local tip = st.tooltip
+				if not (type(tip) == "table" and (tip.id == v or (type(tip.unit) == "table" and tip.unit.id == v))) then
+					return false
+				end
 			elseif not Is(st.tooltip, v, "kind") then
 				return false
 			end
@@ -547,8 +550,7 @@ function T:Wait(cond, seconds, fn, since)
 		end
 		return w.id, true, r
 	end
-	local st = T:State()
-	if Holds(w.cond, st, nil) then return Now(true) end
+	if not tonumber(since) and Holds(w.cond, T:State(), nil) then return Now(true) end
 	if tonumber(since) then
 		-- what came after since, each with the state as it left it: the state now with those changes undone, newest
 		-- first, then laid again one by one (a merchant opened and closed since then held for {interaction = ...})
@@ -566,6 +568,7 @@ function T:Wait(cond, seconds, fn, since)
 				if item.slot == "message" and item.level == "error" and w.cond.errors ~= false then return Now(false, item) end
 			end
 		end
+		if Holds(w.cond, T:State(), nil) then return Now(true) end    -- (a change not in the stream, or none kept)
 	end
 	C.waits[w.id] = w
 	seconds = max(0, min(tonumber(seconds) or WAIT_DEFAULT, WAIT_LUA_MOST))
@@ -672,7 +675,7 @@ guide:See("wait", { title = L"WAIT", args = { ["until"] = "table", timeout = "nu
 		.. "ones), e.g. {window = \"AuctionHouseFrame\", state = {categoryNames = {\"武器\"}}}, or the next search done: "
 		.. "{window = \"AuctionHouseFrame\", state = {results = {query = <the one read + 1>, searching = false}}}; closed = a frame's name; menu = true / false; popup = true / false / its kind "
 		.. "(which); focus = a path / true / false; cursor = true / false / its type (item, spell ...); hover = a path / "
-		.. "true / false (while watched); tooltip = true / false / its kind (Item, Spell, Unit ...) / an id; message = "
+		.. "true / false (while watched); tooltip = true / false / its kind (Item, Spell, Unit ...) / an id (an item's, a spell's, a unit's); message = "
 		.. "\"error\" / \"info\" / \"system\" / true (one comes from now on); any = [conditions] (one of them). A red error "
 		.. "message ends it as failed unless errors = false. It ends at once when the condition holds now. since = a seq "
 		.. "read before acting: a change after it that met the condition counts too (with the state as that change left it; item is that change), and so does an error; held already at since: met, no item. Ended now: answers {ok, seq, item?}. Else {wait = id, "

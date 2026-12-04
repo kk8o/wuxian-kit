@@ -263,6 +263,9 @@ class Tree(unittest.TestCase):
         menu = self.call(s, "guide.tree")["menu"]["nodes"]
         self.assertEqual([(n["text"], n["role"], n["checked"]) for n in menu if n.get("text")], [("Rare", "check", True)])
         self.assertEqual(self.call(s, "guide.find", "{ text = 'rare' }")[0]["window"], "menu")
+        got = self.call(s, "guide.tree", "{ window = 'menu' }")                    # the menu alone, as guide.find
+        self.assertEqual(([n["text"] for n in got["menu"]["nodes"] if n.get("text")], got["windows"], "interact" in got),
+                         (["Rare"], {}, False))
         s.lua.execute(b"__menu = nil")
         s.run(0.5)
         self.assertEqual((self.ui(s)[-1]["kind"], self.ui(s)[-1]["window"]), ("menu", "closed"))

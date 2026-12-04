@@ -829,7 +829,7 @@ function T:Snapshot(o)
 	local menu = T:Menu()
 	if o.since ~= nil then out.watching = since ~= nil end
 	if not o.window then out.interact = T:Interact() end
-	if menu and not o.window and fresh(menu) then out.menu = ExportView(Gather(menu), opt) end
+	if menu and (not o.window or o.window == "menu") and fresh(menu) then out.menu = ExportView(Gather(menu), opt) end
 	local wins = T:Windows()
 	for i = #wins, 1, -1 do                    -- the newest first
 		local c = wins[i]
@@ -1523,7 +1523,7 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "role?, key, text? (on the screen), label? (an adapter's name for it), rect [x, y, w, h] (game window pixels, "
 		.. "top-left), checked?, selected?, disabled?, blocked?, secret?, offscreen?, data? (game ids, raw values)}. "
 		.. "Default: telling nodes only; full: all. window: only that one, by its frame's name (an open window or a HUD "
-		.. "part; no menu and no interact then; not open: windows empty); limit: nodes per window (80, max "
+		.. "part; no menu and no interact then; not open: windows empty), or \"menu\": the menu open; limit: nodes per window (80, max "
 		.. "400); brief: no nodes; fields: keep these node fields; depth: max depth; include: [\"empty\", "
 		.. "\"offscreen\"]; since: only windows opened or changed after that seq, while watching (with watch, or a watch "
 		.. "still on: watching then true); not watching it is left out (watching false: every window); hud = false: no HUD; "
