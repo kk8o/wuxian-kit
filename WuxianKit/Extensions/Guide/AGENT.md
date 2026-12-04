@@ -47,7 +47,8 @@ changes. It only reads: nothing here clicks or types.
   panels below being open. The other slots are kept all the time.
 - `wk_guide_changes` with `{"since": seq}`: what changed after that number, in order. Each item has `seq`, `slot` and
   `from` / `to` for a slot (a window's has `name`), or what happened: `message` (`level` error or info, `text`: the
-  game's red or yellow line, such as not enough money), `input` (a mouse press: `button`, `path`, `x`, `y`), `nodes`
+  game's red or yellow line, such as not enough money; `level` system: a line the game writes into the chat itself,
+  the auction house's or an item put into the bags, `code` the game's string's name), `input` (a mouse press: `button`, `path`, `x`, `y`), `nodes`
   (a window's controls changed, while watched), `wait`. `lost` says how many are gone (it keeps 500): read the state
   again. `slots` narrows it: `{"since": 120, "slots": ["interaction", "message"]}`. A state slot's item has `by`: what
   moved it.
@@ -72,7 +73,7 @@ changes. It only reads: nothing here clicks or types.
 - `wk_guide_wait` with `{"until": {"interaction": "Merchant"}, "timeout": 30}`: wait for a state. Conditions:
   `interaction`, `soft`, `window` (open; with `tab`, or `state`: the fields
   its choice must have, a list by its first ones, `{"window": "AuctionHouseFrame", "state": {"categoryNames": ["武器"]}}`), `closed`, `menu`, `popup`, `focus`, `cursor`, `hover`
-  (while watched), `tooltip` (a kind or an id) (each `true`, `false` or a name), `message` ("error", "info" or `true`), `any` (a list: one of them). A red error message ends it
+  (while watched), `tooltip` (a kind or an id) (each `true`, `false` or a name), `message` ("error", "info", "system" or `true`), `any` (a list: one of them). A red error message ends it
   as failed unless `errors: false`. It ends at once when the condition holds now. Read `seq` before the player acts
   and pass `since`: a change after it that met the condition counts too, even if the UI moved on since. To wait for
   something to happen again (the next search, not the last one still showing), wait for a value that changes, such
@@ -129,11 +130,21 @@ changes. It only reads: nothing here clicks or types.
     quantity or the price). `phase` `pricing`: an item in it and its 创建拍卖 button grey (the frame asks the going
     price first; `reason` is why it cannot be made yet, in the client's words, such as 你太快了); `ready`: the button
     lit; `posting`: the player clicked it, and the frame empties at once (`sell` keeps what it held); `done`: the
-    game's chat line 已开始拍卖。 came (half a second later in the game; the deposit is taken then); `failed`: a red line
-    came instead (`reason` its text); `cancelled`: the item taken out before (dragged out, right-clicked out, or
-    another item right-clicked in over it: that one starts the next `n`). `ended: true` once over. Wait for the
+    game answered (`AUCTION_HOUSE_AUCTION_CREATED`, with the chat line 已开始拍卖。, half a second later in the game;
+    the deposit is taken then); `failed`: a red line came instead (`reason` its text); `stopped`: no answer in 5 s (a
+    warning the player said no to); `cancelled`: the item taken out before (dragged out, right-clicked out, or
+    another item right-clicked in over it: that one starts the next `n`). The next item put in while a post waits
+    for its answer starts after that answer. `ended: true` once over. Wait for the
     next post as for a purchase: `{"window": "AuctionHouseFrame", "state": {"sell": {"n": <read + 1>, "ended":
     true}}}`.
+  - Its controls: `AuctionHouseFrame.SearchBar.SearchBox` (the search box), `AuctionHouseFrame.SearchBar.FilterButton`
+    (the filters) and its `ClearFiltersButton` (the little x that resets them). The other buttons by their text, as the
+    client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,
+    购买, 返回, 创建拍卖); the purchase's dialog `AuctionHouseFrame.BuyDialog` with `BuyNowButton` (立即购买), `CancelButton`,
+    `OkayButton`. Options: `window` (one
+  window), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
+  were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,
+  `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number).
 - The mailbox (`MailFrame`): its `state` has `inbox` and `total` (letters shown, and on the server), `page`, `open`
   `{mail, attachments, money?, cod?}` (the letter open: its number in the inbox, how many items it holds, money in
   copper) and `take`, the last thing taken from a letter: `{n, mail, slot?, itemID?, count?, money?, whole?,
@@ -159,14 +170,6 @@ changes. It only reads: nothing here clicks or types.
   for `{"window": "MerchantFrame", "state": {"deal": {"n": <read + 1>, "ended": true}}}`. Its rows: `MerchantItem<n>`
   (`data` `{merchant, itemID, price, count, stock?, cost?}`, on the buy-back tab `{buyback, itemID, price, count}`),
   `MerchantBuyBackItem` (the last thing sold).
-  - Its controls: `AuctionHouseFrame.SearchBar.SearchBox` (the search box), `AuctionHouseFrame.SearchBar.FilterButton`
-    (the filters) and its `ClearFiltersButton` (the little x that resets them). The other buttons by their text, as the
-    client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,
-    购买, 返回, 创建拍卖); the purchase's dialog `AuctionHouseFrame.BuyDialog` with `BuyNowButton` (立即购买), `CancelButton`,
-    `OkayButton`. Options: `window` (one
-  window), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
-  were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,
-  `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number).
 - `wk_guide_find` with `{"text": "单手剑"}`, `{"role": "row", "window": "ContainerFrame1"}`, `{"data": {"itemID":
   2589}}`, `{"interaction": "Merchant", "role": "button"}`, `type` or `path` (inside that node): the matching nodes
   in the tree's order (a list's rows top to bottom), an exact text or label first; at most 20. Empty means it is not drawn now: a list that is not expanded or scrolled away holds

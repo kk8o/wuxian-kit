@@ -335,6 +335,19 @@ class Changes(unittest.TestCase):
         self.assertEqual(sorted(got), ["seq", "wait"])
         # without since, the earlier error does not count
         self.assertEqual(sorted(self.call(s, "guide.wait", "{ ['until'] = { popup = true } }")), ["seq", "wait"])
+        # since, with a state met and gone again before the wait: it counts, as that change left the state
+        before = self.lua(s, "T.seq")
+        s.lua.execute(b"T:Push('popup', false, { which = 'CONFIRM_BINDER' }) T:Push('popup', { which = 'CONFIRM_BINDER' }, false)")
+        got = self.call(s, "guide.wait", f"{{ ['until'] = {{ popup = 'CONFIRM_BINDER' }}, since = {before} }}")
+        self.assertEqual((got["ok"], got["item"]["slot"], got["item"]["to"]), (True, "popup", {"which": "CONFIRM_BINDER"}))
+        got = self.call(s, "guide.wait", f"{{ ['until'] = {{ popup = 'DELETE_ITEM' }}, since = {before} }}")
+        self.assertEqual(sorted(got), ["seq", "wait"])
+        # a system line asked for by its level
+        before = self.lua(s, "T.seq")
+        s.lua.execute(b"T:Note('message', { level = 'info', text = 'hi' }) "
+                      b"T:Note('message', { level = 'system', code = 'ERR_AUCTION_STARTED', text = 'x' })")
+        got = self.call(s, "guide.wait", f"{{ ['until'] = {{ message = 'system' }}, since = {before} }}")
+        self.assertEqual((got["ok"], got["item"]["level"]), (True, "system"))
 
     def test_waits_under_way(self):
         s = self.start()

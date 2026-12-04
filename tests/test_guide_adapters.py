@@ -464,7 +464,33 @@ sf.PostButton:SetEnabled(false)
         s.fire("UI_ERROR_MESSAGE", 1, "Not enough items")
         s.run(0.05)
         self.assertEqual((state()["sell"]["n"], state()["sell"]["phase"], state()["sell"]["reason"]), (4, "failed", "Not enough items"))
+        # the game's event answers (no chat line: the chat shows no system lines); the next item put in while the post
+        # waits for it starts after that answer, which is a change of its own
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:SetItem({ id = 2589 })")
+        s.run(0.05)
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:PostItem()")
+        s.run(0.05)
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:SetItem({ id = 4306 })")
+        s.run(0.05)
+        self.assertEqual((state()["sell"]["n"], state()["sell"]["phase"]), (5, "posting"))
+        s.fire("AUCTION_HOUSE_AUCTION_CREATED")
+        self.assertEqual((last()["by"], last()["to"]["state"]["sell"]["n"], last()["to"]["state"]["sell"]["phase"]),
+                         ("AUCTION_HOUSE_AUCTION_CREATED", 5, "done"))
+        s.run(1.1)
+        self.assertEqual((state()["sell"]["n"], state()["sell"]["itemID"], state()["sell"]["phase"]), (6, 4306, "ready"))
+        # no answer at all (a warning the player said no to): stopped once 5 s went by and the next one is in
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:PostItem()")
+        s.run(0.05)
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:SetItem({ id = 2589 })")
+        s.run(2)
+        self.assertEqual((state()["sell"]["n"], state()["sell"]["phase"]), (6, "posting"))
+        s.run(5)
+        stops = [i["to"]["state"]["sell"] for i in py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))
+                 if i["to"] and "sell" in i["to"].get("state", {})]
+        self.assertEqual([(x["n"], x["phase"]) for x in stops[-2:]], [(6, "stopped"), (7, "ready")])
         # forgotten when the auction house closes
+        s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:SetItem(nil)")
+        s.run(0.05)
         s.fire("AUCTION_HOUSE_CLOSED")
         self.assertNotIn("sell", state())
 
@@ -603,11 +629,30 @@ C_Item.GetItemInfo = function(id) if id == 2589 then return "Linen Cloth", nil, 
         s.fire("UI_ERROR_MESSAGE", 51, "You don't have enough money.")
         self.assertEqual((state()["deal"]["n"], state()["deal"]["phase"], state()["deal"]["reason"]),
                          (4, "failed", "You don't have enough money."))
+        # twelve lines of the same stack: the tab looks the same after the sale, the bag slot tells it
+        s.lua.execute(b"for i = 1, 12 do __back[i] = { 2589, 8, 104 } end __bags[0].items[3] = { itemID = 2589, stackCount = 8 }")
+        s.fire("MERCHANT_UPDATE")
+        s.lua.execute(b"C_Container.UseContainerItem(0, 3)")
+        s.run(0.05)
+        s.lua.execute(b"__bags[0].items[3] = nil")
+        s.fire("MERCHANT_UPDATE")
+        self.assertEqual((state()["deal"]["kind"], state()["deal"]["phase"]), ("sell", "done"))
+        # a buy-back whose line went before the next was clicked, with no MERCHANT_UPDATE read between: its end is told
+        # as a change of its own
+        s.lua.execute(b"BuybackItem(12)")
+        s.run(0.05)
+        n = state()["deal"]["n"]
+        s.lua.execute(b"__back[12] = nil BuybackItem(1)")
+        s.run(0.05)
+        ends = [i["to"]["state"]["deal"] for i in py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-2:]]
+        self.assertEqual([(d["n"], d["phase"]) for d in ends], [(n, "done"), (n + 1, "buying")])
+        s.lua.execute(b"for i = 2, 12 do __back[i] = nil end")
+        s.fire("MERCHANT_UPDATE")
         # clicked twice before the answer: the first stopped, as its own change
         s.lua.execute(b"BuybackItem(1) BuybackItem(1)")
         s.run(0.05)
         ends = [i["to"]["state"]["deal"] for i in py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-2:]]
-        self.assertEqual([(d["n"], d["phase"]) for d in ends], [(5, "stopped"), (6, "buying")])
+        self.assertEqual([(d["n"], d["phase"]) for d in ends], [(9, "stopped"), (10, "buying")])
         # forgotten when the merchant closes
         s.fire("MERCHANT_CLOSED")
         self.assertEqual(state(), {"buyback": 1})

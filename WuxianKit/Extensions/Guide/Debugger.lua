@@ -72,6 +72,7 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- what is heard: per slot how often it moved, when last, and the values it had with the moves between them
 
+local KEEP = 30                                     -- values kept per slot for the graph
 local stats = {}                                    -- slot -> { count, seq, at, seen = { label = order }, order = {labels}, moves = { "a>b" = n } }
 local flashes = {}                                  -- slot -> GetTime() of the last change
 
@@ -164,6 +165,15 @@ local function Heard(item)
 		end
 		local k = a .. "\0" .. b
 		st.moves[k] = (st.moves[k] or 0) + 1
+		-- the graph keeps the last KEEP values a slot had (hover paths, tooltips and searches keep making new ones)
+		while #st.order > KEEP do
+			local gone = table.remove(st.order, 1)
+			st.seen[gone] = nil
+			for m in pairs(st.moves) do
+				if m:sub(1, #gone + 1) == gone .. "\0" or m:sub(-(#gone + 1)) == "\0" .. gone then st.moves[m] = nil end
+			end
+		end
+		for i, l in ipairs(st.order) do st.seen[l] = i end
 	end
 	Soon()
 end
@@ -674,8 +684,15 @@ local function Waits()
 	win.note:SetText((note and GetTime() - noteAt < 8) and Plain(note) or "")
 end
 
+-- asked again only when the pick or the stream moved: guide.state reads the windows' choices, and asking it each half
+-- second would be the debugger making changes of its own
+local jsonKey
 local function Json()
-	win.pane:Show(Asked())
+	local name, args, mark = Asked()
+	local key = tostring(name) .. D.Args(args) .. tostring(mark and (mark.key or mark.ref) or "") .. "#" .. tostring(T.seq or 0)
+	if key == jsonKey then return end
+	jsonKey = key
+	win.pane:Show(name, args, mark)
 end
 
 function Render()

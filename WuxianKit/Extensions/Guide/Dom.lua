@@ -35,9 +35,9 @@ local L = Kit:Words {
 		BUY = "第 %d 次购买", B_quote = "询价中", B_confirm = "待确认", B_buying = "购买中", B_done = "已购买",
 		B_cancelled = "已取消", B_unavailable = "不可购买", B_failed = "购买失败", COINS = "%d金%d银%d铜",
 		SELL = "第 %d 次寄售", P_pricing = "定价中", P_ready = "可创建", P_posting = "创建中", P_done = "已创建",
-		P_cancelled = "已取下", P_failed = "创建失败", PIECES = "%d 个",
+		P_cancelled = "已取下", P_failed = "创建失败", P_stopped = "无答复", PIECES = "%d 个", ITEM = "物品 %s",
 		TAKE = "第 %d 次收取", T_taking = "收取中", T_done = "已收取", T_failed = "收取失败", T_stopped = "已中断", T_WHOLE = "整封", T_PARTIAL = "部分",
-		D_sell = "第 %d 次卖出", D_buyback = "第 %d 次购回", D_selling = "出售中", D_buying = "购回中",
+		D_sell = "第 %d 次出售", D_buyback = "第 %d 次购回", D_selling = "出售中", D_buying = "购回中",
 		D_done_sell = "已出售", D_done_buyback = "已购回", D_failed = "失败", D_stopped = "已中断",
 		HELP = "打开或关闭界面树", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", SM = "状态机", PICK = "拾取", PICKING = "拾取中",
 		BOX_sel = "框：选中", BOX_all = "框：全部", BOX_off = "框：关", NODES_def = "节点：默认", NODES_full = "节点：全部",
@@ -62,7 +62,7 @@ local L = Kit:Words {
 		BUY = "purchase %d", B_quote = "asking the price", B_confirm = "to confirm", B_buying = "buying", B_done = "bought",
 		B_cancelled = "cancelled", B_unavailable = "unavailable", B_failed = "failed", COINS = "%dg %ds %dc",
 		SELL = "post %d", P_pricing = "pricing", P_ready = "ready", P_posting = "posting", P_done = "posted",
-		P_cancelled = "taken out", P_failed = "failed", PIECES = "%d",
+		P_cancelled = "taken out", P_failed = "failed", P_stopped = "no answer", PIECES = "×%d", ITEM = "item %s",
 		TAKE = "take %d", T_taking = "taking", T_done = "taken", T_failed = "failed", T_stopped = "stopped", T_WHOLE = "whole letter", T_PARTIAL = "partly",
 		D_sell = "sale %d", D_buyback = "buy-back %d", D_selling = "selling", D_buying = "buying back",
 		D_done_sell = "sold", D_done_buyback = "bought back", D_failed = "failed", D_stopped = "stopped",
@@ -790,7 +790,7 @@ local function Choice(st)
 			s = L.TAKE:format(tonumber(v.n) or 0) .. " · " .. (L["T_" .. tostring(v.phase)] or tostring(v.phase))
 			if v.whole then s = s .. " · " .. L.T_WHOLE end
 			if v.partial then s = s .. " · " .. L.T_PARTIAL end
-			if tonumber(v.itemID) then s = s .. " · item " .. tostring(v.itemID) end
+			if tonumber(v.itemID) then s = s .. " · " .. L.ITEM:format(tostring(v.itemID)) end
 			if tonumber(v.count) then s = s .. " · " .. L.PIECES:format(v.count) end
 			if tonumber(v.money) and v.money > 0 then s = s .. " · " .. Coins(tonumber(v.money)) end
 			if type(v.reason) == "string" then s = s .. " · " .. Short(v.reason, 40) end
@@ -798,7 +798,7 @@ local function Choice(st)
 		elseif FIRST[k] and type(v) == "table" then
 			s = v.searching and L.SEARCHING or v.failed and L.FAILED
 				or L.FOUND:format(tonumber(v.count) or 0, v.complete and L.COMPLETE or L.PARTIAL)
-			if v.itemID then s = "item " .. tostring(v.itemID) .. " · " .. s end
+			if v.itemID then s = L.ITEM:format(tostring(v.itemID)) .. " · " .. s end
 			s = Hue(v.searching and "amber" or v.failed and "bad" or "ok", Plain(s))   -- coloured: not cut, not escaped
 		elseif type(v) == "table" then
 			local list = {}

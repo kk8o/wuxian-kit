@@ -460,7 +460,10 @@ local showing                         -- the quest the game shows now: { quest, 
 local function Detail(item)
 	local quest = V((Ask(GetQuestID)))
 	if type(quest) ~= "number" or quest <= 0 then showing = nil return end
-	local rec = Giver("questnpc", item) or (not item and Giver("npc"))
+	-- QUEST_DETAIL's questStartItemID: an item that starts it (0 or nil: none, the one talked to gives it)
+	local v = V(item)
+	local fromItem = type(v) == "number" and v > 0
+	local rec = Giver("questnpc", item) or (not fromItem and Giver("npc"))
 	showing = { quest = quest, rec = rec }
 	if rec then Keep(quest, rec) end
 end

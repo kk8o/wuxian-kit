@@ -1512,7 +1512,7 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "categoryNames, minLevel, maxLevel, filters, filtered, display, and after a search results {query, searching, "
 		.. "count, complete, failed?} or auctions {query, itemID, commodity, searching, count, complete}; a purchase buy {n, itemID, "
 		.. "phase (quote, confirm, buying, done, cancelled, unavailable, failed), total?, notice?, ended?}; a post sell {n, "
-		.. "itemID, quantity, unitPrice, total, duration, deposit, phase (pricing, ready, posting, done, cancelled, "
+		.. "itemID, quantity, unitPrice, total, duration, deposit, phase (pricing, ready, posting, done, cancelled, stopped, "
 		.. "failed), reason?, ended?}; the mailbox's inbox, total, page, open {mail, attachments, money?, cod?} and take "
 		.. "{n, mail, slot?, itemID?, count?, money?, whole?, phase (taking, done, failed, stopped), partial?, reason?, ended?}; the merchant's buyback and deal {n, kind (sell, "
 		.. "buyback), itemID, count, price, bag?, slot?, index?, phase (selling, buying, done, failed, stopped), reason?, "

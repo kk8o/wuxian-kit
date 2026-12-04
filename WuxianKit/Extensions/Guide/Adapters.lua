@@ -356,10 +356,13 @@ local function HookDialog(d)
 	if hookedDialog or type(d) ~= "table" or not d.HookScript then return end
 	hookedDialog = true
 	d:HookScript("OnShow", function()
-		buy = false                                  -- a new purchase: read as it shows
+		-- a new purchase: read as it shows (one going on shows again when the whole UI comes back from Alt+Z)
+		if not buy or buy.ended then buy = false end
 		Again("BuyDialog:OnShow")
 	end)
-	d:HookScript("OnHide", function()
+	d:HookScript("OnHide", function(self)
+		-- OnHide also comes when only a parent hid (the whole UI put away with Alt+Z): the purchase goes on
+		if Yes(self:IsShown()) then return end
 		if buy and not buy.ended then
 			if buy.phase == "buying" then buy.phase = "done"
 			elseif buy.phase == "quote" or buy.phase == "confirm" then buy.phase = "cancelled" end
@@ -412,7 +415,14 @@ local function SellRead(sf, keep)
 		return false
 	end
 	local was = sell and sell.phase
-	if not sell or sell.ended or sell.phase == "posting" then
+	if sell and not sell.ended and sell.phase == "posting" then
+		-- the next item in while the one posted waits for its answer (half a second in the game): that answer first,
+		-- then the next starts on a later read. No answer in 5 s (a warning the player said no to): stopped
+		if keep or sellHold or GetTime() - (sell.at or 0) < 5 then return false end
+		sell.phase, sell.ended = "stopped", true
+		return true
+	end
+	if not sell or sell.ended then
 		if keep or sellHold then return false end
 		sells = sells + 1
 		sell = { n = sells }
@@ -460,7 +470,7 @@ local function HookSell(sf, name)
 	-- posted (the create button, or Enter in a price box): what it held is the last read
 	H("PostItem", function()
 		if sell and not sell.ended and sell.phase ~= "posting" then
-			sell.phase, sell.reason = "posting", nil
+			sell.phase, sell.reason, sell.at = "posting", nil, GetTime()
 			Now(name .. ":PostItem")
 		end
 	end)
@@ -470,15 +480,25 @@ local function HookSell(sf, name)
 	end
 end
 
--- the post's answer: the game's chat line, or a red line
+-- the post's answer: AUCTION_HOUSE_AUCTION_CREATED (0.47 s after the click in the game), or the game's chat line
+-- 已开始拍卖。 (the same frame; it is not there when the chat shows no system lines), or a red line. Read with the next
+-- item held back: the answer is a change of its own
+local function Answered(phase, reason, by)
+	if not sell or sell.ended or sell.phase ~= "posting" then return end
+	sell.phase, sell.ended, sell.reason = phase, true, reason
+	sellHold = true
+	Now(by)
+	sellHold = false
+end
+if Valid("AUCTION_HOUSE_AUCTION_CREATED") then
+	guide:On("AUCTION_HOUSE_AUCTION_CREATED", function() Answered("done", nil, "AUCTION_HOUSE_AUCTION_CREATED") end)
+end
 T:On("message", function(item)
-	if not sell or sell.ended or sell.phase ~= "posting" or type(item) ~= "table" then return end
+	if type(item) ~= "table" then return end
 	if item.level == "system" and item.code == "ERR_AUCTION_STARTED" then
-		sell.phase, sell.ended = "done", true
-		Now("ERR_AUCTION_STARTED")
+		Answered("done", nil, "ERR_AUCTION_STARTED")
 	elseif item.level == "error" then
-		sell.phase, sell.ended, sell.reason = "failed", true, item.text
-		Now("UI_ERROR_MESSAGE")
+		Answered("failed", item.text, "UI_ERROR_MESSAGE")
 	end
 end)
 
@@ -572,7 +592,7 @@ T:Panel("AuctionHouseFrame", function(ah)
 	end
 	if sell then
 		local copy = {}
-		for k, v in pairs(sell) do copy[k] = v end
+		for k, v in pairs(sell) do if k ~= "at" then copy[k] = v end end
 		st.sell = copy
 	end
 	if buy then
@@ -635,8 +655,8 @@ local function TakeRead()
 end
 
 -- a take asked for while the last is still taking (seen in the game: a letter shift-clicked twice, the first stopped
--- after one item): the last ends first, as its own change. Something of it gone from the letter: done, partial; nothing:
--- stopped
+-- after one item): the last ends first, as its own change (done when the mail shows it gone by now). Something of it
+-- gone from the letter: done, partial; nothing: stopped
 local function Taking(fields, by)
 	if take and not take.ended then
 		TakeRead()
@@ -644,8 +664,8 @@ local function Taking(fields, by)
 			local money, _, items = Header(take.mail)
 			local some = take.whole and ((items or 0) < (take.attachments or 0) or (money or 0) < (take.money or 0))
 			take.phase, take.ended, take.partial = some and "done" or "stopped", true, some or nil
-			Now(by)
 		end
+		Now(by)
 	end
 	takes = takes + 1
 	take = fields
@@ -845,7 +865,15 @@ local function DealRead()
 	if deal and not deal.ended then
 		local gone
 		if deal.kind == "sell" then
+			-- the tab's last line moved, or the bag slot it came from no longer holds it (with twelve lines of the same
+			-- stack the tab looks the same after the sale)
 			gone = Moved(now, deal.backs)
+			if not gone and deal.bag and deal.slot and C_Container and C_Container.GetContainerItemInfo then
+				local ok, info = pcall(C_Container.GetContainerItemInfo, deal.bag, deal.slot)
+				if ok and not isS(info) then
+					gone = type(info) ~= "table" or Num(info.itemID) ~= deal.itemID or Num(info.stackCount) ~= deal.count
+				end
+			end
 			if gone and now.id == deal.itemID then deal.price = select(3, BackAt(now.n)) or deal.price end
 		else
 			local id, count = BackAt(deal.index)
@@ -862,10 +890,8 @@ end
 local function Dealing(fields, by)
 	if deal and not deal.ended then
 		DealRead()
-		if not deal.ended then
-			deal.phase, deal.ended = "stopped", true
-			Now(by)
-		end
+		if not deal.ended then deal.phase, deal.ended = "stopped", true end
+		Now(by)                                  -- its end, as its own change
 	end
 	deals = deals + 1
 	deal = fields
