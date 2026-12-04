@@ -1591,7 +1591,8 @@ end
 
 function T:Heard()
 	local now = GetTime()
-	if (W.lease and now <= W.lease) or next(W.ears or {}) ~= nil then return true end
+	-- (no `W.ears or {}`: asked at every chat line through Kit:Wants, a table each time was 0.75 KB/s at rest, 12-05)
+	if (W.lease and now <= W.lease) or (W.ears ~= nil and next(W.ears) ~= nil) then return true end
 	if not (Kit.Carries and Kit:Carries()) and W.heard and now <= W.heard then return true end
 	return guide.active and guide:Get("watch") == true
 end
