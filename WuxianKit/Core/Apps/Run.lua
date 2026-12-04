@@ -345,10 +345,23 @@ local function Reconcile(app, light)
 	Ticking()
 end
 
--- the ids now (a stop may take a temporary app out of order)
+-- the ids now (a stop may take a temporary app out of order): a copy, made again only once order changed (the ticker
+-- asks every second; a copy is replaced, never changed, so one being walked stays as it was)
+local ids = {}
 local function Ids()
-	local ids = {}
-	for i, id in ipairs(order) do ids[i] = id end
+	local same = #ids == #order
+	if same then
+		for i, id in ipairs(order) do
+			if ids[i] ~= id then
+				same = false
+				break
+			end
+		end
+	end
+	if not same then
+		ids = {}
+		for i, id in ipairs(order) do ids[i] = id end
+	end
 	return ids
 end
 

@@ -368,7 +368,7 @@ local function Spoke(_, chatType)
 	local c = SPOKE[chatType:upper()]
 	if c then spoke[c] = GetTime() end
 end
-do
+if type(hooksecurefunc) == "function" then
 	local api = C_ChatInfo and C_ChatInfo.SendChatMessage
 	local old = SendChatMessage
 	if type(api) == "function" then hooksecurefunc(C_ChatInfo, "SendChatMessage", Spoke) end
