@@ -1,4 +1,4 @@
--- 状态机调试 (the state machines' debugger, part of 界面指引): the UI tree's state slots as the player acts, for a person
+-- 状态机 (the state machines' debugger, part of 界面指引): the UI tree's state slots as the player acts, for a person
 -- to see whether each one moves as the game does. A see-through panel: the slots now (what changed flashes), the values
 -- a slot has had and the moves between them, the change stream with what moved each item (by), the waits under way,
 -- and at the bottom the JSON 无限工坊's App gets for what is picked: the panel asks WoWBridge.Call itself, the same call
@@ -17,19 +17,19 @@ local D = T.Debug
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TITLE = "状态机调试", OPT = "状态机调试", OPT_HINT = "七个状态槽、转换流、等待，以及工坊 App 收到的 JSON。也可以用 /wk sm。",
-		HELP = "打开或关闭状态机调试", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", TREE = "界面树",
-		SLOTS = "状态条", STATES = "状态槽与消息", GRAPH = "状态图 · %s", STREAM = "转换流", ALL = "全部", ONLY = "只看 %s", WAITS = "等待",
+	zhCN = { TITLE = "状态机", OPT = "状态机", OPT_HINT = "状态槽、转换记录、等待、人工标记，以及工坊 App 收到的 JSON。也可以用 /wk sm。",
+		HELP = "打开或关闭状态机", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", TREE = "界面树",
+		SLOTS = "状态槽", STATES = "状态槽与消息", GRAPH = "状态图 · %s", STREAM = "转换记录", ALL = "全部", ONLY = "只看 %s", WAITS = "等待",
 		TRY = "试等", MISSED = "漏了", MARK = "标错", WRONG = "变错了", LATE = "晚了", UNWANTED = "不该变",
 		MARKED = "已标 %d 条", NOW = "刚刚", AGO = "%d 秒前", READ_NOW = "现读", NO_WAITS = "没有进行中的等待",
-		WAIT_ROW = "#%d %s · 已等 %.0f / %d 秒", TRY_HINT = "试等：选一个条件，30 秒内成立就会出现在转换流里",
+		WAIT_ROW = "#%d %s · 已等 %.0f / %d 秒", TRY_HINT = "试等：选一个条件，30 秒内成立就会出现在转换记录里",
 		NONE_SEEN = "这次还没变过", MISSED_DONE = "已记下：在 #%d 漏了一次变化", MARK_DONE = "已标 #%d：%s",
 		PLAYER = "player", READ = "界面读取", WATCH_ON = "监视 开", WATCH_OFF = "监视 关", HOLDERS = "持有 %s", POLL = "每 %.1f 秒",
 		HUD = "HUD %d 个 · %.1f 毫秒", OP = "第 %d 次操作", CLICKED = "点了 %s", NO_OP = "还没有点击", READS = "%d 节点 · %.1f 毫秒",
 		SINCE_OP = "本次操作 +%d -%d ~%d", MARKED_AT = "改于 #%d", NO_READ = "没有在读的窗口" },
-	enUS = { TITLE = "State machines", OPT = "State machines", OPT_HINT = "The seven state slots, the change stream, the "
-			.. "waits, and the JSON 无限工坊's App gets. Also /wk sm.",
-		HELP = "open or close the state machines' debugger", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", TREE = "UI tree",
+	enUS = { TITLE = "State machines", OPT = "State machines", OPT_HINT = "The state slots, the changes, the waits, the "
+			.. "marks, and the JSON 无限工坊's App gets. Also /wk sm.",
+		HELP = "open or close the state machines", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", TREE = "UI tree",
 		SLOTS = "Slots", STATES = "slots and messages", GRAPH = "Graph · %s", STREAM = "Changes", ALL = "all", ONLY = "only %s", WAITS = "Waits",
 		TRY = "Try a wait", MISSED = "Missed", MARK = "Mark", WRONG = "wrong", LATE = "late", UNWANTED = "unwanted",
 		MARKED = "%d marked", NOW = "now", AGO = "%ds ago", READ_NOW = "read now", NO_WAITS = "no wait under way",

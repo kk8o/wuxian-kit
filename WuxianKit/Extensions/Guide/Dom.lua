@@ -7,15 +7,15 @@
 --             mouse, found as guide.at finds it) shows at the bottom the JSON 无限工坊's App gets for it: guide.node, or
 --             its window's guide.tree with the node marked. What the last mouse press brought is marked +, what it
 --             changed ~. /wk tree, the button 界面树, or the option
---   模拟界面  a floating panel of its own: a window drawn again from the tree's data alone (the same nodes as the list,
+--   界面镜像  a floating panel of its own: a window drawn again from the tree's data alone (the same nodes as the list,
 --             at their rects scaled into it, coloured by role, with their texts); by it the menu, a confirm dialog and the
 --             tooltip; the state machine's marks on it (the hovered node, the edit box with the keyboard, the picked
 --             node); above it the window's own choice and the other slots in words. It follows the play as it happens:
 --             what is not drawn is what an agent does not get. The window drawn is the one picked (a tab), else the one
---             the mouse last stayed in, else the newest. /wk mirror, the button 模拟界面, or the option
+--             the mouse last stayed in, else the newest. /wk mirror, the button 界面镜像, or the option
 -- A node under the mouse (a line, a box of the drawing) is framed on the screen. While either shows the UI is watched.
 -- They only read: nothing here clicks. The watching's own account (an operation, how long a read takes, what it
--- brought) is in 状态机调试 (Debugger.lua).
+-- brought) is in 状态机 (Debugger.lua).
 local Kit = WuxianKit
 local S, C = Kit.Skin, Kit.Skin.C
 local T = Kit.UITree
@@ -25,8 +25,8 @@ local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
 	zhCN = { TITLE = "界面树", OPT = "界面树", OPT_HINT = "可视化 UI DOM：Agent 读到的窗口与节点，框在屏幕上，下面是工坊 App 收到的 JSON。也可以用 /wk tree。",
-		MIRROR = "模拟界面", MIRROR_OPT_HINT = "按 Agent 读到的数据把窗口重画在一个悬浮框里，随操作实时更新。也可以用 /wk mirror。",
-		MIRROR_HELP = "打开或关闭模拟界面", MIRROR_HINT = "鼠标移到画面里的节点上看它的数据；左键选中，界面树里显示它的 JSON。",
+		MIRROR = "界面镜像", MIRROR_OPT_HINT = "Agent 读到的界面：按数据把窗口重画成线框，放在一个悬浮框里，随操作更新。也可以用 /wk mirror。",
+		MIRROR_HELP = "打开或关闭界面镜像", MIRROR_HINT = "鼠标移到画面里的节点上看它的数据；左键选中，界面树里显示它的 JSON。",
 		AUTO = "自动", MENU = "菜单", NO_STAGE = "没有可画的窗口：打开一个窗口（背包、拍卖行、信箱）。",
 		S_INTERACTION = "交互", S_MENU = "菜单", S_OPEN = "开", S_POPUP = "确认框", S_FOCUS = "焦点", S_CURSOR = "鼠标上",
 		S_HOVER = "悬停", S_TIP = "提示框", S_WORLD = "世界", S_NONE = "没有交互、菜单、确认框、焦点、悬停或提示框",
@@ -42,9 +42,9 @@ local L = Kit:Words {
 		NOTHING = "点一行看它的 JSON，悬停一行在屏幕上框出它。" },
 	enUS = { TITLE = "UI tree", OPT = "UI tree", OPT_HINT = "The UI as a DOM: the windows and nodes an agent reads, "
 			.. "framed on the screen, and below the JSON 无限工坊's App gets. Also /wk tree.",
-		MIRROR = "Mock UI", MIRROR_OPT_HINT = "The windows drawn again from what an agent reads, in a floating panel, as you "
-			.. "play. Also /wk mirror.",
-		MIRROR_HELP = "open or close the mock UI", MIRROR_HINT = "Point at a node of the drawing for its data; left click "
+		MIRROR = "UI mirror", MIRROR_OPT_HINT = "The UI as an agent reads it: the windows drawn again from that data as "
+			.. "wireframes, in a floating panel, as you play. Also /wk mirror.",
+		MIRROR_HELP = "open or close the UI mirror", MIRROR_HINT = "Point at a node of the drawing for its data; left click "
 			.. "picks it (the UI tree shows its JSON).",
 		AUTO = "auto", MENU = "menu",
 		NO_STAGE = "No window to draw: open one (bags, the auction house, the mailbox).",
@@ -52,7 +52,7 @@ local L = Kit:Words {
 		S_HOVER = "hover", S_TIP = "tooltip", S_WORLD = "world", S_NONE = "no interaction, menu, popup, focus, hover or tooltip",
 		MARKS = "white hover  green focus  gold picked", SW_ON = "on", SW_OFF = "off", SWITCH = "%s: %s",
 		SEARCHING = "searching", FAILED = "search failed", FOUND = "%d · %s", COMPLETE = "all", PARTIAL = "more to come",
-		HELP = "open or close the UI tree", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", SM = "States", PICK = "Pick", PICKING = "Picking",
+		HELP = "open or close the UI tree", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", SM = "State machines", PICK = "Pick", PICKING = "Picking",
 		BOX_sel = "boxes: picked", BOX_all = "boxes: all", BOX_off = "boxes: off", NODES_def = "nodes: default", NODES_full = "nodes: all",
 		HUD_on = "HUD: shown", HUD_off = "HUD: hidden", JSON_node = "JSON: node", JSON_tree = "JSON: window",
 		OPS = "operation %d · seq %d", MORE = "%d more (guide.tree gives %d a window by default)", UNREAD = "unread",
@@ -68,7 +68,7 @@ local isS = issecretvalue or function() return false end
 local Plain, Short, Hue = D.Plain, D.Short, D.Hue
 
 local WIDTH, HEIGHT, PAD, ROW, ROWS = 440, 660, 10, D.ROW, 21
-local TABS, HEAD_H = 6, 40                                -- 模拟界面: its tabs, the words above the drawing
+local TABS, HEAD_H = 6, 40                                -- 界面镜像: its tabs, the words above the drawing
 local MW, STAGE_H = 640, 400
 local STAGE_W = MW - 2 * PAD
 local MH = 28 + 18 + 4 + HEAD_H + 4 + STAGE_H + 4 + 34 + PAD
@@ -85,7 +85,7 @@ local picking = false
 local list, roots, byRoot, byId, byFrame = {}, {}, {}, {}, {}
 local boxes, marks = D.Boxes(10), D.Boxes(60)
 local pane, jsonKey, jsonAt, jsonLater = nil, nil, 0, false
-local mirror                           -- 模拟界面
+local mirror                           -- 界面镜像
 local Render, Toggle, ToggleMirror
 
 -- a panel shown and not folded
@@ -1075,7 +1075,7 @@ local function Build()
 	end)
 end
 
--- 模拟界面: the tabs, the window's choice and the slots in words, the drawing, what the mouse is over
+-- 界面镜像: the tabs, the window's choice and the slots in words, the drawing, what the mouse is over
 local function BuildMirror()
 	mirror = S.Panel("WuxianKitUIMirror", MW, MH, "uimirror")
 	T:Skip(mirror)

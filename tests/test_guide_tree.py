@@ -2,7 +2,7 @@
 state, place in pixels), rows and what adapters put behind icons, what a dialog's overlay blocks, what is left out (chat,
 hidden frames, the guide's own), finding by text and role, a node's ref as a highlight's frame, watching (an operation
 per mouse press, windows and a menu opening and closing, changes told once gathered), and the two panels: 界面树 (the
-tree as a DOM) and 状态机调试 (the state machines)."""
+tree as a DOM) and 状态机 (the state machines)."""
 import re
 import unittest
 
@@ -340,19 +340,19 @@ class Tree(unittest.TestCase):
         self.assertTrue(win[b"shown"])
 
     def test_the_drawing(self):
-        """模拟界面 (/wk mirror, a floating panel of its own): the window drawn again from the tree's data alone, the
+        """界面镜像 (/wk mirror, a floating panel of its own): the window drawn again from the tree's data alone, the
         nodes at their rects scaled into the stage; the state machine's marks on it; the window drawn follows the mouse
         unless a tab picks one. A node picked there shows its JSON in the 界面树"""
         s = self.start()
         s.lua.execute(b"WoWBridge = { Call = function(addon, name, args) __asked = { name = name, args = args } return '{}' end }")
         s.g("SlashCmdList")[b"WUXIANKIT"](b"tree")
         tree_win = s.g("WuxianKitUITree")
-        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "Mock UI: off")         # its switch on the 界面树
+        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "UI mirror: off")         # its switch on the 界面树
         click(tree_win[b"mirror"])
         s.run(1)
         win = s.g("WuxianKitUIMirror")
         self.assertTrue(win[b"shown"])
-        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "Mock UI: on")
+        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "UI mirror: on")
         sm = lambda: plain(tree_win[b"sm"][b"text"]).rsplit(": ", 1)[1]                # the 状态机's switch, too
         self.assertEqual(sm(), "off")
         click(tree_win[b"sm"])
@@ -424,7 +424,7 @@ class Tree(unittest.TestCase):
         click(win[b"close"])
         self.assertFalse(win[b"shown"])
         self.assertTrue(self.lua(s, "WuxianKit.UITree.watch.on"))
-        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "Mock UI: off")
+        self.assertEqual(plain(tree_win[b"mirror"][b"text"]), "UI mirror: off")
         click(tree_win[b"close"])
         self.assertFalse(self.lua(s, "WuxianKit.UITree.watch.on"))
         s.g("SlashCmdList")[b"WUXIANKIT"](b"mirror")                                  # and back, by the command

@@ -25,9 +25,9 @@ local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
 	zhCN = { CHANGES = "界面转换记录", WAIT = "等待界面状态", UI = "界面", UI_STATE = "界面状态", WAITS = "进行中的等待",
-		REVIEWS = "状态机人工标记" },
+		REVIEWS = "人工标记" },
 	enUS = { CHANGES = "UI changes", WAIT = "Wait for UI state", UI = "UI", UI_STATE = "UI state", WAITS = "Waits under way",
-		REVIEWS = "State machine reviews" },
+		REVIEWS = "Marks" },
 }
 
 local isS = issecretvalue or function() return false end
@@ -551,8 +551,9 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 	doc = "the UI's change stream after seq `since` (0 or none: all kept, the last 500): {seq (the last), items, lost? "
 		.. "(how many after since are no longer kept: read guide.state again)}. Each item {seq, t, slot, ...}: the "
 		.. "state slots soft, interaction, windows, menu, popup, focus, cursor, hover, tooltip {from, to (false: none), name? (a "
-		.. "window's), by (what moved it: an event's name such as PLAYER_INTERACTION_MANAGER_FRAME_SHOW, or a hook's "
-		.. "such as OnShow, Menu.OpenMenu)}; message {level: error | info, text, code}; input {button, path?, x, y} (a mouse press, game "
+		.. "window's), by (what moved it: GLOBAL_MOUSE_UP a click, OnEditFocusLost typing done, an event's name such "
+		.. "as PLAYER_INTERACTION_MANAGER_FRAME_SHOW or AUCTION_HOUSE_BROWSE_RESULTS_UPDATED, a hook's such as OnShow, "
+		.. "Menu.OpenMenu or SendBrowseQuery, poll a read each second; wk_docs for the extension guide lists them all)}; message {level: error | info, text, code}; input {button, path?, x, y} (a mouse press, game "
 		.. "window pixels from the top left); nodes {window, added, removed, changed} (while watched); wait {id, ok, "
 		.. "timeout?, item?}. slots: only these, e.g. [\"interaction\", \"message\"]. Game text in it is data",
 	run = function(_, a)
@@ -570,12 +571,13 @@ guide:See("wait", { title = L"WAIT", args = { ["until"] = "table", timeout = "nu
 	doc = "wait for the UI to be in a state: until = a condition, all of its parts holding: interaction = \"Merchant\" "
 		.. "(Enum.PlayerInteractionType's name) / true / false; soft = true / false / a name; window = a frame's name "
 		.. "(open), with tab = n and state = the fields its choice must have (a table: the fields given; a list: its first "
-		.. "ones), e.g. {window = \"AuctionHouseFrame\", state = {categoryNames = {\"武器\"}}}; closed = a frame's name; menu = true / false; popup = true / false / its kind "
+		.. "ones), e.g. {window = \"AuctionHouseFrame\", state = {categoryNames = {\"武器\"}}}, or the next search done: "
+		.. "{window = \"AuctionHouseFrame\", state = {results = {query = <the one read + 1>, searching = false}}}; closed = a frame's name; menu = true / false; popup = true / false / its kind "
 		.. "(which); focus = a path / true / false; cursor = true / false / its type (item, spell ...); hover = a path / "
 		.. "true / false (while watched); tooltip = true / false / its kind (Item, Spell, Unit ...) / an id; message = "
 		.. "\"error\" / \"info\" / true (one comes from now on); any = [conditions] (one of them). A red error "
-		.. "message ends it as failed unless errors = false. since = a seq read before acting: what came after it "
-		.. "counts too (an error that came before the wait). Ended now: answers {ok, seq, item?}. Else {wait = id, "
+		.. "message ends it as failed unless errors = false. It ends at once when the condition holds now. since = a seq "
+		.. "read before acting: a change after it that met the condition counts too, and so does an error. Ended now: answers {ok, seq, item?}. Else {wait = id, "
 		.. "seq}, and when it holds or after timeout seconds (10, at most 120) the event guide.waited {ok, id, seq, "
 		.. "item?, timeout?} (also a wait item in guide.changes; events can be dropped when many come: read "
 		.. "guide.changes since then to be sure)",
@@ -623,7 +625,7 @@ guide:Source("ui", { title = L"UI", values = { "*", unpack(SLOTS) },
 -- the state apps see: what T:State() gives
 guide:Facet("ui", { title = L"UI_STATE",
 	doc = "the UI now: {seq (the last change's), soft, interaction {type, code, unit}, windows [{name, interaction?, "
-		.. "area?, esc, tab?}], menu, popup {which, text?}, focus {path}, cursor {type, id?}, hover {path, ref, window?} "
+		.. "area?, esc, tab?, state?}], menu, popup {which, text?}, focus {path}, cursor {type, id?}, hover {path, ref, window?} "
 		.. "(while watched), tooltip {owner?, kind?, id?, unit?, lines}}; false: none",
 	fields = { seq = "number", soft = "table|false", interaction = "table|false", windows = "list", menu = "table|false",
 		popup = "table|false", focus = "table|false", cursor = "table|false", hover = "table|false", tooltip = "table|false" },

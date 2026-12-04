@@ -1,4 +1,4 @@
--- The parts the guide's two debugging panels share (Dom.lua: 界面树, Debugger.lua: 状态机调试): the JSON pane, which shows
+-- The parts the guide's two debugging panels share (Dom.lua: 界面树, Debugger.lua: 状态机): the JSON pane, which shows
 -- what 无限工坊's App gets (asked of WoWBridge.Call, the call the App's own requests go through, so it is the same text,
 -- not a copy made to look like it) with a part of it marked; boxes drawn on the screen where the tree says a thing is;
 -- rows of a list; small buttons; the see-through back a person sets. Nothing here clicks or reads the game itself.

@@ -226,6 +226,9 @@ local function Shown(f) return type(f) == "table" and f.IsShown and Yes(f:IsShow
 -- change of the window (searching), its results another (the search done). Forgotten when the auction house closes
 local guide = Kit:Extension("guide")
 local search = { browse = false, item = false }  -- browse = { searching, count?, failed? }; item = { itemKey, itemID, searching }
+-- each search's number, counted up for the whole session (closing the auction house does not reset them): read it,
+-- then wait for the next one to be done, and an earlier search's results, still there, cannot end the wait
+local queries = { browse = 0, item = 0 }
 
 -- a hooked function: read on the next frame (out of Blizzard's call); an event: at once, so that of two events in one
 -- frame each is the by of what it changed (seen in the game: an item's results came with a browse update, and the
@@ -252,6 +255,7 @@ local function HookAH()
 		if type(C_AuctionHouse[name]) == "function" then hooksecurefunc(C_AuctionHouse, name, fn) end
 	end
 	On("SendBrowseQuery", function()
+		queries.browse = queries.browse + 1
 		search.browse = { searching = true }
 		Again("SendBrowseQuery")
 	end)
@@ -262,6 +266,7 @@ local function HookAH()
 	local function Item(by)
 		return function(itemKey)
 			local key = type(itemKey) == "table" and not isS(itemKey) and itemKey or nil
+			queries.item = queries.item + 1
 			search.item = { itemKey = key, itemID = key and Num(key.itemID), searching = true }
 			Again(by)
 		end
@@ -269,6 +274,7 @@ local function HookAH()
 	On("SendSearchQuery", Item("SendSearchQuery"))
 	On("RefreshItemSearchResults", Item("RefreshItemSearchResults"))
 	On("RefreshCommoditySearchResults", function(itemID)
+		queries.item = queries.item + 1
 		search.item = { itemID = Num(itemID), searching = true }
 		Again("RefreshCommoditySearchResults")
 	end)
@@ -303,7 +309,7 @@ local function Summaries(st, shows)
 		if not b.searching and not b.failed and type(C_AuctionHouse.HasFullBrowseResults) == "function" then
 			full = Yes(C_AuctionHouse.HasFullBrowseResults())
 		end
-		st.results = { searching = b.searching, count = b.count or 0, complete = full, failed = b.failed }
+		st.results = { query = queries.browse, searching = b.searching, count = b.count or 0, complete = full, failed = b.failed }
 	end
 	local it = search.item
 	local commodity = shows.CommoditiesBuyFrame == true
@@ -317,7 +323,7 @@ local function Summaries(st, shows)
 				count, full = A.GetNumItemSearchResults(it.itemKey), A.HasFullItemSearchResults(it.itemKey)
 			end
 		end
-		st.auctions = { itemID = it.itemID, commodity = commodity, searching = it.searching, count = Num(count) or 0,
+		st.auctions = { query = queries.item, itemID = it.itemID, commodity = commodity, searching = it.searching, count = Num(count) or 0,
 			complete = full ~= nil and Yes(full) or false }
 	end
 end

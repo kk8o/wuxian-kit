@@ -1000,8 +1000,8 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | `Tree.lua` | 遍历、节点、窗口的认定、遮挡、快照与查找、跟踪；能力 `guide.tree`、`guide.find`，事件 `guide.ui`，选项 `watch`、`poll` |
 | `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱、商人 |
 | `Debug.lua` | 两个调试面板共用的部件：JSON 区、屏幕框、列表行、底衬 |
-| `Dom.lua` | 界面树面板与模拟界面（可视化 UI DOM）；选项 `inspector`、`mirror`，命令 `/wk tree`、`/wk mirror` |
-| `Debugger.lua` | 状态机调试；选项 `smdebug`、命令 `/wk sm` |
+| `Dom.lua` | 界面树面板与界面镜像（可视化 UI DOM）；选项 `inspector`、`mirror`，命令 `/wk tree`、`/wk mirror` |
+| `Debugger.lua` | 状态机；选项 `smdebug`、命令 `/wk sm` |
 
 ### 节点
 
@@ -1111,8 +1111,8 @@ end)
 | 选项 `watch` | 持续跟踪界面，默认关 |
 | 选项 `poll` | 检查间隔，0.2–2 秒，默认 0.3 |
 | 选项 `inspector`、`/wk tree`、页面按钮 | 界面树面板 |
-| 选项 `mirror`、`/wk mirror`、页面按钮 | 模拟界面 |
-| 选项 `smdebug`、`/wk sm`、页面按钮 | 状态机调试 |
+| 选项 `mirror`、`/wk mirror`、页面按钮 | 界面镜像 |
+| 选项 `smdebug`、`/wk sm`、页面按钮 | 状态机 |
 
 ### 第二版接口（v2：状态槽、转换记录、节点事实）
 
@@ -1214,7 +1214,7 @@ end)
 - 物品格、动作格、商人货物的图标按钮：`node.clicks = { "LeftButtonUp", "RightButtonUp" }`（暴雪模板里注册的；商人货物的写在按钮节点上，不在行上，用 `guide.node` 看）。
 - 商人货物的 `data.cost` 暂时仍是拼好的字符串（如 `"30 Honor"`），多种花费的结构待实测后定。
 - 面板现状：`T:Panel(name, fn(frame))` 登记一个窗口（全局名）现在怎么设着，读树时问游戏，放进窗口的 `state`（纯数据，读失败就没有）。拍卖行：`search`、`category` 与 `categoryNames`（左侧目录选中的，`CategoriesList:GetSelectedCategory` 与 `AuctionCategories`）、`minLevel` / `maxLevel` 与 `filters`（过滤器按钮的 `GetLevelRange`、`GetFilters`，名字取 `Enum.AuctionHouseFilter`）、`filtered`（过滤器旁的小 X 显示着：和默认不同）、`display`（`displayMode`）。拍卖行重开时带着上次的搜索设置，要指导玩家从头设时先读它。
-  - 搜索摘要：浏览列表显示着时有 `results = { searching, count, complete, failed? }`；某件物品的购买页（`ItemBuyFrame` / `CommoditiesBuyFrame`）显示着时有 `auctions = { itemID, commodity, searching, count, complete }`。发出搜索是一次变化（`searching = true`，`by` 是 `SendBrowseQuery`、`RequestMoreBrowseResults`、`SendSearchQuery` 或两个 `Refresh…`），结果到了是第二次（`searching = false`，`by` 是 `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` / `_ADDED`、`ITEM_` / `COMMODITY_SEARCH_RESULTS_UPDATED` / `_ADDED`），这第二次就是「搜索完成」。`count` 是已取回的条数，`complete` 是游戏的 `HasFull…Results`：没齐时列表滚到底才取下一页。`AUCTION_HOUSE_BROWSE_FAILURE` 记 `failed`。等搜索完成：`guide.wait { until = { window = "AuctionHouseFrame", state = { results = { searching = false } } } }`。发出搜索的函数只用 `hooksecurefunc` 挂，只记录；拍卖行关了（`AUCTION_HOUSE_CLOSED`）就忘掉。
+  - 搜索摘要：浏览列表显示着时有 `results = { query, searching, count, complete, failed? }`；某件物品的购买页（`ItemBuyFrame` / `CommoditiesBuyFrame`）显示着时有 `auctions = { query, itemID, commodity, searching, count, complete }`。`query` 是第几次搜索，整个会话只增不减（拍卖行关了也不清零），等「下一次搜索完成」时用它，旧结果不会让等待提前结束。发出搜索是一次变化（`searching = true`，`by` 是 `SendBrowseQuery`、`RequestMoreBrowseResults`、`SendSearchQuery` 或两个 `Refresh…`），结果到了是第二次（`searching = false`，`by` 是 `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` / `_ADDED`、`ITEM_` / `COMMODITY_SEARCH_RESULTS_UPDATED` / `_ADDED`），这第二次就是「搜索完成」。`count` 是已取回的行数：浏览列表一件物品一行，商品类（`commodity`）的购买页一个价位一行，其余物品的购买页一个挂单一行。`complete` 是游戏的 `HasFull…Results`：没齐时列表滚到底才取下一页。行的 `data` 是游戏原样的字段（铜）：浏览列表 `minPrice`、`totalQuantity`；商品类 `unitPrice`、`quantity`（由低到高）；其余 `buyoutAmount`、`bidAmount`、`minBid`、`quantity`、`timeLeft`。`AUCTION_HOUSE_BROWSE_FAILURE` 记 `failed`。等下一次搜索完成：先读 `results.query`（没有时算 0），再 `guide.wait { until = { window = "AuctionHouseFrame", state = { results = { query = 读到的 + 1, searching = false } } } }`。发出搜索的函数只用 `hooksecurefunc` 挂，只记录；拍卖行关了（`AUCTION_HOUSE_CLOSED`）就忘掉。
 - 常驻界面再加微型菜单（`MicroMenuContainer`：按钮的 `label` 是提示文字去掉按键，`data.bind` 是按键）与小地图（`MinimapCluster`，从窗口改为常驻）。
 
 #### 指引（`Guide.lua`）
@@ -1231,10 +1231,10 @@ end)
 - 节点树：顺序同 `guide.tree`：弹出菜单、窗口（新开的在前）、常驻界面（HUD，默认收起）。每个窗口下是它的节点，按树的先后、按层缩进；默认只列 `guide.tree` 默认会给的节点（`T.Telling`，每个窗口 80 个，多出的报个数），也就是 Agent 不带参数时拿到的那些。「节点：全部」列出读到的每个框体（同 `full`，至多 400）。窗口行显示列出数 / 读到数与读一次的毫秒数；节点行显示角色、文字或 `label`、勾选与选中、不可用、被挡、读不到、屏幕外，以及像素位置；这次操作新出现的标 +，变了的标 ~。
 - 屏幕框：在树读到的 rect 上画框，按角色着色（按钮蓝、输入绿、勾选与滑块橙、行金、文字灰、被挡红，不可用的淡）。「框：选中」只框选中的窗口，「框：全部」框所有展开的窗口（至多 300 个），「框：关」只留选中与悬停。悬停一行，屏幕上框出它；选中的节点框粗金边、标 `ui:<id>`。框的位置用树读到的，不跟着真实框体走：树读错了，框就偏。
 - 拾取：铺一层接收鼠标的透明层，指到哪里就按 `guide.at` 的命中测试找到那个节点（列表里没有就取最近的、列出的祖先），节点树跟着展开、滚到那一行；左键选中，右键退出。这层只接玩家自己的点击，不向游戏转发。
-- JSON：没选时调 `guide.tree {brief = true}`；选窗口调 `guide.tree {window = 名字}`（参数和面板上的设置一致：`full`、`hud`）；选节点调 `guide.node {ref}`，或切到「JSON：窗口」看它所在窗口的 `guide.tree` 并高亮这个节点。和状态机调试一样经 `WoWBridge.Call`，标题写出调用和参数，方便原样重放。
-- 工具栏前两个是开关，「模拟界面：开 / 关」「状态机：开 / 关」，写着那个面板现在开没开；面板在自己那里关掉，这里也跟着变。
+- JSON：没选时调 `guide.tree {brief = true}`；选窗口调 `guide.tree {window = 名字}`（参数和面板上的设置一致：`full`、`hud`）；选节点调 `guide.node {ref}`，或切到「JSON：窗口」看它所在窗口的 `guide.tree` 并高亮这个节点。和状态机面板一样经 `WoWBridge.Call`，标题写出调用和参数，方便原样重放。
+- 工具栏前两个是开关，「界面镜像：开 / 关」「状态机：开 / 关」，写着那个面板现在开没开；面板在自己那里关掉，这里也跟着变。
 
-### 模拟界面（Dom.lua，`/wk mirror`）
+### 界面镜像（Dom.lua，`/wk mirror`）
 
 一个单独的悬浮框（选项 `mirror`，位置存在 `uimirror`，底衬 `mirrorBack`），不占界面树面板。只用树的数据把一个窗口重新画出来，跟着操作实时更新（状态机每有一条变化、节点每变一次就重画，至多每 0.1 秒一次）。画面上缺什么，就是 Agent 拿不到什么，不用再一条条去问。和界面树面板各开各的，开着任一个都保持跟踪。
 
@@ -1246,15 +1246,15 @@ end)
 - 鼠标移到画面里的一个节点：画面与游戏屏幕上同时框出它，下面两行写出它的 `ui:<id>`、类型、rect、文字和 `data`；左键选中，界面树面板开着时在那里显示它的 JSON。
 - 标题栏的「界面树」开关界面树面板。
 
-### 状态机调试（Debugger.lua，`/wk sm`）
+### 状态机（Debugger.lua，`/wk sm`）
 
 Agent 不向游戏发鼠标键盘，操作都由玩家来做；它看不看得懂，全看状态槽、转换记录与等待。这个面板让人一边操作一边核对这几个状态机。面板背景透明，底衬浓淡可调（0 / 30 / 60 / 85%），只读，不经链路。
 
-- 状态条：七个槽加 player，每行显示当前值、最近一次变化的 seq、几秒前、累计次数；刚变的一行闪一下。
+- 状态槽：九个槽加 player，每行显示当前值、最近一次变化的 seq、几秒前、累计次数；刚变的一行闪一下。
 - 状态图：选中的槽这次登录见过的值，以及值之间的转换和次数；当前值标金色，转到自己（「开 → 开」）的标红。
-- 转换流：最新的在上，每条带来源 `by`，可以只看选中的槽，滚轮翻页。每条状态变化有「标错」（变错了、晚了、不该变）；面板下方的「漏了」用于游戏变了但没有槽记下的情况。标记存进 `guide.db.reviews`（最多 200 条），由 `guide.reviews` 交出去。
+- 转换记录：最新的在上，每条带来源 `by`，可以只看选中的槽，滚轮翻页。每条状态变化有「标错」（变错了、晚了、不该变）；面板下方的「漏了」用于游戏变了但没有槽记下的情况。标记存进 `guide.db.reviews`（最多 200 条），由 `guide.reviews` 交出去。
 - 等待：`T:Waits()` 列出进行中的等待；「试等」依次起一个 30 秒的等待（menu、popup、interaction、cursor、focus、menu 关）。
-- JSON：选中什么，就显示工坊 App 拿到的同一份文字。面板自己调 `WoWBridge.Call("WuxianKit", name, args)`，App 的数据调用在游戏里走的也是这个函数，所以一致是构造出来的。选槽调 `guide.state`，并高亮这个槽对应的那一段；选转换流的一条调 `guide.changes {since = seq - 1, slots = {slot}}`；选等待调 `guide.waits`。显示字节数，「排版」只加空白。没有 WoWBridge 时只提示，不显示 JSON。
+- JSON：选中什么，就显示工坊 App 拿到的同一份文字。面板自己调 `WoWBridge.Call("WuxianKit", name, args)`，App 的数据调用在游戏里走的也是这个函数，所以一致是构造出来的。选槽调 `guide.state`，并高亮这个槽对应的那一段；选转换记录的一条调 `guide.changes {since = seq - 1, slots = {slot}}`；选等待调 `guide.waits`。显示字节数，「排版」只加空白。没有 WoWBridge 时只提示，不显示 JSON。
 - 界面读取：跟踪开没开、谁持有、检查间隔、常驻界面合计读几毫秒；第几次操作、这次点了什么；每个在读的窗口（菜单在前，再新开的在前，当前窗口标金）的节点数、读一次的毫秒数、这次操作 +新 -消失 ~改变，以及最后一次变化之后的序号（`guide.tree` 的 `since` 用它）。选一个窗口调 `guide.tree {window, brief = true}`，并在屏幕上框出它。节点本身看界面树面板。
 - 屏幕对照：在树读到的 rect 上框出选中的槽所指的东西：windows 框窗口，interaction 框对应的窗口，menu 框菜单，popup 框确认框，focus 框输入框；input 条目在点击处画一个小框。
 - 标题栏的「界面树」开关界面树面板。
