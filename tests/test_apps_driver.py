@@ -166,6 +166,27 @@ class Driver(Base):
         self.assertEqual([line for line in s2.lines if "Data" in line], [])
 
 
+    def test_kept_alive_while_the_app_listens(self):
+        """WoWBridge 0.10.3 says the App reads app.cc (its handle's Listening): the run is heard from without a
+        heartbeat; once it does not, the lease runs as ever. An agent's app is not kept so"""
+        s = self.start()
+        self.agent(s, "kit.app.declare", LEASED)
+        self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        s.lua.globals()[b"__ns"] = s.ns
+        s.lua.execute(b"__here = { ['app.cc'] = true, ['app.ag'] = true } "
+                      b"__ns.Listening = function(topic) return __here[topic] == true end")
+        s.run(600)
+        self.assertIs(self.status(s, "cc")["on"], True)
+        self.assertEqual(self.app_events(s, "cc")[-1], {"app": "cc", "on": True})
+        s.lua.execute(b"__here['app.cc'] = nil")                         # the App went
+        s.run(70)
+        self.assertEqual(self.app_events(s, "cc")[-1], {"app": "cc", "on": False, "why": "left"})
+        self.agent(s, "kit.app.declare", f"{{ app = 'ag', title = 'Agent', {LOCAL}, prompt = 'ag', lease = 60 }}")
+        self.agent(s, "kit.app.open", "{ app = 'ag' }")
+        s.run(70)
+        self.assertEqual(self.status(s, "ag")["why"], "left")
+
+
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Card(Base):
     def start(self, s=None, **kw):

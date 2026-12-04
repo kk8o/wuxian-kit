@@ -517,7 +517,7 @@ WuxianKit:App("officers", {
 | `local` | `{ id, title }`：无限工坊替本机扩展声明应用时带上（Agent 不用填）。只是标注，没有特权：应用的卡片在那个本机扩展的页面上，移除扩展在无限工坊 App 里做，卡片没有「移除」；无限工坊的名单里没有这个扩展时，页面写「无限工坊未列出此扩展」，卡片带「移除」。带它的应用不占 Agent 的 8 个，另算，最多 16 个 |
 | `driver` | 驱动方：`"agent"` 或不写（默认）：Agent 照技能驱动；`"local"`：带来它的本机扩展自己的程序驱动。`"local"` 只在声明带 `local`（无限工坊替本机扩展声明）时收，否则报错；别的值报错。只记 `local`（写 `agent` 与不写是同一份声明）；`kit.apps` 的行、`kit.app.status`、`kit.app.describe` 和清单的 `apps` 带 `driver = "local"`，`by` 也是 `"local"`。这样的应用不到期（运行没有 `ends`，声明不能写 `minutes`，`kit.app.open` 也不收 `minutes`），只看租期；没有启动语 `start`（有 `prompt` 也不生成），没有 `prompt` 不算缺；开始、停止不进聊天框；可以上报（见「上报」）；卡片见「本机扩展的应用」 |
 | `say` | `true`：玩家可以用 `/wk <id> <一句话>` 对应用说话 |
-| `lease` | 秒（默认 600，至少 60；`0` 不设）：这么久没有心跳就算离开，应用停止（`why = "left"`）。心跳只有 Agent 的 `kit.app.open`、`kit.app.status`、`kit.app.state`、`kit.app.recent`（`driver` 为 `local` 的应用，由无限工坊替它发） |
+| `lease` | 秒（默认 600，至少 60；`0` 不设）：这么久没有心跳就算离开，应用停止（`why = "left"`）。心跳只有 Agent 的 `kit.app.open`、`kit.app.status`、`kit.app.state`、`kit.app.recent`（`driver` 为 `local` 的应用，由无限工坊替它发；WoWBridge 0.10.3 起，WoWBridge 说无限工坊在读 `app.<id>` 期间都算听到，待命时不必为心跳开会话） |
 | `link` | 链路档位：只收 `"live"`：运行时要无限工坊与游戏的链路一直连着（反射、即时语音这类要马上反应的）；不写：按需，有东西要传时才连，传完就收。别的值（`"standby"` 也是）报错。`kit.app` 的 `on = true`、`kit.apps` 的行、`kit.app.status` 和清单的 `apps` 带 `link = "live"`。由无限工坊执行（App 设置的「链路」是「自动」时） |
 | `minutes` | 最长运行多久（默认 120，最多 720）。`kit.app.open` 的 `minutes`、`lease` 只管那一次运行，优先于声明的。`driver` 为 `local` 的应用不到期：与它一起写报错 |
 | `options` | 玩家给应用设的选项，`name → { kind, title, default, hint, choices, min, max, step, unit, order }`，种类同扩展选项；按 `order`（再按名字）排，核心的两个在最前；Agent 给的最多 8 个 |

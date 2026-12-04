@@ -142,6 +142,16 @@ local function Present(s, now)
 	return s ~= nil and s.seen ~= nil and Silence(s, now) <= (s.lease or LEASE)
 end
 
+-- a run its local program drives is heard from while 无限工坊 is there to read its wakes (WoWBridge 0.10.3: Listening;
+-- app.<id> is never quiet, so this says the App is there and reading): the program's heartbeat need not open a session
+-- of its own while the link stands by (12-05: kit.app.status every 6.7 minutes, about 27 mailbox slots an hour, for a
+-- game nobody played). An older WoWBridge cannot say: the heartbeat as before
+local function Carried(app, s, now)
+	if not (s.lease and Driven(app) and ns.Listening) then return end
+	app.wakeTopic = app.wakeTopic or ("app." .. app.id)
+	if ns.Listening(app.wakeTopic) then s.seen = now end
+end
+
 ------------------------------------------------------------------------------------------------------------------------
 -- runs: stop, what a run needs, Reconcile, the ticker, start
 
@@ -298,7 +308,9 @@ local function Reconcile(app, light)
 		Stop(app, "expired")
 		return
 	end
-	if Lapsed(s, now) then
+	Carried(app, s, now)
+	-- (after a login WoWBridge hears from 无限工坊 a few seconds later: its run kept from the last session waits for that)
+	if Lapsed(s, now) and not (Driven(app) and ns.Listening and now - loginAt < GRACE) then
 		Stop(app, "left", atLogin and Driven(app))           -- (a program's run kept from the last session: no line)
 		return
 	end
