@@ -322,7 +322,8 @@ local function Maybe(text)
 end
 local lastLine, lastAt
 local function Line(_, text)
-	if #patterns == 0 or type(text) ~= "string" or isS(text) or not Messages() or not Maybe(text) then return end
+	-- (Maybe first: every chat line of every tab comes here, about 10 a second in a busy city; it finds without making)
+	if #patterns == 0 or type(text) ~= "string" or isS(text) or not Maybe(text) or not Messages() then return end
 	local clean = T.Clean(text)
 	for _, p in ipairs(patterns) do
 		if clean:match(p.pattern) then
