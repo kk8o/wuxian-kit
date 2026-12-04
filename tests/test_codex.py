@@ -209,7 +209,7 @@ class Codex(unittest.TestCase):
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class InstanceQuests(unittest.TestCase):
-    """副本任务: the quests of Quests.lua asked about (done into *q), the quest log in *l; 接任务人 kept in codex.db.givers
+    """副本任务: the quests of Quests.lua asked about (done into *q), the quest log in *l
     (the site's docs/inst-quests.md 角色码, 扩展框架)"""
 
     def start(self):
@@ -292,75 +292,6 @@ class InstanceQuests(unittest.TestCase):
         code = s.lua.eval(b"WuxianKit:Extension('codex').Code({ WuxianKitDB.ext.codex.chars['Forever|Wuxian Forever'] },"
                           b" false)").decode()
         self.assertNotIn("*l", code)
-
-    # 接任务人 ---------------------------------------------------------------------------------------------------------
-
-    GIVER = (b"__qnpc, __qname, __qid = 'Creature-0-1465-0-2105-448-000043F59F', 'Hogger', 4123"
-             b" local guid = UnitGUID function UnitGUID(u) if u == 'questnpc' or u == 'npc' then return __qnpc end"
-             b"   return guid(u) end"
-             b" local name = UnitName function UnitName(u) if u == 'questnpc' or u == 'npc' then return __qname end"
-             b"   return name(u) end"
-             b" function GetQuestID() return __qid end"
-             b" function GetBuildInfo() return '1.60.1', '71139', 'Nov 20 2026', 120005 end")
-
-    def givers(self, s):
-        return py(s.lua.eval(b"WuxianKitDB.ext.codex.givers"))
-
-    def test_a_giver_outside(self):
-        s = self.start()
-        s.lua.execute(self.GIVER)
-        s.fire("QUEST_DETAIL")
-        g = self.givers(s)[4123]
-        self.assertEqual({k: g[k] for k in ("npc", "name", "map", "x", "y", "build")},
-                         {"npc": 448, "name": "Hogger", "map": 2521, "x": 41.8, "y": 62.3, "build": "1.60.1.71139"})
-        self.assertNotIn("inst", g)
-        s.run(5)
-        s.lua.execute(b"__qnpc = nil")                                       # the frame closed: kept from the text shown
-        s.fire("QUEST_ACCEPTED", 4123)
-        g2 = self.givers(s)[4123]
-        self.assertEqual(g2["npc"], 448)
-        self.assertGreater(g2["seen"], g["seen"])
-        code = s.lua.eval(b"WuxianKit:Extension('codex').Code({ WuxianKitDB.ext.codex.chars['Forever|Wuxian Forever'] },"
-                          b" false)").decode()
-        self.assertNotIn("448", code)                                          # not in the code
-
-    def test_inside_an_object_an_item_a_player(self):
-        s = self.start()
-        s.lua.execute(self.GIVER + b" function IsInInstance() return true, 'party' end"
-                                   b" function GetInstanceInfo() return 'BRD', 'party', 1, '', 5, 0, false, 230 end"
-                                   b" __qnpc, __qname, __qid = 'GameObject-0-1465-230-2105-175207-0000', 'Wanted', 4201")
-        s.fire("QUEST_DETAIL")
-        g = self.givers(s)[4201]
-        self.assertEqual((g["obj"], g["inst"], g["name"]), (175207, 230, "Wanted"))
-        for k in ("npc", "map", "x", "y"):
-            self.assertNotIn(k, g)
-        # an item starts it: the item kept (the quest frame talks to the player)
-        s.lua.execute(b"__qnpc, __qname, __qid = 'Player-1-00000001', 'Wuxian', 4264")
-        s.fire("QUEST_DETAIL", 11446)
-        g = self.givers(s)[4264]
-        self.assertEqual((g["item"], g["inst"]), (11446, 230))
-        self.assertNotIn("npc", g)
-        # a quest a player shared: nothing kept
-        s.lua.execute(b"__qid = 4282")
-        s.fire("QUEST_DETAIL")
-        s.fire("QUEST_ACCEPTED", 4282)
-        self.assertNotIn(4282, self.givers(s))
-        # a secret GUID outside: no giver known, nothing kept
-        s.lua.execute(b"function IsInInstance() return false, 'none' end __qnpc, __qid = '<secret>guid', 4299")
-        s.fire("QUEST_DETAIL")
-        self.assertNotIn(4299, self.givers(s))
-
-    def test_two_thousand_at_most(self):
-        s = self.start()
-        s.lua.execute(self.GIVER + b" local g = WuxianKitDB.ext.codex.givers"
-                                   b" for i = 1, 2000 do g[100000 + i] = { npc = 1, seen = i } end")
-        s.fire("QUEST_DETAIL")
-        g = self.givers(s)
-        self.assertEqual(len(g), 2000)
-        self.assertIn(4123, g)
-        self.assertNotIn(100001, g)                                           # the oldest went
-        s.fire("QUEST_DETAIL")                                                # the same quest again: nothing more goes
-        self.assertIn(100002, self.givers(s))
 
 
 def generator():

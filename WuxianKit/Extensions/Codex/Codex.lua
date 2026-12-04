@@ -15,11 +15,6 @@
 -- 副本任务 (the site's instance pages, 接任务: its docs/inst-quests.md): with the 解谜 list, the extension asks about the
 -- instance quests of Quests.lua (tools/codex_quests.py, from the site's data/inst_quests.json): a quest done stays done;
 -- and it reads the quest log (every quest in it). It asks at the same moments, and when a quest is accepted or removed.
--- 接任务人: when the game shows a quest's text (QUEST_DETAIL) or a quest is accepted (QUEST_ACCEPTED), the extension keeps
--- who gave it and where, in codex.db.givers[quest] = { npc or obj (from the quest giver's GUID), item (the item that
--- starts it), name, map, x, y (outside: the player's map, 0-100), inst (inside an instance: its map; no position there),
--- seen, build }; the latest wins, 2,000 at most (the oldest go). Not in the code: the site's tools/ingame_givers.py reads
--- them from the saved variables of the site owner's game.
 --
 -- The code (the site's app/src/mychar.ts reads it):
 --   <character>[,<character>...]!<check>
@@ -52,7 +47,7 @@ local L = Kit:Words {
 		PRIVATE = "链接里 # 后面的内容不会发给网站服务器，角色只保存在你的浏览器里。",
 		WITH_NAME = "带上角色名和服务器", NONE = "还没有记录到角色：登录一次角色就会记下。", NONE_PICKED = "至少勾选一个角色。",
 		MORE = "另有 %d 个角色没有列出（只列最近登录的 %d 个）。", FORGET = "移除", CLOSE = "关闭",
-		STATUS = "已记录 %d 个角色。登录过的角色会自动记下（名字、服务器、职业、种族、等级、专业、装备与附魔、天赋、解谜进度、副本任务），接任务时记下接任务人与位置，只存在本机。",
+		STATUS = "已记录 %d 个角色。登录过的角色会自动记下（名字、服务器、职业、种族、等级、专业、装备与附魔、天赋、解谜进度、副本任务），只存在本机。",
 		GEAR = "装备 %d 件", TALENTS = "天赋 %d 点", SECRETS = "解谜 %d / %d", INSTQ = "副本任务 已接 %d",
 		LEVEL = "%d 级" },
 	enUS = { TITLE = "Codex", WINDOW = "Export to Wuxian Codex", OPEN = "Export characters",
@@ -61,12 +56,12 @@ local L = Kit:Words {
 		PRIVATE = "What follows # in the link never reaches the site's server; the characters stay in your browser only.",
 		WITH_NAME = "Include name and realm", NONE = "No character kept yet: log one in once.", NONE_PICKED = "Tick one character at least.",
 		MORE = "%d more not listed (only the %d logged in last).", FORGET = "Remove", CLOSE = "Close",
-		STATUS = "%d characters kept. Characters that log in are kept (name, realm, class, race, level, professions, gear and enchants, talents, secrets progress, instance quests), and who gave a quest and where when it is taken, on this computer only.",
+		STATUS = "%d characters kept. Characters that log in are kept (name, realm, class, race, level, professions, gear and enchants, talents, secrets progress, instance quests), on this computer only.",
 		GEAR = "%d items", TALENTS = "%d talent points", SECRETS = "secrets %d / %d", INSTQ = "instance quests taken %d",
 		LEVEL = "level %d" },
 }
 
-local codex = Kit:Extension("codex", { title = L"TITLE", version = Kit.VERSION, defaults = { chars = {}, withName = true, givers = {} } })
+local codex = Kit:Extension("codex", { title = L"TITLE", version = Kit.VERSION, defaults = { chars = {}, withName = true } })
 
 local function V(v)
 	if issecret(v) then return nil end
@@ -381,110 +376,6 @@ local function Who(c)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
--- 接任务人: codex.db.givers[quest] = { npc | obj, item, name, map, x, y | inst, seen, build }
-
-local GIVERS = 2000                   -- kept at most; the oldest go first
-
--- the quest giver: { npc | obj, name }; false for a player (a quest shared); nil when the client does not tell
-local function GiverOf(unit)
-	local guid = V((Ask(UnitGUID, unit)))
-	if type(guid) ~= "string" then return nil end
-	local kind = guid:match("^(%a+)%-")
-	if kind == "Player" then return false end
-	local id = tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
-	if not id then return nil end
-	local out = { name = Kit:Clean(V((Ask(UnitName, unit)))) }
-	if kind == "Creature" or kind == "Vehicle" then out.npc = id elseif kind == "GameObject" then out.obj = id else return nil end
-	return out
-end
-
--- where the player is: inside an instance { inst }, else { map, x, y } (x, y 0-100, a tenth)
-local function Where()
-	local inside, kind = Ask(IsInInstance)
-	if V(inside) and V(kind) ~= "none" then
-		local inst = V((select(8, Ask(GetInstanceInfo))))
-		return { inst = type(inst) == "number" and inst or nil }
-	end
-	local map = C_Map and V((Ask(C_Map.GetBestMapForUnit, "player")))
-	if type(map) ~= "number" then return {} end
-	local out = { map = map }
-	local pos = V((Ask(C_Map.GetPlayerMapPosition, map, "player")))
-	if type(pos) == "table" and type(pos.GetXY) == "function" then
-		local x, y = Ask(pos.GetXY, pos)
-		x, y = V(x), V(y)
-		if type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then
-			out.x, out.y = math.floor(x * 1000 + 0.5) / 10, math.floor(y * 1000 + 0.5) / 10
-		end
-	end
-	return out
-end
-
-local function Build()
-	local version, build = Ask(GetBuildInfo)
-	version, build = V(version), V(build)
-	if type(version) == "string" and build then return version .. "." .. tostring(build) end
-end
-
--- the record for a quest the game shows or accepts now (unit: who the quest frame talks to), or nil when it says
--- nothing (a quest a player shared, or no giver, item or instance known)
-local function Giver(unit, item)
-	local who = GiverOf(unit)
-	item = V(item)
-	local fromItem = type(item) == "number" and item > 0
-	if who == false and not fromItem then return nil end           -- a player shared it
-	local rec = Where()
-	for k, v in pairs(who or {}) do rec[k] = v end
-	if fromItem then rec.item = item end
-	if not (rec.npc or rec.obj or rec.item or rec.inst) then return nil end
-	rec.seen, rec.build = time(), Build()
-	return rec
-end
-
-local function Keep(quest, rec)
-	if type(codex.db.givers) ~= "table" then codex.db.givers = {} end
-	local g = codex.db.givers
-	local new = g[quest] == nil
-	g[quest] = rec
-	if not new then return end
-	local n, oldest, at = 0, nil, math.huge
-	for id, r in pairs(g) do
-		n = n + 1
-		local seen = type(r) == "table" and tonumber(r.seen) or 0
-		if seen < at or (seen == at and id < oldest) then oldest, at = id, seen end
-	end
-	if n > GIVERS and oldest then g[oldest] = nil end
-end
-
-local showing                         -- the quest the game shows now: { quest, rec }
-
-local function Detail(item)
-	local quest = V((Ask(GetQuestID)))
-	if type(quest) ~= "number" or quest <= 0 then showing = nil return end
-	-- QUEST_DETAIL's questStartItemID: an item that starts it (0 or nil: none, the one talked to gives it)
-	local v = V(item)
-	local fromItem = type(v) == "number" and v > 0
-	local rec = Giver("questnpc", item) or (not fromItem and Giver("npc"))
-	showing = { quest = quest, rec = rec }
-	if rec then Keep(quest, rec) end
-end
-codex.Detail = Detail
-
-local function Accepted(quest)
-	quest = V(quest)
-	if type(quest) ~= "number" or quest <= 0 then return end
-	local rec
-	if showing and showing.quest == quest then
-		rec = showing.rec
-		if rec then rec.seen = time() end
-	else
-		rec = Giver("questnpc")
-	end
-	showing = nil
-	if rec then Keep(quest, rec) end
-end
-codex.Accepted = Accepted
-
-------------------------------------------------------------------------------------------------------------------------
 -- the window
 
 local f
@@ -643,9 +534,6 @@ for _, event in ipairs({ "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "
 	"NEW_PET_ADDED", "BAG_UPDATE_DELAYED" }) do
 	codex:On(event, ScanSoon)
 end
--- 接任务人
-codex:On("QUEST_DETAIL", function(_, _, item) Detail(item) end)
-codex:On("QUEST_ACCEPTED", function(_, _, quest) Accepted(quest) end)
 codex:On("PLAYER_LEVEL_UP", function() C_Timer.After(1, Remember) end)
 codex:On("SKILL_LINES_CHANGED", function() Remember() end)
 -- gear and talents: after the change has settled (a set swaps several items, a talent change comes in steps)
