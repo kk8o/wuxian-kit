@@ -1066,7 +1066,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 
 | 接口 | 作用 |
 |---|---|
-| `T:Interact()` | 游戏现在标出的可交互目标（玩家走近时 NPC 头上亮起的图标），没有则 nil：`{ name?, kind, id?, cursor?, ready?, secret? }`。`kind` 是 `npc`、`object`、`player`、`pet`；`id` 是 NPC 或物体的编号；`cursor` 是那个图标在游戏里的名字（`Pickup` 是商人、拍卖师的钱袋）；`ready` 为真是图标亮着（够交互距离），为假是灰色（距离不够）：游戏给的图标名带 `Unable` 前缀就是灰色。只有角色朝向对准的目标才会被标出。信箱这类物体没有图标、只是变亮，`UnitExists("softinteract")` 答否，但名字、GUID（`GameObject-…`）和图标名（`Mail`）照样读得到。图标由客户端画在世界里，不是 frame：读的是单位 `softinteract` 与 `SetUnitCursorTexture`，没有屏幕位置 |
+| `T:Interact()` | 游戏现在标出的可交互目标（玩家走近时 NPC 头上亮起的图标），没有则 nil：`{ name?, kind, id?, cursor?, ready?, secret? }`。`kind` 是 `npc`、`object`、`player`、`pet`；`id` 是 NPC 或物体的编号；`cursor` 是那个图标在游戏里的名字（`Pickup` 是商人、旅店老板的钱袋，`Buy` 是拍卖师的）；`ready` 为真是图标亮着（够交互距离），为假是灰色（距离不够）：游戏给的图标名带 `Unable` 前缀就是灰色。只有角色朝向对准的目标才会被标出。信箱这类物体没有图标、只是变亮，`UnitExists("softinteract")` 答否，但名字、GUID（`GameObject-…`）和图标名（`Mail`）照样读得到。图标由客户端画在世界里，不是 frame：读的是单位 `softinteract` 与 `SetUnitCursorTexture`，没有屏幕位置 |
 | 节点的 `offscreen` | 显示着但整个在屏幕之外的节点（主动作条的翻页数字与箭头在屏幕左边缘外 26 像素）：只在 `full` 时给出并带这个标记，默认不带、查找不到 |
 | `T:Pin(name)`、`T:Pinned()` | 登记一个常驻界面（frame 的全局名）；现在显示着的常驻界面 |
 | `T.Guid(guid)` | GUID 是什么（`npc`、`object`、`player`、`pet`）和 NPC 或物体的编号 |
@@ -1255,8 +1255,8 @@ end)
 Agent 不向游戏发鼠标键盘，操作都由玩家来做；它看不看得懂，全看状态槽、转换记录与等待。这个面板让人一边操作一边核对这几个状态机。面板背景透明，底衬浓淡可调（0 / 30 / 60 / 85%），只读，不经链路。
 
 - 状态槽：九个槽加 player，每行显示当前值、最近一次变化的 seq、几秒前、累计次数；刚变的一行闪一下。
-- 状态图：选中的槽这次登录见过的值，以及值之间的转换和次数；当前值标金色，转到自己（「开 → 开」）的标红。
-- 转换记录：最新的在上，每条带来源 `by`，可以只看选中的槽，滚轮翻页。每条状态变化有「标错」（变错了、晚了、不该变）；面板下方的「漏了」用于游戏变了但没有槽记下的情况。标记存进 `guide.db.reviews`（最多 200 条），由 `guide.reviews` 交出去。
+- 状态图：选中的槽这次登录见过的值（标题写共几个；一行只放当前值和最新的几个，放不下的截掉），以及值之间最常见的转换和次数（最多三行）；当前值标金色，转到自己（「开 → 开」）的标红。图再满也不会盖住下面的转换记录。
+- 转换记录：最新的在上，每条带来源 `by`，可以只看选中的槽，滚轮翻页。每条状态变化有「标错」：一点就记成「变错了」，旁边随即出现「晚了」「不该变」，几秒内点一下可改成那一种；面板下方的「漏了」用于游戏变了但没有槽记下的情况。标记存进 `guide.db.reviews`（最多 200 条），由 `guide.reviews` 交出去。
 - 等待：`T:Waits()` 列出进行中的等待；「试等」依次起一个 30 秒的等待（menu、popup、interaction、cursor、focus、menu 关）。
 - JSON：选中什么，就显示工坊 App 拿到的同一份文字。面板自己调 `WoWBridge.Call("WuxianKit", name, args)`，App 的数据调用在游戏里走的也是这个函数，所以一致是构造出来的。选槽调 `guide.state`，并高亮这个槽对应的那一段；选转换记录的一条调 `guide.changes {since = seq - 1, slots = {slot}}`；选等待调 `guide.waits`。显示字节数，「排版」只加空白。没有 WoWBridge 时只提示，不显示 JSON。
 - 界面读取：跟踪开没开、谁持有、检查间隔、常驻界面合计读几毫秒；第几次操作、这次点了什么；每个在读的窗口（菜单在前，再新开的在前，当前窗口标金）的节点数、读一次的毫秒数、这次操作 +新 -消失 ~改变，以及最后一次变化之后的序号（`guide.tree` 的 `since` 用它）。选一个窗口调 `guide.tree {window, brief = true}`，并在屏幕上框出它。节点本身看界面树面板。

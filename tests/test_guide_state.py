@@ -48,6 +48,7 @@ end
 CharacterFrame.Search = focusable(CreateFrame("EditBox", nil, CharacterFrame))
 local inset = CreateFrame("Frame", nil, CharacterFrame)
 Note = focusable(CreateFrame("EditBox", nil, inset))
+focusable(CreateFrame("EditBox", "ChatFrame1EditBox", UIParent))           -- the chat's: in no window
 for i = 1, 4 do
 	local p = CreateFrame("Frame", "StaticPopup" .. i, UIParent)
 	p.text = p:CreateFontString()
@@ -299,16 +300,35 @@ class State(unittest.TestCase):
         s.lua.execute(b"CharacterFrame:Show()")                                     # its boxes are hooked now
         since = self.seq(s)
         s.lua.execute(b"CharacterFrame.Search:SetFocus()")
+        s.run(0.1)                                                                  # read the frame after
         self.assertEqual(self.slot(s, "focus"), {"path": "CharacterFrame.Search"})
         s.lua.execute(b"Note:SetFocus() CharacterFrame.Search:ClearFocus()")       # the other one gained it first
+        s.run(0.1)
         note = py(s.lua.eval(b"WuxianKit.UITree.state.focus.path"))
         self.assertRegex(note, r"^CharacterFrame\[\d+\]\[1\]$")                     # no name, no field: the nth child
         s.lua.execute(b"Note:ClearFocus()")
+        s.run(0.1)
         self.assertIs(self.slot(s, "focus"), False)
         self.assertEqual(self.changes(s, since), [
             {"slot": "focus", "from": False, "to": {"path": "CharacterFrame.Search"}},
             {"slot": "focus", "from": {"path": "CharacterFrame.Search"}, "to": {"path": note}},
             {"slot": "focus", "from": {"path": note}, "to": False}])
+
+    def test_focus_chat(self):
+        """the chat's box is no window's, yet heard: the player pressed Enter"""
+        s = self.start()
+        since = self.seq(s)
+        s.lua.execute(b"for i = 1, 10 do ChatFrame1EditBox:SetFocus() ChatFrame1EditBox:ClearFocus() end")
+        s.run(0.1)                                                                  # in one frame, as at a login: none
+        self.assertEqual(self.changes(s, since), [])
+        s.lua.execute(b"ChatFrame1EditBox:SetFocus()")
+        s.run(0.1)
+        self.assertEqual(self.slot(s, "focus"), {"path": "ChatFrame1EditBox"})
+        s.lua.execute(b"ChatFrame1EditBox:ClearFocus()")
+        s.run(0.1)
+        self.assertEqual(self.changes(s, since), [
+            {"slot": "focus", "from": False, "to": {"path": "ChatFrame1EditBox"}},
+            {"slot": "focus", "from": {"path": "ChatFrame1EditBox"}, "to": False}])
 
     def test_cursor(self):
         s = self.start()

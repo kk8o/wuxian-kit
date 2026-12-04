@@ -114,7 +114,15 @@ function T:Ref(f) return "ui:" .. IdOf(f) end
 function T:Skip(f) skip[f] = true end
 
 -- a text as data: no color codes (|cffrrggbb, |cnNAME:), one line
+-- the coins drawn in a text (an atlas or a texture) as g, s, c; any other picture left out
+local COIN_ATLAS = { ["coin-gold"] = "g", ["coin-silver"] = "s", ["coin-copper"] = "c" }
+local function Coin(path)
+	local p = path:lower()
+	return p:find("goldicon") and "g" or p:find("silvericon") and "s" or p:find("coppericon") and "c" or ""
+end
+
 function T.Clean(s)
+	s = s:gsub("|A:([^:|]+)[^|]*|a", function(a) return COIN_ATLAS[a:lower()] or "" end):gsub("|T([^:|]+)[^|]*|t", Coin)
 	return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]+:", ""):gsub("|r", ""):gsub("[\r\n\t]", " "))
 end
 local Clean = T.Clean
@@ -752,8 +760,8 @@ end
 
 -- T:Interact(): what in the world the game marks for interacting now (the icon over an NPC the character faces, a
 -- mailbox drawn brighter), or nil: { name?, kind ("npc" / "object" / "player" / "pet"), id? (the NPC's or the
--- object's), cursor? (the icon, by the game's name of it: Pickup is the money bag of a merchant or an auctioneer,
--- Speak, Quest, Mail), ready? (true: the icon is lit, the character is near enough to interact; false: it is grey,
+-- object's), cursor? (the icon, by the game's name of it: Pickup is a merchant's or an innkeeper's money bag, Buy an
+-- auctioneer's, Speak, Quest, Mail), ready? (true: the icon is lit, the character is near enough to interact; false: it is grey,
 -- too far), secret? (its name is unreadable) }.
 -- It has no place on the screen: the icon is drawn in the world, not by a frame
 local KIND = { Creature = "npc", Vehicle = "npc", Pet = "pet", GameObject = "object", Player = "player" }
@@ -829,7 +837,10 @@ function T:Snapshot(o)
 	local menu = T:Menu()
 	if o.since ~= nil then out.watching = since ~= nil end
 	if not o.window then out.interact = T:Interact() end
-	if menu and (not o.window or o.window == "menu") and fresh(menu) then out.menu = ExportView(Gather(menu), opt) end
+	if menu and (not o.window or o.window == "menu") and fresh(menu) then
+		out.menu = ExportView(Gather(menu), opt)
+		out.menu.name = "menu"                    -- (the frame has no name of its own: the window guide.find calls it)
+	end
 	local wins = T:Windows()
 	for i = #wins, 1, -1 do                    -- the newest first
 		local c = wins[i]
@@ -1527,7 +1538,8 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "to 400, 80); brief: no nodes; fields: keep these node fields (and ref); depth: max depth; include: [\"empty\", "
 		.. "\"offscreen\"]; since: only windows opened or changed after that seq, while watching (with watch, or a watch "
 		.. "still on: watching then true); not watching it is left out (watching false: every window); hud = false: no HUD; "
-		.. "watch = seconds (1 to 600): watch and emit guide.ui. windows are not in the order they opened: "
+		.. "watch = seconds (1 to 600): watch and emit guide.ui (a longer watch already on stays: it lengthens, never "
+		.. "shortens). windows are not in the order they opened: "
 		.. "guide.state's are. A ref or path goes to guide.node / highlight. Only what is drawn "
 		.. "is there.",
 	run = function(_, a)

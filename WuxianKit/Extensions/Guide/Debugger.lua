@@ -24,6 +24,7 @@ local L = Kit:Words {
 		MARKED = "已标 %d 条", NOW = "刚刚", AGO = "%d 秒前", READ_NOW = "现读", NO_WAITS = "没有进行中的等待",
 		WAIT_ROW = "#%d %s · 已等 %.0f / %d 秒", TRY_HINT = "试等：选一个条件，30 秒内成立就会出现在转换记录里",
 		NONE_SEEN = "这次还没变过", MISSED_DONE = "已记下：在 #%d 漏了一次变化", MARK_DONE = "已标 #%d：%s",
+		MARK_OTHER = "已标 #%d：变错了 · 不对就点旁边改成另一种", VALUES = "%d 个取值",
 		PLAYER = "player", READ = "界面读取", WATCH_ON = "监视 开", WATCH_OFF = "监视 关", HOLDERS = "持有 %s", POLL = "每 %.1f 秒",
 		HUD = "HUD %d 个 · %.1f 毫秒", OP = "第 %d 次操作", CLICKED = "点了 %s", NO_OP = "还没有点击", READS = "%d 节点 · %.1f 毫秒",
 		SINCE_OP = "本次操作 +%d -%d ~%d", MARKED_AT = "改于 #%d", NO_READ = "没有在读的窗口" },
@@ -35,6 +36,7 @@ local L = Kit:Words {
 		MARKED = "%d marked", NOW = "now", AGO = "%ds ago", READ_NOW = "read now", NO_WAITS = "no wait under way",
 		WAIT_ROW = "#%d %s · %.0f / %d s", TRY_HINT = "Try a wait: pick a condition; when it holds within 30 s it shows in the changes",
 		NONE_SEEN = "no change yet", MISSED_DONE = "noted: a change missed at #%d", MARK_DONE = "marked #%d: %s",
+		MARK_OTHER = "marked #%d: wrong · or change it beside", VALUES = "%d values",
 		PLAYER = "player", READ = "Reading the UI", WATCH_ON = "watching", WATCH_OFF = "not watching", HOLDERS = "held by %s",
 		POLL = "every %.1f s", HUD = "HUD %d · %.1f ms", OP = "operation %d", CLICKED = "clicked %s", NO_OP = "no click yet",
 		READS = "%d nodes · %.1f ms", SINCE_OP = "this operation +%d -%d ~%d", MARKED_AT = "changed #%d", NO_READ = "no window read" },
@@ -73,6 +75,7 @@ end
 -- what is heard: per slot how often it moved, when last, and the values it had with the moves between them
 
 local KEEP = 30                                     -- values kept per slot for the graph
+local GRAPH_NODES, GRAPH_LINES = 8, 3               -- the values the graph shows, the lines of moves under them
 local stats = {}                                    -- slot -> { count, seq, at, seen = { label = order }, order = {labels}, moves = { "a>b" = n } }
 local flashes = {}                                  -- slot -> GetTime() of the last change
 
@@ -276,35 +279,47 @@ local function Pick(kind, slot, seq, id, root)
 	Render()
 end
 
--- the marking menu of a stream row
+-- a stream row marked: 标错 marks it wrong at once; beside the row, for a few seconds, the other kinds to change it to
 local marker
 local function Marker(row)
+	if not row.seq then return end
+	local m = T:Review("wrong", row.seq)
+	if not m then return end
+	note, noteAt = L.MARK_OTHER:format(row.seq), GetTime()
 	if not marker then
 		marker = CreateFrame("Frame", nil, win)
 		marker:SetFrameStrata("FULLSCREEN_DIALOG")
-		marker:SetSize(186, 26)
+		marker:SetSize(126, 22)
 		local bg = marker:CreateTexture(nil, "BACKGROUND")
 		bg:SetAllPoints()
 		S.Fill(bg, C.ink, 0.95)
 		local prev
-		for _, k in ipairs({ "wrong", "late", "unwanted" }) do
+		for _, k in ipairs({ "late", "unwanted" }) do
 			local b = Small(marker, L[k:upper()], function()
-				local m = T:Review(k, marker.seq)
+				if marker.mark then
+					marker.mark.kind = k
+					note, noteAt = L.MARK_DONE:format(marker.mark.seq, L[k:upper()]), GetTime()
+				end
 				marker:Hide()
-				if m then note, noteAt = L.MARK_DONE:format(marker.seq, L[k:upper()]), GetTime() end
 				dirty = true
 				Render()
 			end, 58)
-			if prev then b:SetPoint("LEFT", prev, "RIGHT", 3, 0) else b:SetPoint("LEFT", 4, 0) end
+			if prev then b:SetPoint("LEFT", prev, "RIGHT", 3, 0) else b:SetPoint("LEFT", 3, 0) end
 			prev = b
 		end
 		marker:EnableMouse(true)
 		T:Skip(marker)
 	end
-	marker.seq = row.seq
+	marker.mark = m
 	marker:ClearAllPoints()
 	marker:SetPoint("RIGHT", row, "RIGHT", -40, 0)
 	marker:Show()
+	local shown = m
+	if C_Timer and C_Timer.After then
+		C_Timer.After(6, function() if marker.mark == shown then marker:Hide() end end)
+	end
+	dirty = true
+	Render()
 end
 
 local function TryWait(cond)
@@ -357,11 +372,19 @@ local function Build()
 
 	-- the graph
 	win.graphHead = Heading(body, slotsBox, -6)
+	-- the values on one line (the newest first; what does not fit is cut), the moves under it on at most three: the
+	-- stream below stays where it is however many values a slot had (a busy city's soft targets)
+	win.graphNodes = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	win.graphNodes:SetPoint("TOPLEFT", win.graphHead, "BOTTOMLEFT", 4, -3)
+	win.graphNodes:SetWidth(WIDTH - 2 * PAD - 8)
+	win.graphNodes:SetJustifyH("LEFT")
+	win.graphNodes:SetWordWrap(false)
 	win.graph = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	win.graph:SetPoint("TOPLEFT", win.graphHead, "BOTTOMLEFT", 4, -3)
+	win.graph:SetPoint("TOPLEFT", win.graphNodes, "BOTTOMLEFT", 0, -2)
 	win.graph:SetWidth(WIDTH - 2 * PAD - 8)
 	win.graph:SetJustifyH("LEFT")
 	win.graph:SetSpacing(2)
+	if win.graph.SetMaxLines then win.graph:SetMaxLines(GRAPH_LINES) end
 
 	-- the stream
 	local streamTop = CreateFrame("Frame", nil, body)
@@ -569,18 +592,23 @@ end
 local function Graph()
 	local slot = sel.slot or "interaction"
 	if slot == "player" or sel.kind == "wait" or sel.kind == "window" then slot = "interaction" end
-	win.graphHead:SetText(L.GRAPH:format(slot))
 	local st = stats[slot]
+	win.graphHead:SetText(L.GRAPH:format(slot) .. (st and ("  ·  " .. L.VALUES:format(#st.order)) or ""))
 	if not st then
-		win.graph:SetText(GREY .. L.NONE_SEEN .. "|r")
+		win.graphNodes:SetText(GREY .. L.NONE_SEEN .. "|r")
+		win.graph:SetText("")
 		return
 	end
 	local now = Label(slot, slot == "windows" and false or (T.state and T.state[slot]))
+	local current = slot ~= "windows" and st.seen[now] and now
 	local nodes = {}
-	for _, l in ipairs(st.order) do
-		nodes[#nodes + 1] = (l == now and slot ~= "windows") and (GOLD .. "[" .. Plain(Short(l, 18)) .. "]|r")
-			or ("[" .. Plain(Short(l, 18)) .. "]")
+	if current then nodes[1] = GOLD .. "[" .. Plain(Short(current, 18)) .. "]|r" end
+	for i = #st.order, 1, -1 do
+		local l = st.order[i]
+		if #nodes >= GRAPH_NODES then break end
+		if l ~= current then nodes[#nodes + 1] = "[" .. Plain(Short(l, 18)) .. "]" end
 	end
+	win.graphNodes:SetText(table.concat(nodes, "  "))
 	local moves = {}
 	for k, n in pairs(st.moves) do
 		local a, b = k:match("^(.-)%z(.*)$")
@@ -590,9 +618,9 @@ local function Graph()
 		if p.n ~= q.n then return p.n > q.n end
 		return (st.seen[p.a] or 0) < (st.seen[q.a] or 0)
 	end)
-	local lines = { table.concat(nodes, "  ") }
+	local lines = {}
 	local cells = {}
-	for i = 1, min(#moves, 6) do
+	for i = 1, min(#moves, 2 * GRAPH_LINES) do
 		local m = moves[i]
 		local same = m.a == m.b
 		cells[#cells + 1] = (same and RED or "") .. Plain(Short(m.a, 14)) .. " -> " .. Plain(Short(m.b, 14)) .. " x" .. m.n

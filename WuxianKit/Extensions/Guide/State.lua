@@ -9,7 +9,7 @@
 --                with a T:Panel also keeps its own choice (state)              its choice: see Choices below
 --   menu         { open = true }                                              the menu manager's Open / Close methods
 --   popup        { which, text? }: the confirm dialog on top                  StaticPopup1-4 OnShow / OnHide
---   focus        { path }: the edit box that has the keyboard                 OnEditFocusGained / Lost of the windows' boxes
+--   focus        { path }: the edit box that has the keyboard                 OnEditFocusGained / Lost of the windows' boxes and the chat's, read the frame after
 --   cursor       { type, id? }: what the cursor holds                         CURSOR_CHANGED
 --   hover        { path, ref, window? } or { world, unit? }: what the mouse is on, while watched    GetMouseFoci, asked
 --   tooltip      { owner?, kind?, id?, unit?, lines, rect?, secret? }: what GameTooltip shows    its Show, OnHide; the tooltip
@@ -225,26 +225,47 @@ local function ReadFocus(except)
 	return { path = PathOf(f) }
 end
 
-local function Gained(box)
-	if guide.active then Set("focus", { path = PathOf(box) }, false, "OnEditFocusGained") end
+-- a box took or let go of the keyboard: the slot is read the frame after, as the game has it then (by the last one
+-- heard). The keyboard passed from box to box, or taken and let go within one frame (the chat's box, ten times at a
+-- login), is one change or none
+local focusBy
+local function FocusSoon(by)
+	if not guide.active then return end
+	local first = focusBy == nil
+	focusBy = by
+	if not first then return end
+	C_Timer.After(0, function()
+		local why = focusBy
+		focusBy = nil
+		if guide.active then Set("focus", ReadFocus(), false, why) end
+	end)
 end
 
--- a box lost the keyboard: to another box (the game may say so already), else to none. Another box that gained it
--- first keeps the slot
+local function Gained() FocusSoon("OnEditFocusGained") end
+
 local Choices
-local function Lost(box)
-	if not guide.active then return end
-	local now = ReadFocus(box)
-	if now then
-		Set("focus", now, false, "OnEditFocusLost")
-	elseif S.focus and S.focus.path == PathOf(box) then
-		Set("focus", false, false, "OnEditFocusLost")
-	end
-	if Choices then Choices("OnEditFocusLost", true) end
+local function Lost()
+	FocusSoon("OnEditFocusLost")
+	if guide.active and Choices then Choices("OnEditFocusLost", true) end
 end
 
 local boxes = setmetatable({}, { __mode = "k" })     -- edit boxes whose focus is heard
 local walked = setmetatable({}, { __mode = "k" })    -- windows whose edit boxes were looked for (once, at first show)
+
+local function HookBox(f)
+	if boxes[f] then return end
+	boxes[f] = true
+	f:HookScript("OnEditFocusGained", Gained)
+	f:HookScript("OnEditFocusLost", Lost)
+end
+
+-- the chat's input boxes (ChatFrame1EditBox ...): in no registered window, yet the box a player types in most
+local function HookChat()
+	for i = 1, tonumber(NUM_CHAT_WINDOWS) or 10 do
+		local f = FrameOf("ChatFrame" .. i .. "EditBox")
+		if f and f:GetObjectType() == "EditBox" then HookBox(f) end
+	end
+end
 
 local function HookBoxes(root)
 	if walked[root] then return end
@@ -253,11 +274,7 @@ local function HookBoxes(root)
 	local function walk(f, depth)
 		n = n + 1
 		if depth > 14 or n > 3000 or f:IsForbidden() then return end
-		if f:GetObjectType() == "EditBox" and not boxes[f] then
-			boxes[f] = true
-			f:HookScript("OnEditFocusGained", Gained)
-			f:HookScript("OnEditFocusLost", Lost)
-		end
+		if f:GetObjectType() == "EditBox" then HookBox(f) end
 		local kids = { f:GetChildren() }
 		for i = 1, #kids do walk(kids[i], depth + 1) end
 	end
@@ -741,6 +758,7 @@ end
 local function HookAll(quiet)
 	HookMenu()
 	HookPopups()
+	HookChat()
 	for _, name in ipairs(Names()) do
 		local f, new = Hook(name)
 		if new and not quiet and guide.active and Live(f) then Opened(f, name, false, "ADDON_LOADED") end
@@ -886,7 +904,7 @@ guide:See("state", { title = L"STATE", args = {},
 		.. "window's own choice, as guide.tree's state: the auction house's search, category, filters, results, auctions, buy, sell; the mailbox's inbox, open, take; the merchant's buyback, deal "
 		.. "...)}; "
 		.. "empty: none), "
-		.. "menu {open}, popup {which, text?} (the confirm dialog on top), focus {path} (the edit box with the keyboard), "
+		.. "menu {open}, popup {which, text?} (the confirm dialog on top), focus {path} (the edit box with the keyboard: a window's or the chat's), "
 		.. "cursor {type, id?} (what the cursor holds: GetCursorInfo's first two values), hover (what the mouse is on, "
 		.. "only while the UI is watched: {path, ref, window?}; over the world {world, unit? {kind, id, name?}}), "
 		.. "tooltip (what the game's tooltip shows: {owner? (the path it is about), kind? (Item, Spell, Unit ...), id?, "

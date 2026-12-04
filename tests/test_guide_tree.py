@@ -266,6 +266,11 @@ class Tree(unittest.TestCase):
         got = self.call(s, "guide.tree", "{ window = 'menu' }")                    # the menu alone, as guide.find
         self.assertEqual(([n["text"] for n in got["menu"]["nodes"] if n.get("text")], got["windows"], "interact" in got),
                          (["Rare"], {}, False))
+        self.assertEqual(got["menu"]["name"], "menu")                               # no frame name: guide.find's
+        # the coins drawn in a text read as g, s, c; other pictures left out
+        clean = self.lua(s, "WuxianKit.UITree.Clean('卖价: 1|A:coin-gold:14:14:2:0|a 2|A:coin-silver:14:14:2:0|a "
+                            "3|TInterface/MoneyFrame/UI-CopperIcon:0:0:2:0|t |A:quest-icon:12:12|a!')")
+        self.assertEqual(clean, "卖价: 1g 2s 3c !")
         s.lua.execute(b"__menu = nil")
         s.run(0.5)
         self.assertEqual((self.ui(s)[-1]["kind"], self.ui(s)[-1]["window"]), ("menu", "closed"))
@@ -487,6 +492,25 @@ class Tree(unittest.TestCase):
         seq = self.lua(s, "WuxianKit.UITree.seq")
         s.lua.execute(f"WuxianKit.UITree:Review('unwanted', {seq})".encode())
         self.assertEqual(self.call(s, "guide.reviews")["reviews"][0]["item"]["by"], "Menu.OpenMenu")
+        # 标错 on a row: marked wrong at once; beside it, another kind to change it to
+        click(py_rows(win[b"streamRows"])[0][b"mark"])
+        marks = self.call(s, "guide.reviews")["reviews"]
+        self.assertEqual((len(marks), marks[-1]["kind"]), (2, "wrong"))
+        s.lua.execute(b"for _, k in ipairs(WuxianKitStateDebugger.__kids) do "
+                      b"if k.strata == 'FULLSCREEN_DIALOG' then __marker = k end end __marker.__kids[1]:Click()")
+        marks = self.call(s, "guide.reviews")["reviews"]
+        self.assertEqual((len(marks), marks[-1]["kind"]), (2, "late"))
+        self.assertFalse(py(s.lua.eval(b"__marker.shown")))
+        # a slot that had many values: the graph shows the newest few on one line, the count in its heading
+        for i in range(20):
+            s.lua.execute(f"WuxianKit.UITree.state.soft = {{ name = 'npc{i}' }} "
+                          f"WuxianKit.UITree:Push('soft', {{ name = 'npc{i - 1}' }}, {{ name = 'npc{i}' }}, {{ by = 'x' }})".encode())
+        click(py_rows(win[b"slotRows"])[0])
+        s.run(1)
+        shown = plain(win[b"graphNodes"][b"text"])
+        self.assertEqual(shown.count("["), 8, shown)
+        self.assertTrue(shown.startswith("[npc19]"), shown)
+        self.assertIn("21 values", plain(win[b"graphHead"][b"text"]))
         # 界面读取: the watching and each window read; a window picked there: its guide.tree, brief
         self.assertIn("watching", plain(win[b"readLine"][b"text"]))
         read = py_rows(win[b"readRows"])[0]

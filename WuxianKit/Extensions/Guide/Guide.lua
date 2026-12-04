@@ -474,7 +474,8 @@ guide:Point("note", { title = L"NOTE", args = { text = "string", frame = "string
 
 guide:Point("waypoint", { title = L"WAYPOINT", args = { x = "number", y = "number", map = "number?" },
 	doc = "sets the player's map pin, with its arrow, at x, y (0-100, as sense.position gives them) on map `map` (a map "
-		.. "id; default the player's); it replaces a pin the player had set",
+		.. "id; default the player's); it replaces a pin the player had set. Answers {map, x, y}; a map that is "
+		.. "none, or takes no pin: an error",
 	run = function(_, a)
 		local map = a.map or C_Map.GetBestMapForUnit("player")
 		if not map then error("no map here", 0) end
