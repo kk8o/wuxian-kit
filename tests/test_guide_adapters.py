@@ -200,6 +200,16 @@ class Adapters(unittest.TestCase):
         self.assertEqual(len(py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))), n)
         self.assertEqual(window()["state"]["search"], "Lin")
         self.assertEqual(last()["by"], "guide.state")
+        # nobody reads any more (the leases ran out): the poll reads nothing, guide.state still does when asked
+        s.lua.execute(b"__focus = nil")
+        s.run(130)
+        self.assertIs(py(s.lua.eval(b"WuxianKit.UITree:Recording()")), False)
+        s.lua.execute(b"__asked = 0 AuctionHouseFrame.CategoriesList.GetSelectedCategory = "
+                      b"function() __asked = __asked + 1 return 1 end")
+        s.run(3)
+        self.assertEqual(s.g("__asked"), 0)
+        self.assertEqual(window()["state"]["categoryNames"], ["Weapons"])
+        self.assertGreater(s.g("__asked"), 0)
 
     def test_a_search_is_two_changes(self):
         # a search sent is one change of the window (searching), its results another (the search done: how many, all

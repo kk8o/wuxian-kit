@@ -496,13 +496,18 @@ function T.PanelOpen()
 	return false
 end
 
--- the poll runs only while a window with a T:Panel is open
+-- the poll runs only while a window with a T:Panel is open, and reads only while the stream records: nobody hears its
+-- changes otherwise, and guide.state reads the choices when asked (12-05: at the auction house it made WuxianKit
+-- allocate about 9 KB a second with nobody listening)
 local poll
 function Poll()
 	if poll or not (C_Timer and C_Timer.NewTicker) then return end
 	poll = C_Timer.NewTicker(CHOICE_EVERY, function()
 		for _, w in ipairs(S.windows) do
-			if type(T.panels) == "table" and T.panels[w.name] then return Choices("poll") end
+			if type(T.panels) == "table" and T.panels[w.name] then
+				if Recording() then Choices("poll") end
+				return
+			end
 		end
 		poll:Cancel()
 		poll = nil
