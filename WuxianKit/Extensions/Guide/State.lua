@@ -18,6 +18,12 @@
 -- A slot with nothing is false. At load, when the guide is turned on and at PLAYER_ENTERING_WORLD every slot is read
 -- from the game as it is (no change is recorded then: nothing moved, we only looked).
 --
+-- While the stream does not record (T:Recording, Changes.lua: nobody reads it, waits on it or watches) the slots still
+-- follow their events, but a change is no item (T.Unrecorded counts it lost), and the four that move all the time are
+-- not read at all: tooltip (each tooltip shown), soft (each NPC the character turns to), focus (each box typed in) and
+-- hover (read only while watched, its ticker runs only then). They are marked stale and read when asked: T:State,
+-- T:Soft, guide.state, and as soon as somebody starts recording (T.Fresh).
+--
 -- Hooks are hooksecurefunc / HookScript only, and they only record: Blizzard's panels behave as they would without
 -- us (anything more taints them). A hook cannot be taken back: while the guide is off they do nothing, and turning it
 -- on again reads every slot anew. A yes / no of a frame may be a secret value: it goes through Yes(), as in Tree.lua.
@@ -59,14 +65,27 @@ local function Same(a, b)
 	return true
 end
 
+local function Recording() return T.Recording ~= nil and T:Recording() end
+
+-- a change: an item of the stream while it records, else only counted
 local function Push(slot, from, to, extra)
-	if T.Push then T:Push(slot, from, to, extra) end
+	if not T.Push then return end
+	if Recording() then T:Push(slot, from, to, extra) elseif T.Unrecorded then T.Unrecorded() end
+end
+
+-- the slots not read while the stream does not record (their readers are below): slot -> true while stale. Each
+-- event skipped counts as a change not recorded (it likely was one)
+local stale, readers = {}, {}
+local function Skip(slot)
+	stale[slot] = true
+	if T.Unrecorded then T.Unrecorded() end
 end
 
 -- a slot takes a value; a different one is a change (quiet: a look at the game as it is, not recorded). by: what moved
 -- it (an event's name, a hook's), kept in the change as `by`
 local function Set(slot, value, quiet, by)
 	if value == nil then value = false end
+	stale[slot] = nil
 	local was = S[slot]
 	if Same(was, value) then return end
 	S[slot] = value
@@ -231,6 +250,7 @@ end
 local focusBy
 local function FocusSoon(by)
 	if not guide.active then return end
+	if not Recording() then return Skip("focus") end
 	local first = focusBy == nil
 	focusBy = by
 	if not first then return end
@@ -267,19 +287,54 @@ local function HookChat()
 	end
 end
 
+-- a window's frames are looked through for edit boxes a few hundred a frame (a big window has thousands: the auction
+-- house's first show would stall on them), at most 3000 a window. A box focused before its turn came is read when
+-- the slot is asked (ReadFocus asks the game, not the hooks)
+local WALK_STEP, WALK_MOST, WALK_DEPTH = 250, 3000, 14
+local queue, depths, qHead, qTail, walking = {}, {}, 1, 0, false    -- (taken from the head: # has holes there)
+local budget = setmetatable({}, { __mode = "k" })    -- frame -> its window, whose count of frames looked at is kept here
+local counts = setmetatable({}, { __mode = "k" })
+
+local function Queue(f, depth, root)
+	qTail = qTail + 1
+	queue[qTail], depths[qTail] = f, depth
+	budget[f] = root
+end
+
+local function Step(f, depth, root)
+	if counts[root] > WALK_MOST or f:IsForbidden() then return end
+	if f:GetObjectType() == "EditBox" then HookBox(f) end
+	if depth >= WALK_DEPTH then return end
+	local kids = { f:GetChildren() }
+	for i = 1, #kids do Queue(kids[i], depth + 1, root) end
+end
+
+local function Walk()
+	walking = false
+	local done = 0
+	while qHead <= qTail and done < WALK_STEP do
+		local f, depth = queue[qHead], depths[qHead]
+		queue[qHead], depths[qHead] = nil, nil
+		qHead = qHead + 1
+		local root = budget[f] or f
+		counts[root] = (counts[root] or 0) + 1
+		done = done + 1
+		local ok, err = pcall(Step, f, depth, root)
+		if not ok then geterrorhandler()(err) end
+	end
+	if qHead > qTail then
+		queue, depths, qHead, qTail = {}, {}, 1, 0
+	elseif C_Timer then
+		walking = true
+		C_Timer.After(0, Walk)
+	end
+end
+
 local function HookBoxes(root)
 	if walked[root] then return end
 	walked[root] = true
-	local n = 0
-	local function walk(f, depth)
-		n = n + 1
-		if depth > 14 or n > 3000 or f:IsForbidden() then return end
-		if f:GetObjectType() == "EditBox" then HookBox(f) end
-		local kids = { f:GetChildren() }
-		for i = 1, #kids do walk(kids[i], depth + 1) end
-	end
-	local ok, err = pcall(walk, root, 0)
-	if not ok then geterrorhandler()(err) end
+	Queue(root, 0, root)
+	if not walking then Walk() end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -430,6 +485,16 @@ function Choices(by, typing)
 	end
 end
 T.Choices = Choices
+
+-- T.PanelOpen(): whether a window with a T:Panel is open (the auction house, the mailbox, a merchant): its adapter
+-- reads the red lines and the chat's (Changes.lua reads them then, recording or not)
+function T.PanelOpen()
+	if type(T.panels) ~= "table" then return false end
+	for i = 1, #S.windows do
+		if T.panels[S.windows[i].name] then return true end
+	end
+	return false
+end
 
 -- the poll runs only while a window with a T:Panel is open
 local poll
@@ -671,7 +736,17 @@ local function Hover()
 	hovered = f
 	Set("hover", HoverValue(f), false, "GetMouseFoci")
 end
-if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(HOVER_EVERY, Hover) end
+-- the ticker runs only while the tree watches (Tree.lua's Start / Stop call T.Watching); stopped, the slot is false
+local hoverTicker
+function T.Watching(on)
+	if on and not hoverTicker and C_Timer and C_Timer.NewTicker then
+		hoverTicker = C_Timer.NewTicker(HOVER_EVERY, Hover)
+	elseif not on and hoverTicker then
+		hoverTicker:Cancel()
+		hoverTicker = nil
+		Hover()                                      -- the slot goes false ("watch off")
+	end
+end
 
 -- tooltip: what GameTooltip shows (the game's own tooltip; it is drawn above the windows and is no window of the
 -- tree). { owner? (the path of the frame it is about), kind? (Enum.TooltipDataType's name: Item, Spell, Unit ...), id?,
@@ -733,6 +808,10 @@ local TIP_STAY = 0.15
 local tipGen = 0
 local function Tip(by)
 	if not guide.active then return end
+	if not Recording() then                        -- not read: guide.state reads it when asked
+		tipGen = tipGen + 1
+		return Skip("tooltip")
+	end
 	tipGen = tipGen + 1
 	local gen = tipGen
 	C_Timer.After(TIP_STAY, function()
@@ -743,7 +822,13 @@ if type(GameTooltip) == "table" and type(GameTooltip.HookScript) == "function" t
 	hooksecurefunc(GameTooltip, "Show", function() Tip("GameTooltip:Show") end)
 	GameTooltip:HookScript("OnHide", function()
 		tipGen = tipGen + 1
-		if guide.active then Set("tooltip", false, false, "OnHide") end
+		if not guide.active then return end
+		if Recording() then
+			Set("tooltip", false, false, "OnHide")
+		elseif S.tooltip or stale.tooltip then
+			S.tooltip, stale.tooltip = false, nil
+			if T.Unrecorded then T.Unrecorded() end
+		end
 	end)
 end
 if type(TooltipDataProcessor) == "table" and type(TooltipDataProcessor.AddTooltipPostCall) == "function"
@@ -778,6 +863,7 @@ local function Resync()
 	S.cursor = ReadCursor()
 	S.hover, hovered, candidate = false, nil, nil
 	S.tooltip = ReadTooltip()
+	for k in pairs(stale) do stale[k] = nil end
 end
 
 if type(PanelTemplates_SetTab) == "function" then
@@ -798,8 +884,14 @@ end)
 -- a load-on-demand panel (the auction house, the trainer ...) is there once its addon loaded; while the UI still loads,
 -- what is found open is the state as it is, no change
 guide:On("ADDON_LOADED", function() HookAll(not entered) end)
+-- read once here (T:Interact probes the cursor's texture) and handed to the watching (Tree.lua's Near)
 if Valid("PLAYER_SOFT_INTERACT_CHANGED") then
-	guide:On("PLAYER_SOFT_INTERACT_CHANGED", function() Set("soft", ReadSoft(), false, "PLAYER_SOFT_INTERACT_CHANGED") end)
+	guide:On("PLAYER_SOFT_INTERACT_CHANGED", function()
+		if not Recording() then return Skip("soft") end
+		local soft = ReadSoft()
+		Set("soft", soft, false, "PLAYER_SOFT_INTERACT_CHANGED")
+		if T.Near then T.Near(soft) end
+	end)
 end
 if Valid("PLAYER_INTERACTION_MANAGER_FRAME_SHOW") then
 	guide:On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, _, code)
@@ -815,9 +907,11 @@ end
 if Valid("CURSOR_CHANGED") then
 	guide:On("CURSOR_CHANGED", function() Set("cursor", ReadCursor(), false, "CURSOR_CHANGED") end)
 end
+-- only a window with a T:Panel has a choice to read: no timer for the camera's mouse
 if Valid("GLOBAL_MOUSE_UP") then
+	local function Up() Choices("GLOBAL_MOUSE_UP") end
 	guide:On("GLOBAL_MOUSE_UP", function()
-		if guide.active then C_Timer.After(0, function() Choices("GLOBAL_MOUSE_UP") end) end
+		if guide.active and T.PanelOpen() then C_Timer.After(0, Up) end
 	end)
 end
 
@@ -829,15 +923,30 @@ end)
 ------------------------------------------------------------------------------------------------------------------------
 -- the interface
 
+-- the stale slots read now, quietly (they were not followed: no change is recorded for what moved meanwhile)
+readers.tooltip, readers.soft, readers.focus = function() return ReadTooltip() end, ReadSoft, function() return ReadFocus() end
+function T.Fresh()
+	if not next(stale) then return end
+	for slot in pairs(stale) do
+		stale[slot] = nil
+		if guide.active then S[slot] = readers[slot]() end
+	end
+end
+
 -- T:State(): every slot now, and the number of the last change
 function T:State()
+	T.Fresh()
+	if T.Told then T.Told() end
 	local wins = {}
 	for i, w in ipairs(S.windows) do wins[i] = w end
 	return { seq = T.seq or 0, soft = S.soft, interaction = S.interaction, windows = wins, menu = S.menu, popup = S.popup,
 		focus = S.focus, cursor = S.cursor, hover = S.hover, tooltip = S.tooltip }
 end
 
-function T:Soft() return S.soft end
+function T:Soft()
+	if stale.soft then T.Fresh() end
+	return S.soft
+end
 function T:Interaction() return S.interaction end
 
 -- a number of the game, rounded, or nil (none, or secret: the game hides it inside instances)
@@ -913,6 +1022,7 @@ guide:See("state", { title = L"STATE", args = {},
 		.. "0-100), facing (radians, 0 north, growing to the left), world {x north, y west, map} (yards), moving, speed, "
 		.. "mounted, flying, swimming, instance?}; inside instances the game may hide some",
 	run = function()
+		T:Keep()                                     -- its seq is where the reader's guide.changes starts: record from now
 		Choices("guide.state", true)
 		local out = T:State()
 		out.player = T:Player()

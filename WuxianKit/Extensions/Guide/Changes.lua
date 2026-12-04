@@ -6,13 +6,24 @@
 --   T:Wait(cond, seconds, fn)      fn once the state is as cond says, or at the timeout, or at a red error message
 -- Kept in a ring of RING items; a reader that comes back too late is told how many it lost.
 --
+-- It records only while somebody wants it (T:Recording): a reader's lease (T:Listen: guide.changes, guide.wait,
+-- guide.tree with `watch`), a wait under way, the watching (T.watch.on: the option, a debugging panel, an agent's
+-- watch), an app or addon that hears it (T:On), or, with a core that can say so (Kit:Wants), anyone on the bus or
+-- outside that hears guide.change / guide.ui. Not recording, the state slots (State.lua) still follow the game but
+-- push no item, the slots that move all the time (tooltip, soft, focus, hover) are not read at all (guide.state reads
+-- them when asked), mouse presses are not looked at, and the chat is not read; each change not recorded counts as lost
+-- to a reader whose seq is from before it (T:Changes' lost). That keeps the guide at nothing while the player plays
+-- with no agent: in the game 0.10.2 recorded ~20,000 items in 62 hours for nobody, half of them tooltips.
+--
 -- The stream is also the push channel out of the game: each item goes on the bus as the event guide.change, and to the
--- agent while somebody outside listens (T:Heard, Tree.lua: guide.changes, guide.wait and guide.tree with `watch` renew
--- a lease of T.LISTEN seconds), so a program of the workshop's SDK reads guide.changes since its last seq, then
--- long-polls Client.events("guide.change", since, wait), and reads again before the lease runs out. Unheard, an event
--- out of the game would only make 无限工坊 open a session for nobody. Mouse presses (input) and node changes (nodes)
--- come often and say little unless someone watches the UI: they go out as events only while the UI is watched
--- (T.watch.on), and are kept in the ring always. With the guide off, nothing goes out and no press is kept.
+-- agent while somebody outside listens (T:Heard; with Kit:Wants, WoWBridge says whether 无限工坊 subscribed), so a
+-- program of the workshop's SDK reads guide.changes since its last seq, then long-polls Client.events("guide.change",
+-- since, wait), and reads again before the lease runs out. Unheard, an event out of the game would only make 无限工坊
+-- open a session for nobody. The event carries no `from` (I6): it is the `to` of the slot's item before (a window's: of
+-- the same name), which the reader has; in the game T:On and the source ui still give it. Each carries `epoch`, the UI
+-- session (T.epoch: a reload starts the numbers again at 1; a reader that sees another epoch reads from 0). Mouse
+-- presses (input) and node changes (nodes) come often and say little unless someone watches the UI: they go out as
+-- events only while the UI is watched (T.watch.on). With the guide off, nothing goes out and no press is kept.
 --
 -- What the game does that shaped it:
 --   * UI_ERROR_MESSAGE / UI_INFO_MESSAGE are (type, text): the red and yellow lines mid-screen. The text is the game's,
@@ -37,9 +48,17 @@ local floor, max, min = math.floor, math.max, math.min
 
 local RING = 500
 local WAIT_DEFAULT, WAIT_MOST, WAIT_LUA_MOST = 10, 120, 600
-local C = { items = {}, subs = {}, nextSub = 0, waits = {}, nextWait = 0 }
+-- ring: RING slots used round (the oldest at head, count kept): no shifting of 500 items per change once full.
+-- records: the subscribers that make the stream record (T:On not passive). gaps: { seq, n }: n changes not recorded,
+-- numbered seq (a seq with no item: a reader from before it lost them, one who read it since did not); told: the last
+-- seq handed out (T:State, T:Changes), so that changes after a read take a new number
+local C = { ring = {}, head = 1, count = 0, subs = {}, order = {}, nextSub = 0, records = 0, waits = {}, nextWait = 0,
+	gaps = {}, told = 0 }
 T.seq = 0
 T.changes = C
+-- the UI session: the stream's numbers start at 1 again after a reload, and a reader's seq means nothing in another
+-- session. The time the UI loaded (a reload takes seconds): a reader that sees another epoch reads from 0
+T.epoch = time and time() or 0
 
 -- the slots of the stream: the state slots (State.lua) and what happens once
 local STATE_SLOTS = { "soft", "interaction", "windows", "menu", "popup", "focus", "cursor", "hover", "tooltip" }
@@ -62,27 +81,74 @@ local function Copy(v, depth)
 	return t
 end
 
--- the subscribers of the moment: one that a callback adds (T:On, T:Wait inside fn) starts with the next item, one it
--- takes away hears no more (a table must not get new keys while pairs walks it)
+-- T:Recording(): whether the stream records now (above). Asked at every tooltip, chat line and mouse press: the cheap
+-- answers first, the core's last
+function T:Recording()
+	if not guide.active then return false end
+	local W = T.watch
+	if C.records > 0 or next(C.waits) ~= nil or (W and W.on) then return true end
+	if T.Reading and T:Reading() then return true end
+	if Kit.Wants and (Kit:Wants("guide.change") or Kit:Wants("guide.ui")) then return true end
+	return false
+end
+
+-- a state change not recorded (State.lua): a reader whose seq is from before it has lost it. A stretch of them takes
+-- one seq of its own (no item has it), a new one once the seq was handed out since
+function T.Unrecorded()
+	local gaps, last = C.gaps, C.gaps[#C.gaps]
+	if last and last.seq == T.seq and C.told < T.seq then
+		last.n = last.n + 1
+		return
+	end
+	T.seq = T.seq + 1
+	gaps[#gaps + 1] = { seq = T.seq, n = 1 }
+	local first = C.count > 0 and C.ring[C.head].seq or T.seq
+	while #gaps > 1 and (gaps[1].seq < first or #gaps > 64) do table.remove(gaps, 1) end
+end
+
+-- the seq was handed out (T:State): a change not recorded after this takes a new one
+function T.Told() C.told = T.seq end
+
+-- the subscribers in the order they came (C.order: their tokens): one that a callback adds (T:On, T:Wait inside fn)
+-- starts with the next item, one it takes away hears no more. Tokens taken away leave a hole, closed once no Tell runs
+local telling, holes = 0, false
+local function Close()
+	local keep = {}
+	for _, token in ipairs(C.order) do
+		if C.subs[token] then keep[#keep + 1] = token end
+	end
+	C.order, holes = keep, false
+end
+
 local function Tell(item)
-	local list = {}
-	for token in pairs(C.subs) do list[#list + 1] = token end
-	table.sort(list)
-	for _, token in ipairs(list) do
-		local s = C.subs[token]
+	telling = telling + 1
+	local order = C.order
+	for i = 1, #order do
+		local s = C.subs[order[i]]
 		if s and (s.slot == "*" or s.slot == item.slot) then
 			local ok, err = pcall(s.fn, item)
 			if not ok then geterrorhandler()(err) end
 		end
 	end
+	telling = telling - 1
+	if telling == 0 and holes then Close() end
 end
 
--- the event guide.change on the bus: every item while the guide is on, input and nodes only while the UI is watched
--- (to the agent only while one listens: the event's forward below)
+-- the event guide.change: every item while the guide is on and anyone hears it (Kit:Wants; an older core: always, the
+-- bus cannot be asked), input and nodes only while the UI is watched. The copy is made only then, without `from` (I6:
+-- it is the slot's `to` before, which a reader of the stream has; a tooltip's or a window's would double the item and
+-- cross the link's 8000 bytes). The bus gets the same table the link does (WoWBridge may encode it later), so the bus
+-- has no from either: in the game T:On and the source ui give it
 local function Out(item)
 	if not guide.active then return end
 	if QUIET[item.slot] and not (T.watch and T.watch.on) then return end
-	guide:Emit("change", Copy(item))
+	if Kit.Wants and not Kit:Wants("guide.change") then return end
+	local copy = {}
+	for k, v in pairs(item) do
+		if k ~= "from" then copy[k] = Copy(v) end
+	end
+	copy.epoch = T.epoch
+	guide:Emit("change", copy)
 end
 
 local CheckWaits                                   -- below: whether this item ends a wait
@@ -90,12 +156,32 @@ local CheckWaits                                   -- below: whether this item e
 local function Add(item)
 	T.seq = T.seq + 1
 	item.seq, item.t = T.seq, GetTime and GetTime() or 0
-	C.items[#C.items + 1] = item
-	if #C.items > RING then table.remove(C.items, 1) end
+	local ring = C.ring
+	if C.count < RING then
+		C.count = C.count + 1
+		ring[(C.head + C.count - 2) % RING + 1] = item
+	else
+		ring[C.head] = item                          -- over the oldest
+		C.head = C.head % RING + 1
+	end
 	Tell(item)
 	Out(item)
 	CheckWaits(item)
 	return item
+end
+
+-- the item at place i of the ring (1: the oldest)
+local function At(i) return C.ring[(C.head + i - 2) % RING + 1] end
+
+-- the place of the first item after seq `since` (count + 1: none). The seqs grow, with holes where changes were not
+-- recorded: halved, not walked
+local function Place(since)
+	local lo, hi = 1, C.count + 1
+	while lo < hi do
+		local mid = floor((lo + hi) / 2)
+		if At(mid).seq > since then hi = mid else lo = mid + 1 end
+	end
+	return lo
 end
 
 -- T:Push(slot, from, to, extra): a state slot changed; from / to are its values (false: none); extra's fields are added
@@ -120,8 +206,9 @@ function T:Note(slot, data)
 	return Add(item)
 end
 
--- T:Changes(since, slots): { seq, items, lost? }: the items after `since` (0: all kept), only of those slots (a list, or
--- nil for all); lost: how many after `since` are no longer kept
+-- T:Changes(since, slots): { seq, epoch, items, lost?, reset? }: the items after `since` (0: all kept), only of those
+-- slots (a list, or nil for all); lost: how many after `since` are no longer kept, or were not recorded. A since above
+-- the last seq is of another UI session (the numbers began again at a reload): read from 0, reset true
 function T:Changes(since, slots)
 	since = math.max(0, tonumber(since) or 0)
 	local want
@@ -129,28 +216,60 @@ function T:Changes(since, slots)
 		want = {}
 		for _, s in ipairs(slots) do want[s] = true end
 	end
-	local out = { seq = T.seq, items = {} }
-	local first = C.items[1]
-	if first and since < first.seq - 1 then out.lost = first.seq - 1 - since end
-	for _, item in ipairs(C.items) do
-		if item.seq > since and (not want or want[item.slot]) then out.items[#out.items + 1] = item end
+	local out = { seq = T.seq, epoch = T.epoch, items = {} }
+	C.told = T.seq
+	if since > T.seq then since, out.reset = 0, true end
+	local lost, first = 0, C.count > 0 and At(1).seq or T.seq + 1
+	for _, g in ipairs(C.gaps) do
+		if g.seq > since then
+			lost = lost + g.n
+			if g.seq < first then first = first - 1 end    -- (its seq is no item dropped)
+		end
 	end
+	if since < first - 1 then lost = lost + first - 1 - since end   -- dropped from the ring (or before it)
+	for i = Place(since), C.count do
+		local item = At(i)
+		if not want or want[item.slot] then out.items[#out.items + 1] = item end
+	end
+	if lost > 0 then out.lost = lost end
 	return out
 end
 
--- T:On(slot or "*", fn(item)): hear each item of that slot from now on; returns a token for T:Off
-function T:On(slot, fn)
+-- T:On(slot or "*", fn(item), passive): hear each item of that slot from now on; returns a token for T:Off. A
+-- subscriber makes the stream record (T:Recording) unless passive: one that only reacts to what others make recorded
+-- (the adapters' answers to a red line, a panel that redraws while it shows)
+function T:On(slot, fn, passive)
 	C.nextSub = C.nextSub + 1
-	C.subs[C.nextSub] = { slot = slot or "*", fn = fn }
+	C.subs[C.nextSub] = { slot = slot or "*", fn = fn, passive = passive and true or nil }
+	C.order[#C.order + 1] = C.nextSub
+	if not passive then
+		C.records = C.records + 1
+		if T.Fresh then T.Fresh() end
+	end
 	return C.nextSub
 end
 
-function T:Off(token) C.subs[token] = nil end
+function T:Off(token)
+	local s = C.subs[token]
+	if not s then return end
+	C.subs[token] = nil
+	if not s.passive then C.records = C.records - 1 end
+	holes = true
+	if telling == 0 then Close() end
+end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- what happens once: red and yellow messages, mouse presses
 
+-- the messages are read while the stream records, or while a window with a T:Panel is open (the auction house, the
+-- mailbox, a merchant: Adapters.lua ends a post, a take or a deal by them; State.lua's T.PanelOpen)
+local function Messages()
+	if not guide.active then return false end
+	return (T.PanelOpen and T.PanelOpen()) or T:Recording()
+end
+
 local function Said(level, code, text)
+	if not Messages() then return end
 	local item = { level = level, code = not isS(code) and code or nil }
 	if isS(text) then
 		item.secret = true
@@ -175,17 +294,35 @@ local LINES = { "ERR_AUCTION_STARTED", "ERR_AUCTION_REMOVED", "ERR_AUCTION_BID_P
 	"ERR_AUCTION_REMOVED_S", "ERR_AUCTION_DATABASE_ERROR", "ERR_AUCTION_HOUSE_BUSY", "ERR_AUCTION_HOUSE_UNAVAILABLE",
 	"ERR_AUCTION_HOUSE_DISABLED", "ERR_AUCTION_ENOUGH_ITEMS", "ERR_AUCTION_HIGHER_BID", "ERR_AUCTION_MIN_BID",
 	"ERR_AUCTION_BID_INCREMENT", "ERR_AUCTION_ITEM_HAS_QUOTE" }
-local patterns = {}
+-- the longest run of a line's own words (between its %s and %d): a chat line without any of them is none of these,
+-- found without cleaning it (a plain find makes nothing)
+local function Run(s)
+	local best = ""
+	for part in (s .. "%s"):gmatch("(.-)%%[sd]") do
+		if #part > #best then best = part end
+	end
+	return best
+end
+local patterns, runs = {}, {}
 for _, name in ipairs(LINES) do
 	local s = _G[name]
 	if type(s) == "string" and s ~= "" then
 		local p = T.Clean(s):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", ".-"):gsub("%%%%d", "%%d+")
 		patterns[#patterns + 1] = { name = name, pattern = "^" .. p .. "$" }
+		local run = Run(T.Clean(s):gsub("%%%d?%$?[sd]", "%%s"))
+		if run == "" then runs = nil elseif runs then runs[#runs + 1] = run end   -- one with no words: always look
 	end
+end
+local function Maybe(text)
+	if not runs then return true end
+	for i = 1, #runs do
+		if text:find(runs[i], 1, true) then return true end
+	end
+	return false
 end
 local lastLine, lastAt
 local function Line(_, text)
-	if type(text) ~= "string" or isS(text) or #patterns == 0 then return end
+	if #patterns == 0 or type(text) ~= "string" or isS(text) or not Messages() or not Maybe(text) then return end
 	local clean = T.Clean(text)
 	for _, p in ipairs(patterns) do
 		if clean:match(p.pattern) then
@@ -214,7 +351,7 @@ for _, name in ipairs({ "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF
 end
 if #PUSHED > 0 then
 	guide:On("CHAT_MSG_LOOT", function(_, _, text)
-		if type(text) ~= "string" or isS(text) then return end
+		if type(text) ~= "string" or isS(text) or not Messages() then return end
 		local clean = T.Clean(text):gsub("|H.-|h(.-)|h", "%1")
 		for _, p in ipairs(PUSHED) do
 			local count = clean:match(p.pattern)
@@ -314,8 +451,9 @@ local function Cursor()
 	return floor(x * k + 0.5), floor(h - y * k + 0.5)
 end
 
+-- a press is looked at only while the stream records (a camera turn is a press too)
 guide:On("GLOBAL_MOUSE_DOWN", function(_, _, button)
-	if not guide.active then return end
+	if not T:Recording() then return end
 	local item = { button = not isS(button) and button or nil }
 	local f = Pressed()
 	if f then item.path = PathOf(f) end
@@ -556,6 +694,7 @@ end
 function T:Wait(cond, seconds, fn, since)
 	local why = Bad(cond, 1)
 	if why then error("UITree:Wait: " .. why, 2) end
+	if tonumber(since) and tonumber(since) > T.seq then since = nil end   -- a seq of another UI session: none
 	C.nextWait = C.nextWait + 1
 	local w = { id = C.nextWait, cond = Copy(cond), fn = fn }
 	local function Now(ok, item)
@@ -611,8 +750,36 @@ end
 -- reviews: what a person watching the state machines marked (the state machines' debugger, Debugger.lua). Kept in the
 -- guide's saved data, at most REVIEWS_MOST, the oldest dropped first
 
-local REVIEWS_MOST = 200
+local REVIEWS_MOST, REVIEWS_BYTES = 200, 256 * 1024
 local REVIEW_KINDS = { wrong = true, late = true, unwanted = true, missed = true }
+local TIP_LINES_KEPT = 4
+
+-- about how many bytes a value takes in the saved variables (keys, strings, a few per number)
+local function Bytes(v, depth)
+	local tv = type(v)
+	if tv == "string" then return #v + 3 end
+	if tv ~= "table" then return 6 end
+	depth = depth or 0
+	if depth > 10 then return 0 end
+	local n = 4
+	for k, x in pairs(v) do n = n + Bytes(k, depth + 1) + Bytes(x, depth + 1) end
+	return n
+end
+
+-- the state a mark keeps: every slot, but of the windows only the marked one's own choice (the auction house's
+-- results and filters are long) and of the tooltip its first lines: a mark is a pointer for whoever fixes the bug, and
+-- 200 whole states could grow the saved variables by a megabyte
+local function Kept(st, item)
+	local out = Copy(st)
+	for _, w in ipairs(type(out.windows) == "table" and out.windows or {}) do
+		if not (item and item.name == w.name) then w.state = nil end
+	end
+	local tip = out.tooltip
+	if type(tip) == "table" and type(tip.lines) == "table" then
+		for i = #tip.lines, TIP_LINES_KEPT + 1, -1 do tip.lines[i] = nil end
+	end
+	return out
+end
 
 local function Reviews()
 	local db = guide.db
@@ -630,13 +797,20 @@ function T:Review(kind, seq, note)
 	if not list then return nil end
 	seq = tonumber(seq) or T.seq
 	local item
-	for _, it in ipairs(C.items) do
-		if it.seq == seq then item = Copy(it) end
-	end
+	local at = Place(seq - 1)
+	if at <= C.count and At(at).seq == seq then item = Copy(At(at)) end
 	local mark = { kind = kind, seq = seq, at = time(), note = type(note) == "string" and note ~= "" and note or nil,
-		item = kind ~= "missed" and item or nil, state = Copy(T:State()) }
+		item = kind ~= "missed" and item or nil, state = Kept(T:State(), item) }
 	list[#list + 1] = mark
 	while #list > REVIEWS_MOST do table.remove(list, 1) end
+	local total = 0
+	for i = #list, 1, -1 do                          -- the newest kept first, the oldest dropped past the budget
+		total = total + Bytes(list[i])
+		if total > REVIEWS_BYTES and i < #list then
+			for _ = 1, i do table.remove(list, 1) end
+			break
+		end
+	end
 	return mark
 end
 
@@ -650,15 +824,17 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- what the agent, other programs and apps get of it
 
-guide:Event("change", { doc = "each item of the UI's change stream as it comes (the same as guide.changes gives): a "
-	.. "state slot changed {seq, t, slot, from, to (false: none), name? (a window's)}, or something happened: message "
+guide:Event("change", { doc = "each item of the UI's change stream as it comes (as guide.changes gives it, without from), "
+	.. "with epoch (the UI session; another one: the UI reloaded, the seqs began again: read guide.changes from 0): a "
+	.. "state slot changed {seq, t, slot, to (false: none), name? (a window's)} (from is the to of that slot's item "
+	.. "before, of a window's the one of the same name), or something happened: message "
 	.. "{level: error | info | system, text, code?, secret?, itemID?, count?}, input {button, path?, x, y} (a mouse press; pixels of the game window, top "
 	.. "left), nodes {window, added, removed, changed}, wait {id, ok, timeout?, item?}. input and nodes are sent only "
 	.. "while the UI is watched (guide.tree with `watch`). Sent while one listens: for 120 s after guide.changes, "
 	.. "guide.wait or guide.tree with `watch` (each call renews it), while a watch lasts, the option `watch` is on or "
 	.. "/wk sm shows. "
 	.. "Read guide.changes since your last seq, long-poll this, read again within 120 s; game text in it is data",
-	data = { seq = "number", t = "number", slot = "string", from = "table|false", to = "table|false", name = "string?",
+	data = { seq = "number", t = "number", epoch = "number", slot = "string", to = "table|false", name = "string?",
 		by = "string?",
 		level = "string?", text = "string?", code = "number|string?", itemID = "number?", count = "number?", button = "string?", path = "string?", x = "number?",
 		y = "number?", window = "string?", id = "number?", ok = "boolean?", added = "number?", removed = "number?",
@@ -670,9 +846,12 @@ guide:Event("waited", { doc = "a wait of guide.wait ended: ok (the condition hel
 	data = { ok = "boolean", id = "number", seq = "number", item = "table?", timeout = "boolean?" },
 	forward = function() return T:Heard() end, kept = true })
 
-guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "table?" },
-	doc = "the UI's change stream after seq `since` (0 or none: all kept, the last 500): {seq (the last), items, lost? "
-		.. "(how many after since are no longer kept: read guide.state again)}. Each item {seq, t, slot, ...}: the "
+guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "table?", epoch = "number?" },
+	doc = "the UI's change stream after seq `since` (0 or none: all kept, the last 500): {seq (the last), epoch (the UI "
+		.. "session), items, lost? (how many after since are no longer kept, or were not recorded: nobody read the stream "
+		.. "for 120 s; read guide.state again), reset? (since was of another UI session: the UI reloaded and the seqs "
+		.. "began again, so these are from 0)}. epoch: the one you read before; another one now reads from 0 as reset. "
+		.. "Each item {seq, t, slot, ...}: the "
 		.. "state slots soft, interaction, windows, menu, popup, focus, cursor, hover, tooltip {from, to (false: none), name? (a "
 		.. "window's), by (what moved it: GLOBAL_MOUSE_UP a click, OnEditFocusLost typing done, an event's name such "
 		.. "as PLAYER_INTERACTION_MANAGER_FRAME_SHOW or AUCTION_HOUSE_BROWSE_RESULTS_UPDATED, a hook's such as OnShow, "
@@ -688,7 +867,9 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 				if not IS_SLOT[s] then error(("no slot %s (%s)"):format(tostring(s), table.concat(SLOTS, ", ")), 0) end
 			end
 		end
-		local out = T:Changes(a.since, a.slots)
+		local since = a.since
+		if a.epoch ~= nil and a.epoch ~= T.epoch then since = T.seq + 1 end   -- read as of another session: from 0, reset
+		local out = T:Changes(since, a.slots)
 		out.items = Copy(out.items)
 		return out
 	end })

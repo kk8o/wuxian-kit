@@ -1300,7 +1300,7 @@ end)
 -- each change of the state machine (the drawing shows the slots)
 T:On("*", function()
 	if Seen() then Soon() end
-end)
+end, true)                                          -- passive: showing, the panels hold the watching (it records)
 
 guide:Option("inspector", { title = L"OPT", kind = "boolean", default = false, hint = L"OPT_HINT",
 	get = function() return guide.db.inspector end, set = function(v) guide.db.inspector = v and true or false end,

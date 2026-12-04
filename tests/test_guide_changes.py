@@ -38,6 +38,7 @@ class Changes(unittest.TestCase):
         s = Session(self)
         s.lua.execute(SETUP)
         s.lua.globals()[b"__ns"] = s.ns
+        s.lua.execute(b"T:On('*', function() end)")         # an app hears ui:*: the stream records (test_guide_recording)
         s.login()
         s.run(1)
         self.addCleanup(lambda: self.assertEqual(s.errors(), []))
@@ -183,7 +184,8 @@ class Changes(unittest.TestCase):
         self.assertEqual([i["slot"] for i in self.items(s)][-3:], ["input", "nodes", "cursor"])
         self.assertEqual([e["slot"] for e in self.events(s, "guide.change")][n0:], ["cursor"])
         out = self.events(s, "guide.change")[-1]
-        self.assertEqual(self.bare(out), {"slot": "cursor", "from": False, "to": {"type": "item", "id": 2589}})
+        self.assertEqual(self.bare(out), {"slot": "cursor", "to": {"type": "item", "id": 2589},
+                                          "epoch": self.lua(s, "T.epoch")})        # no from (I6); the UI session
         out["to"]["id"] = 0                                                         # a copy: the ring keeps its own
         self.assertEqual(self.items(s)[-1]["to"]["id"], 2589)
         # watched (an agent asked for a while): presses and nodes go out too

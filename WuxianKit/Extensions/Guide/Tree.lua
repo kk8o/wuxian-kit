@@ -827,13 +827,14 @@ function T:Snapshot(o)
 	local opt = { full = o.full, brief = o.brief, limit = max(1, min(tonumber(o.limit) or 80, 400)), fields = Set(o.fields),
 		depth = tonumber(o.depth), inc = Set(o.include) }
 	local since = W.on and tonumber(o.since) or nil
+	if since and since > (T.seq or 0) then since = nil end     -- a seq of another UI session (a reload): every window
 	local function fresh(c)
 		if not since then return true end
 		local m = W.marks[c]
 		return m ~= nil and m > since
 	end
 	local pw, ph = GetPhysicalScreenSize()
-	local out = { v = T.VERSION, seq = T.seq or 0, screen = { w = pw, h = ph, unit = ph / 768 * UIParent:GetEffectiveScale() },
+	local out = { v = T.VERSION, seq = T.seq or 0, epoch = T.epoch, screen = { w = pw, h = ph, unit = ph / 768 * UIParent:GetEffectiveScale() },
 		soft = Slot("Soft"), interaction = Slot("Interaction"), player = Slot("Player"), windows = {} }
 	local menu = T:Menu()
 	if o.since ~= nil then out.watching = since ~= nil end
@@ -1228,8 +1229,46 @@ function T:At(x, y)
 end
 
 -- the mouse buttons a button registers for, heard from now on (the game cannot be asked). The buttons' method table is
--- shared by every button, so one hook hears them all; a check button may have a table of its own
+-- shared by every button, so one hook hears them all; a check button may have a table of its own. Every button the UI
+-- makes passes here: the lists are shared (one per set of keys, read only: Facts copies them), and the hook runs
+-- protected, so nothing of ours can break Blizzard's call
 do
+	local lists, EMPTY = {}, {}
+	local function List(a, b, n)
+		if n > 2 then return nil end                  -- more than two keys: made below
+		local byA = lists[a]
+		if not byA then
+			byA = {}
+			lists[a] = byA
+		end
+		local kb = n == 2 and b or false
+		local l = byA[kb]
+		if not l then
+			l = n == 2 and { a, b } or { a }
+			byA[kb] = l
+		end
+		return l
+	end
+	local function Heard(f, ...)
+		local n = select("#", ...)
+		local a, b = ...
+		for i = 1, n do
+			local k = select(i, ...)
+			if type(k) ~= "string" or isS(k) then n = -1 break end
+		end
+		if n == 0 then
+			clicks[f] = EMPTY
+		elseif n > 0 then
+			clicks[f] = List(a, b, n) or { ... }
+		else                                           -- an odd or secret key among them: the plain ones
+			local keys = {}
+			for i = 1, select("#", ...) do
+				local k = select(i, ...)
+				if type(k) == "string" and not isS(k) then keys[#keys + 1] = k end
+			end
+			clicks[f] = keys
+		end
+	end
 	local seen = {}
 	for _, kind in ipairs({ "Button", "CheckButton" }) do
 		local ok, b = pcall(CreateFrame, kind)
@@ -1238,14 +1277,7 @@ do
 		if type(methods) == "table" and not seen[methods] and type(methods.RegisterForClicks) == "function"
 			and hooksecurefunc then
 			seen[methods] = true
-			hooksecurefunc(methods, "RegisterForClicks", function(f, ...)
-				local keys = {}
-				for i = 1, select("#", ...) do
-					local k = select(i, ...)
-					if type(k) == "string" and not isS(k) then keys[#keys + 1] = k end
-				end
-				clicks[f] = keys
-			end)
+			hooksecurefunc(methods, "RegisterForClicks", function(f, ...) pcall(Heard, f, ...) end)
 		end
 		if ok and b and b.Hide then b:Hide() end
 	end
@@ -1254,8 +1286,25 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- watching
 
+-- a subscriber's error is reported, not swallowed: the handler runs where it failed, so the game's keeps the stack.
+-- (xpcall takes no arguments in Lua 5.1: the call's are handed over in upvalues, read before anything else runs)
+local function Report(err)
+	local h = geterrorhandler and geterrorhandler()
+	if h then h(err) end
+	return err
+end
+local callFn, callKind, callInfo
+local function Call()
+	local fn, kind, info = callFn, callKind, callInfo
+	return fn(kind, info)
+end
+
 local function Tell(kind, info)
-	for _, fn in ipairs(W.subs) do pcall(fn, kind, info) end
+	for _, fn in ipairs(W.subs) do
+		callFn, callKind, callInfo = fn, kind, info
+		xpcall(Call, Report)
+	end
+	callFn, callKind, callInfo = nil, nil, nil
 end
 
 -- T:Subscribe(fn): fn(kind, info) while watching: "open" / "close" { window, name }, "menu" { open },
@@ -1264,6 +1313,7 @@ end
 function T:Subscribe(fn) W.subs[#W.subs + 1] = fn end
 
 local function Emit(kind, name, counts)
+	if Kit.Wants and not Kit:Wants("guide.ui") then return end      -- nobody hears it: not even made
 	guide:Emit("ui", { kind = kind, window = name, op = W.ops, added = counts and counts[1] or nil,
 		removed = counts and counts[2] or nil, changed = counts and counts[3] or nil })
 end
@@ -1272,14 +1322,18 @@ end
 -- (a window the game did not register opens without one), so it counts as after the last one
 local function Mark(c) W.marks[c] = (T.seq or 0) + 1 end
 
--- what the game marks for interacting changed (W.near: the last one seen)
-local function Near(quiet)
-	local it = T:Interact()
+-- what the game marks for interacting changed (W.near: the last one seen). it: what T:Interact gave already (the
+-- state slot soft reads it at PLAYER_SOFT_INTERACT_CHANGED and hands it on: the cursor's probe runs once), false for
+-- none; nil: read it here
+local function Near(quiet, it)
+	if it == nil then it = T:Interact() end
+	if it == false then it = nil end
 	local sig = it and ((it.name or "?") .. "|" .. (it.id or "") .. "|" .. (it.cursor or "") .. "|" .. tostring(it.ready)) or ""
 	if sig == W.nearSig then return end
 	W.nearSig, W.near = sig, it
 	if quiet or not W.on then return end
 	Tell("interact", it or {})
+	if Kit.Wants and not Kit:Wants("guide.ui") then return end
 	guide:Emit("ui", { kind = "interact", op = W.ops, name = it and it.name or nil, id = it and it.id or nil,
 		cursor = it and it.cursor or nil, ready = it and it.ready })
 end
@@ -1466,6 +1520,7 @@ local function Start()
 		Mark(c)
 	end
 	W.ticker = C_Timer.NewTicker(max(0.2, min(tonumber(guide:Get("poll")) or 0.3, 2)), Tick)
+	if T.Watching then T.Watching(true) end          -- State.lua: the hover slot is read only now
 end
 
 local function Stop()
@@ -1473,6 +1528,7 @@ local function Stop()
 	W.on = false
 	if W.ticker then W.ticker:Cancel() end
 	W.ticker = nil
+	if T.Watching then T.Watching(false) end
 end
 
 -- T:Refresh(): watching goes on or off by who wants it: the option, a holder (T:Hold: a debugging panel), an agent's lease
@@ -1488,6 +1544,7 @@ function T:Hold(who, on, listens)
 	W.holders, W.ears = W.holders or {}, W.ears or {}
 	W.holders[who] = on and true or nil
 	W.ears[who] = on and listens and true or nil
+	if on and T.Fresh then T.Fresh() end
 	self:Refresh()
 end
 
@@ -1504,30 +1561,46 @@ end
 
 -- The guide's events (guide.change, guide.ui, guide.waited) go to the agent only while somebody outside the game
 -- listens: each event out of the game while the link stands by makes 无限工坊 open a session, and nobody may be there
--- to hear it. The bus and the change stream keep every one (guide.changes reads it again).
--- T:Listen(seconds): the event lease, LISTEN seconds when not given; guide.changes, guide.wait and guide.tree with
--- `watch` renew it, so an agent or a program that reads the stream keeps hearing it. T:Heard(): whether one listens
--- now: that lease, an agent's watch (T:Lease), the option `watch` (the player asked to tell the agent), or a holder
--- that listens (the state machines' debugger: the person at it tests the guide, often with an agent beside them)
+-- to hear it. The change stream keeps every one while it records (Changes.lua: T:Recording).
+-- T:Listen(seconds): the read lease, LISTEN seconds when not given; guide.changes, guide.wait and guide.tree with
+-- `watch` renew it: the stream records meanwhile, so a program that reads it again finds what came between. T:Heard():
+-- whether one outside listens now (the forward of the guide's events): an agent's watch (T:Lease), the option `watch`
+-- (the player asked to tell the agent), a holder that listens (the state machines' debugger: the person at it tests the
+-- guide, often with an agent beside them); and the read lease, but only with a core that cannot say who listens
+-- (no Kit:Wants): with one, WoWBridge's Listening says whether 无限工坊 hears guide.change (it subscribed), and a
+-- lease that outlived its reader no longer rings the doorbell
 local LISTEN = 120
 T.LISTEN = LISTEN
 
 function T:Listen(seconds)
 	W.heard = max(W.heard or 0, GetTime() + max(1, min(tonumber(seconds) or LISTEN, 600)))
+	if T.Fresh then T.Fresh() end
+end
+
+-- T:Keep(seconds): the stream records for that long (LISTEN when not given), and nothing goes out for it: guide.state
+-- (its seq is where a reader's guide.changes starts). T:Reading(): whether either lease runs
+function T:Keep(seconds)
+	W.kept = max(W.kept or 0, GetTime() + max(1, min(tonumber(seconds) or LISTEN, 600)))
+	if T.Fresh then T.Fresh() end
+end
+
+function T:Reading()
+	local now = GetTime()
+	return (W.heard ~= nil and now <= W.heard) or (W.kept ~= nil and now <= W.kept)
 end
 
 function T:Heard()
 	local now = GetTime()
-	if (W.heard and now <= W.heard) or (W.lease and now <= W.lease) or next(W.ears or {}) ~= nil then return true end
+	if (W.lease and now <= W.lease) or next(W.ears or {}) ~= nil then return true end
+	if not Kit.Wants and W.heard and now <= W.heard then return true end
 	return guide.active and guide:Get("watch") == true
 end
 
 guide:On("GLOBAL_MOUSE_DOWN", function() OnMouse(false) end)
 guide:On("GLOBAL_MOUSE_UP", function() OnMouse(true) end)
 guide:On("PLAYER_ENTERING_WORLD", function() T:Refresh() end)
-if not C_EventUtils or C_EventUtils.IsEventValid("PLAYER_SOFT_INTERACT_CHANGED") then
-	guide:On("PLAYER_SOFT_INTERACT_CHANGED", function() Near() end)
-end
+-- PLAYER_SOFT_INTERACT_CHANGED: State.lua's slot soft reads it and hands it to Near while watching (one probe)
+function T.Near(it) if W.on then Near(false, it) end end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- what the agent can do with it, and the player's options
