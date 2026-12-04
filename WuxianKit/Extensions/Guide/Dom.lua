@@ -32,6 +32,8 @@ local L = Kit:Words {
 		S_HOVER = "悬停", S_TIP = "提示框", S_WORLD = "世界", S_NONE = "没有交互、菜单、确认框、焦点、悬停或提示框",
 		MARKS = "白框 悬停  绿框 焦点  金框 选中", SW_ON = "开", SW_OFF = "关", SWITCH = "%s：%s",
 		SEARCHING = "搜索中", FAILED = "搜索失败", FOUND = "%d 条 · %s", COMPLETE = "齐", PARTIAL = "未齐",
+		BUY = "第 %d 次购买", B_quote = "询价中", B_confirm = "待确认", B_buying = "购买中", B_done = "已购买",
+		B_cancelled = "已取消", B_unavailable = "不可购买", B_failed = "购买失败", COINS = "%d金%d银%d铜",
 		HELP = "打开或关闭界面树", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", SM = "状态机", PICK = "拾取", PICKING = "拾取中",
 		BOX_sel = "框：选中", BOX_all = "框：全部", BOX_off = "框：关", NODES_def = "节点：默认", NODES_full = "节点：全部",
 		HUD_on = "HUD：显示", HUD_off = "HUD：隐藏", JSON_node = "JSON：节点", JSON_tree = "JSON：窗口",
@@ -52,6 +54,8 @@ local L = Kit:Words {
 		S_HOVER = "hover", S_TIP = "tooltip", S_WORLD = "world", S_NONE = "no interaction, menu, popup, focus, hover or tooltip",
 		MARKS = "white hover  green focus  gold picked", SW_ON = "on", SW_OFF = "off", SWITCH = "%s: %s",
 		SEARCHING = "searching", FAILED = "search failed", FOUND = "%d · %s", COMPLETE = "all", PARTIAL = "more to come",
+		BUY = "purchase %d", B_quote = "asking the price", B_confirm = "to confirm", B_buying = "buying", B_done = "bought",
+		B_cancelled = "cancelled", B_unavailable = "unavailable", B_failed = "failed", COINS = "%dg %ds %dc",
 		HELP = "open or close the UI tree", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", SM = "State machines", PICK = "Pick", PICKING = "Picking",
 		BOX_sel = "boxes: picked", BOX_all = "boxes: all", BOX_off = "boxes: off", NODES_def = "nodes: default", NODES_full = "nodes: all",
 		HUD_on = "HUD: shown", HUD_off = "HUD: hidden", JSON_node = "JSON: node", JSON_tree = "JSON: window",
@@ -735,7 +739,8 @@ local function Choice(st)
 	local keys = {}
 	for k in pairs(st) do keys[#keys + 1] = tostring(k) end
 	-- a search's summary first (what a player looks at after searching), then the rest by name
-	local FIRST = { results = 1, auctions = 2 }
+	local FIRST = { buy = 1, results = 2, auctions = 3 }
+	local BUY_HUE = { done = "ok", buying = "amber", quote = "amber", confirm = "gold", cancelled = "muted" }
 	table.sort(keys, function(a, b)
 		local x, y = FIRST[a] or 9, FIRST[b] or 9
 		if x ~= y then return x < y end
@@ -745,7 +750,14 @@ local function Choice(st)
 	for _, k in ipairs(keys) do
 		local v = st[k]
 		local s
-		if FIRST[k] and type(v) == "table" then
+		if k == "buy" and type(v) == "table" then
+			-- a purchase: its number, its phase, the price, the dialog's notice
+			s = L.BUY:format(tonumber(v.n) or 0) .. " · " .. (L["B_" .. tostring(v.phase)] or tostring(v.phase))
+			local c = tonumber(v.total)
+			if c then s = s .. " · " .. L.COINS:format(math.floor(c / 10000), math.floor(c / 100) % 100, c % 100) end
+			if type(v.notice) == "string" then s = s .. " · " .. Short(v.notice, 40) end
+			s = Hue(BUY_HUE[v.phase] or "bad", Plain(s))
+		elseif FIRST[k] and type(v) == "table" then
 			s = v.searching and L.SEARCHING or v.failed and L.FAILED
 				or L.FOUND:format(tonumber(v.count) or 0, v.complete and L.COMPLETE or L.PARTIAL)
 			if v.itemID then s = "item " .. tostring(v.itemID) .. " · " .. s end

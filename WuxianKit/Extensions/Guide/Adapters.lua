@@ -229,11 +229,19 @@ local search = { browse = false, item = false }  -- browse = { searching, count?
 -- each search's number, counted up for the whole session (closing the auction house does not reset them): read it,
 -- then wait for the next one to be done, and an earlier search's results, still there, cannot end the wait
 local queries = { browse = 0, item = 0 }
+-- buying a commodity, read from its dialog (AuctionHouseFrame.BuyDialog) as the player sees it: shown with its buy
+-- button grey (quote: the price asked of the server), the button lit (confirm), grey again (buying: 立即购买 clicked),
+-- then closed: done when it closed while buying (the game closes it once the purchase went through), cancelled when
+-- it closed before. A notice in it with only its okay button (the price gone, the purchase refused): unavailable
+-- before buying, failed after. n counts up for the session as a search's query does. Seen in the game: the server may
+-- send a red 内部拍卖错误 just after a purchase that went through (the money taken, the item in the bags)
+local buy, buys = false, 0
 
 -- a hooked function: read on the next frame (out of Blizzard's call); an event: at once, so that of two events in one
 -- frame each is the by of what it changed (seen in the game: an item's results came with a browse update, and the
 -- browse one, read first on the next frame, took the item's change)
 local function Again(by)
+	if T.Pending then T.Pending(by) end
 	if T.Choices and C_Timer and C_Timer.After then C_Timer.After(0, function() T.Choices(by, true) end) end
 end
 local function Now(by)
@@ -285,7 +293,7 @@ local function Hear(event, fn)
 	if Valid(event) then guide:On(event, function(_, _, ...) fn(...) Now(event) end) end
 end
 Hear("AUCTION_HOUSE_SHOW", function() HookAH() end)
-Hear("AUCTION_HOUSE_CLOSED", function() search = { browse = false, item = false } end)
+Hear("AUCTION_HOUSE_CLOSED", function() search = { browse = false, item = false } buy = false end)
 for _, event in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" }) do
 	Hear(event, function()
 		search.browse = { searching = false, count = BrowseCount() }
@@ -299,6 +307,72 @@ for _, event in ipairs({ "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADD
 	Hear(event, function()
 		if search.item then search.item.searching = false end
 	end)
+end
+
+-- the buy dialog: read while it shows; its hooks read again at each step
+local function Lit(b) return Shown(b) and b.IsEnabled and Yes(b:IsEnabled()) or false end
+
+local function Notice(d)
+	local nf = d.Notification
+	if not Shown(nf) or not nf.GetRegions then return nil end
+	for _, r in ipairs({ nf:GetRegions() }) do
+		if r.GetObjectType and r:GetObjectType() == "FontString" and Shown(r) then
+			local text = r:GetText()
+			if Plain(text) and text ~= "" then return Name(text) end
+		end
+	end
+end
+
+local function BuyRead(d)
+	if not buy or buy.ended then
+		buys = buys + 1
+		local it = search.item
+		buy = { n = buys, itemID = it and it.itemID or nil, phase = "quote" }
+	end
+	if Shown(d.OkayButton) and not Shown(d.BuyNowButton) then
+		buy.phase = buy.phase == "buying" and "failed" or (buy.phase == "failed" and "failed" or "unavailable")
+	elseif Lit(d.BuyNowButton) then
+		buy.phase, buy.lit = "confirm", true
+	elseif buy.lit then
+		buy.phase = "buying"
+	end
+	local pf = d.PriceFrame
+	if Shown(pf) and pf.GetAmount then
+		local ok, amount = pcall(pf.GetAmount, pf)
+		if ok then buy.total = Num(amount) or buy.total end
+	end
+	buy.notice = Notice(d) or buy.notice
+end
+
+local hookedDialog = false
+local function HookDialog(d)
+	if hookedDialog or type(d) ~= "table" or not d.HookScript then return end
+	hookedDialog = true
+	d:HookScript("OnShow", function()
+		buy = false                                  -- a new purchase: read as it shows
+		Again("BuyDialog:OnShow")
+	end)
+	d:HookScript("OnHide", function()
+		if buy and not buy.ended then
+			if buy.phase == "buying" then buy.phase = "done"
+			elseif buy.phase == "quote" or buy.phase == "confirm" then buy.phase = "cancelled" end
+			buy.ended = true
+		end
+		-- at once: the game closes it on the purchase's answer, and the list's refresh comes in the same frame
+		Now("BuyDialog:OnHide")
+	end)
+	local b = d.BuyNowButton
+	if type(b) == "table" then
+		for _, m in ipairs({ "SetEnabled", "Enable", "Disable" }) do
+			-- set up before it shows too: then its OnShow is the by
+			if type(b[m]) == "function" then
+				hooksecurefunc(b, m, function() if Shown(d) then Again("BuyNowButton:" .. m) end end)
+			end
+		end
+	end
+	if type(d.Notification) == "table" and d.Notification.HookScript then
+		d.Notification:HookScript("OnShow", function() Again("BuyDialog.Notification:OnShow") end)
+	end
 end
 
 -- the summaries: results (the browse list) while the list shows, auctions (one item's) while its buy frame shows
@@ -330,6 +404,7 @@ end
 
 T:Panel("AuctionHouseFrame", function(ah)
 	HookAH()                                     -- opened before this file heard AUCTION_HOUSE_SHOW (a reload)
+	HookDialog(ah.BuyDialog)
 	local st = {}
 	local bar = ah.SearchBar
 	local box = bar and bar.SearchBox
@@ -381,6 +456,14 @@ T:Panel("AuctionHouseFrame", function(ah)
 		local shows = {}
 		for _, p in ipairs(parts) do shows[p] = true end
 		if type(C_AuctionHouse) == "table" then Summaries(st, shows) end
+	end
+	if Shown(ah.BuyDialog) then BuyRead(ah.BuyDialog) end
+	if buy then
+		local copy = {}
+		for k, v in pairs(buy) do
+			if k ~= "lit" then copy[k] = v end
+		end
+		st.buy = copy
 	end
 	return st
 end)

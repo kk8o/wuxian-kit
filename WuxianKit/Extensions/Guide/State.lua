@@ -396,7 +396,15 @@ local function Typing(f)
 	return false
 end
 
+-- a hook reads on the next frame; a read nobody's doing asks for meanwhile (guide.state: the guide's own panels ask it
+-- as they redraw; the poll) is that hook's: it takes its by (seen in the game: with the panels open every purchase
+-- step came by guide.state). An event's read keeps its own
+local pending
+local PASSIVE = { ["guide.state"] = true, poll = true }
+function T.Pending(by) pending = by end
+
 function Choices(by, typing)
+	if pending and (PASSIVE[by] or by == pending) then by, pending = pending, nil end
 	if not guide.active or type(T.panels) ~= "table" then return end
 	for i = 1, #S.windows do
 		local w = S.windows[i]
@@ -875,7 +883,7 @@ guide:See("state", { title = L"STATE", args = {},
 		.. "interact), interaction {type (Enum.PlayerInteractionType's name: Merchant, MailInfo, Auctioneer, Banker, "
 		.. "Gossip, QuestGiver, TaxiNode, Trainer ...), code, unit {guid?, name?, kind?, id?}}, windows (the registered "
 		.. "windows open, first opened first: {name, interaction?, area?, esc (Escape closes it), tab?, state? (the "
-		.. "window's own choice, as guide.tree's state: the auction house's search, category, filters, results, auctions "
+		.. "window's own choice, as guide.tree's state: the auction house's search, category, filters, results, auctions, buy "
 		.. "...)}; "
 		.. "empty: none), "
 		.. "menu {open}, popup {which, text?} (the confirm dialog on top), focus {path} (the edit box with the keyboard), "

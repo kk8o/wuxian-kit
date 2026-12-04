@@ -31,7 +31,7 @@ changes. It only reads: nothing here clicks or types.
   `Trainer` ...) and who (`unit`); `windows` the open panels, first opened first (the
   opposite of `wk_guide_tree`, newest first) (`area`, `esc`: Escape closes it,
   `tab`, `state`: the panel's own choice, such as the auction house's `categoryNames`, `search`, `filters`, and its
-  search summaries `results` / `auctions`); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
+  search summaries `results` / `auctions`, and `buy`, a purchase); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
   the cursor holds), `soft` (what in the world the game marks for interacting), `hover` (while the UI is watched, see
   below: what the mouse stayed over for 0.15 s: `path`, `ref`, `window`; over the world `{world, unit}`; `false`
   while not watched, even with the mouse on something), `tooltip` (the game's
@@ -60,7 +60,8 @@ changes. It only reads: nothing here clicks or types.
     `CURSOR_CHANGED`, and the auction house's: `AUCTION_HOUSE_SHOW`, `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` / `_ADDED`,
     `AUCTION_HOUSE_BROWSE_FAILURE`, `ITEM_SEARCH_RESULTS_UPDATED` / `_ADDED`, `COMMODITY_SEARCH_RESULTS_UPDATED` /
     `_ADDED`. A search sent: `SendBrowseQuery`, `RequestMoreBrowseResults` (the next page), `SendSearchQuery`,
-    `RefreshItemSearchResults`, `RefreshCommoditySearchResults`.
+    `RefreshItemSearchResults`, `RefreshCommoditySearchResults`. A purchase's dialog: `BuyDialog:OnShow`,
+    `BuyDialog:OnHide`, `BuyNowButton:SetEnabled` (its buy button lit or grey), `BuyDialog.Notification:OnShow`.
   - A read with no event: `poll` (each second while a window with its own choice is open: a key, another addon),
     `guide.state` (you asked), `next frame`.
   - What the player clicked is the `input` item just before (while watched): its `path`.
@@ -106,10 +107,23 @@ changes. It only reads: nothing here clicks or types.
     `itemID`, `unitPrice`, `quantity` (cheapest first); another item's page `buyoutAmount`, `bidAmount`, `minBid`,
     `quantity`, `timeLeft`. The cheapest is the smallest of those, not always the top row: the player may have sorted
     by another column.
+  - A purchase of a commodity (leather, herbs, cloth: the item's page with a quantity), as its dialog shows it: `buy`
+    `{n, itemID, phase, total?, notice?, ended?}`. The player clicks 购买 and the dialog opens with its buy button grey
+    (`phase` `quote`: the price asked of the server), then lit (`confirm`: `total` is the price in copper for the
+    whole quantity), grey again once the player clicks 立即购买 (`buying`), and the game closes it when the purchase
+    went through (`done`). Closed before buying: `cancelled`. A `notice` with only its okay button: `unavailable`
+    (before buying) or `failed` (after). `ended: true` once it is over. `n` numbers the purchases (it counts up for the
+    whole session): read `buy.n` (0 when there is none), then wait for `{"window": "AuctionHouseFrame", "state":
+    {"buy": {"n": <that + 1>, "ended": true}}}` and read `phase`. `buy` stays until the next purchase or the auction
+    house closes. The chat line 你赢得了对…的竞标 also says it went through; the server may also answer 内部拍卖错误
+    just after a purchase that went through (seen once in the game: the money taken, the item in the bags): trust
+    `phase`, not an error `message`, and pass `errors: false` if your wait may still run then. Another item (not a commodity) is bought through
+    a confirm dialog: `popup` `BUYOUT_AUCTION` (or `BID_AUCTION` for a bid).
   - Its controls: `AuctionHouseFrame.SearchBar.SearchBox` (the search box), `AuctionHouseFrame.SearchBar.FilterButton`
     (the filters) and its `ClearFiltersButton` (the little x that resets them). The other buttons by their text, as the
     client writes it: `wk_guide_find` with `{"text": "搜索", "role": "button", "window": "AuctionHouseFrame"}` (搜索,
-    购买, 返回). Options: `window` (one
+    购买, 返回); the purchase's dialog `AuctionHouseFrame.BuyDialog` with `BuyNowButton` (立即购买), `CancelButton`,
+    `OkayButton`. Options: `window` (one
   window), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
   were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,
   `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number).

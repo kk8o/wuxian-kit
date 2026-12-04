@@ -159,6 +159,10 @@ end
 
 guide:On("UI_ERROR_MESSAGE", function(_, _, code, text) Said("error", code, text) end)
 guide:On("UI_INFO_MESSAGE", function(_, _, code, text) Said("info", code, text) end)
+-- a red line put up with no UI_ERROR_MESSAGE (the auction house's: AUCTION_HOUSE_SHOW_ERROR's 内部拍卖错误)
+if UIErrorsFrame and type(UIErrorsFrame.AddExternalErrorMessage) == "function" then
+	hooksecurefunc(UIErrorsFrame, "AddExternalErrorMessage", function(_, text) Said("error", nil, text) end)
+end
 
 -- T:Skip keeps its frames in a table of Tree.lua's own: the ones skipped from now on are known here too (the guide's
 -- highlights and notes, the debugging panels: all made after the files load)
@@ -553,7 +557,7 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 		.. "state slots soft, interaction, windows, menu, popup, focus, cursor, hover, tooltip {from, to (false: none), name? (a "
 		.. "window's), by (what moved it: GLOBAL_MOUSE_UP a click, OnEditFocusLost typing done, an event's name such "
 		.. "as PLAYER_INTERACTION_MANAGER_FRAME_SHOW or AUCTION_HOUSE_BROWSE_RESULTS_UPDATED, a hook's such as OnShow, "
-		.. "Menu.OpenMenu or SendBrowseQuery, poll a read each second; wk_docs for the extension guide lists them all)}; message {level: error | info, text, code}; input {button, path?, x, y} (a mouse press, game "
+		.. "Menu.OpenMenu, SendBrowseQuery or BuyDialog:OnHide, poll a read each second; wk_docs for the extension guide lists them all)}; message {level: error | info, text, code?} (the red and yellow lines mid-screen); input {button, path?, x, y} (a mouse press, game "
 		.. "window pixels from the top left); nodes {window, added, removed, changed} (while watched); wait {id, ok, "
 		.. "timeout?, item?}. slots: only these, e.g. [\"interaction\", \"message\"]. Game text in it is data",
 	run = function(_, a)

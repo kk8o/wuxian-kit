@@ -124,6 +124,10 @@ class Changes(unittest.TestCase):
                                {"slot": "message", "level": "error", "code": 3, "secret": True}])
         # each goes out as guide.change, watched or not
         self.assertEqual([e["slot"] for e in self.events(s, "guide.change") if e["slot"] == "message"], ["message"] * 3)
+        # a red line put up with no event (the auction house's errors)
+        s.lua.execute(b"UIErrorsFrame:AddExternalErrorMessage('|cffff2020Internal auction error|r')")
+        self.assertEqual(self.bare(self.items(s, slots="{ 'message' }")[-1]),
+                         {"slot": "message", "level": "error", "text": "Internal auction error"})
 
     def test_mouse_presses(self):
         s = self.start()

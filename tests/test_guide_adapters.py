@@ -290,6 +290,89 @@ C_AuctionHouse = {
         self.assertNotIn("results", state())
         self.assertNotIn("auctions", state())
 
+    def test_buying_from_its_dialog(self):
+        # a commodity bought, read from its dialog as the player sees it: the buy button grey (quote), lit (confirm),
+        # grey again (buying), the dialog closed (done); closed before buying: cancelled; a notice with only its okay
+        # button: unavailable. Each step is a change of the window, by the dialog's hook
+        s = self.start()
+        s.lua.execute(AH_PANEL + rb"""
+AuctionHouseFrame:Hide()
+C_AuctionHouse = {
+	SendBrowseQuery = function() end, GetBrowseResults = function() return {} end, HasFullBrowseResults = function() return true end,
+	SendSearchQuery = function() end, GetNumCommoditySearchResults = function() return 3 end,
+	HasFullCommoditySearchResults = function() return true end,
+}
+local d = CreateFrame("Frame", nil, AuctionHouseFrame)
+AuctionHouseFrame.BuyDialog = d
+d.BuyNowButton = CreateFrame("Button", nil, d)
+d.CancelButton = CreateFrame("Button", nil, d)
+d.OkayButton = CreateFrame("Button", nil, d)
+d.PriceFrame = CreateFrame("Frame", nil, d)
+d.PriceFrame.GetAmount = function() return __price end
+d.Notification = CreateFrame("Frame", nil, d)
+__note = d.Notification:CreateFontString()
+d:Hide() d.OkayButton:Hide() d.Notification:Hide()
+""")
+        s.fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+        s.fire("AUCTION_HOUSE_SHOW")
+        s.lua.execute(b"AuctionHouseFrame:Show() AuctionHouseFrame.displayMode = { 'CategoriesList', 'SearchBar', 'CommoditiesBuyFrame' } "
+                      b"C_AuctionHouse.SendSearchQuery({ itemID = 271893 }, {}, false)")
+        s.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 271893)
+        s.run(0.05)
+        def state():
+            ws = self.call(s, "guide.state")["windows"]
+            return next(w for w in ws if w["name"] == "AuctionHouseFrame")["state"]
+        def last():
+            return py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-1]
+        self.assertNotIn("buy", state())
+        # 购买 clicked: the dialog asks the price, its buttons grey
+        s.lua.execute(b"local d = AuctionHouseFrame.BuyDialog d.BuyNowButton:SetEnabled(false) d:Show()")
+        state()                                     # a panel of the guide asks before the next frame: still the hook's
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["buy"]), ("BuyDialog:OnShow", {"n": 1, "itemID": 271893, "phase": "quote"}))
+        # the price came: lit
+        s.lua.execute(b"__price = 8 AuctionHouseFrame.BuyDialog.BuyNowButton:SetEnabled(true)")
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["buy"]),
+                         ("BuyNowButton:SetEnabled", {"n": 1, "itemID": 271893, "phase": "confirm", "total": 8}))
+        # a wait for this purchase's end
+        cond = "{ window = 'AuctionHouseFrame', state = { buy = { n = 1, ended = true } } }"
+        self.assertIn("wait", self.call(s, "guide.wait", "{ ['until'] = " + cond + ", timeout = 10 }"))
+        # 立即购买 clicked: grey again
+        s.lua.execute(b"AuctionHouseFrame.BuyDialog.BuyNowButton:SetEnabled(false)")
+        s.run(0.05)
+        self.assertEqual(state()["buy"]["phase"], "buying")
+        self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 1)
+        # it went through: the game closes the dialog
+        s.lua.execute(b"AuctionHouseFrame.BuyDialog:Hide()")
+        s.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 271893)    # the list's refresh in the same frame, as in the game
+        s.run(0.05)
+        done = [i for i in py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))
+                if i["to"]["state"].get("buy", {}).get("phase") == "done" and i["from"]["state"]["buy"]["phase"] == "buying"]
+        self.assertEqual(done[0]["by"], "BuyDialog:OnHide")
+        self.assertEqual((done[0]["by"], done[0]["to"]["state"]["buy"]),
+                         ("BuyDialog:OnHide", {"n": 1, "itemID": 271893, "phase": "done", "total": 8, "ended": True}))
+        self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 0)
+        # the next: closed before buying is cancelled
+        s.lua.execute(b"local d = AuctionHouseFrame.BuyDialog d.BuyNowButton:SetEnabled(false) d:Show() "
+                      b"d.BuyNowButton:SetEnabled(true)")
+        s.run(0.05)
+        self.assertEqual(state()["buy"]["n"], 2)
+        s.lua.execute(b"AuctionHouseFrame.BuyDialog:Hide()")
+        s.run(0.05)
+        self.assertEqual((state()["buy"]["n"], state()["buy"]["phase"]), (2, "cancelled"))
+        # the price gone: a notice with only its okay button, its text kept
+        s.lua.execute(b"local d = AuctionHouseFrame.BuyDialog d.BuyNowButton:SetEnabled(false) d:Show() "
+                      b"d.BuyNowButton:Hide() d.OkayButton:Show() __note:SetText('No longer available') d.Notification:Show()")
+        s.run(0.05)
+        self.assertEqual((state()["buy"]["phase"], state()["buy"]["notice"]), ("unavailable", "No longer available"))
+        s.lua.execute(b"AuctionHouseFrame.BuyDialog:Hide()")
+        s.run(0.05)
+        self.assertEqual((state()["buy"]["n"], state()["buy"]["phase"], state()["buy"]["ended"]), (3, "unavailable", True))
+        # forgotten when the auction house closes
+        s.fire("AUCTION_HOUSE_CLOSED")
+        self.assertNotIn("buy", state())
+
     def test_bag_slots(self):
         # a bag slot: the item's name is the label, the count only in the data; an empty slot is counted, its data
         # says which slot it is; both take the template's clicks

@@ -227,6 +227,8 @@ C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function(t) return _
 function PanelTemplates_GetSelectedTab(f) return f.selectedTab end
 function PanelTemplates_SetTab(f, id) f.selectedTab = id end
 -- the tooltip: what it was asked to show ({ owner, link, shown })
+-- the red lines mid-screen: what an addon (or Blizzard's auction house) puts up with no event
+UIErrorsFrame = { AddExternalErrorMessage = function(self, text) end }
 GameTooltip = setmetatable({ kind = "GameTooltip", shown = false, scripts = {}, events = {} }, Region)
 function GameTooltip:SetOwner(owner) self.owner, self.link = owner, nil end
 function GameTooltip:GetOwner() return self.owner end
