@@ -105,7 +105,7 @@ demo:Scope("settings", L"SCOPE")
 | `ext:On(event, fn)` | 游戏事件，启用期间才交给它 |
 | `ext:Every(seconds, fn)` | 定时器，启用期间运行 |
 | `ext:Emit(topic, data)` | 总线事件 `<id>.<topic>`，同时交给 Agent（`kit.*`、`app.*` 是核心自己的主题，第 9 节） |
-| `ext:Event(topic, { doc, data })` | 声明会发出的事件，写进清单（`data`：字段 → 类型） |
+| `ext:Event(topic, { doc, data, forward?, kept? })` | 声明会发出的事件，写进清单（`data`：字段 → 类型）。`forward()`：此刻要不要交给 Agent（不给就总交；总线上照样都有）；`kept`：扩展自己留着每一条、Agent 能再读，限速丢掉的不进 `kit.dropped` |
 | `ext:Source(name, spec)` | 登记一个来源：应用能听的条目（第 5 节） |
 | `ext:Facet(name, spec)` | 登记一个状态面：应用能看的现状（第 5 节） |
 | `ext:Scope(name, title)` 或 `ext:Scope(name, { title, budget })` | 免确认的类别，玩家在窗口里勾选。名称可以带点分层（`guild.reply`），授权上一层也覆盖下一层；`budget = { per = 秒, most = 次数 }` 是建议的限额，玩家勾选时预先选上（第 6 节） |
@@ -355,7 +355,7 @@ demo:Facet("demo", {
 
 - 清单：`Kit:Manifest()`（Agent 经 `kit.manifest` 读取）：`protocol`、`kit`（版本）、`floor`（扩展最低可按哪个扩展框架版本制作，第 8 节）、`language`、`revision`，每个扩展的 `id`、`title`、`version`、`addon`、`builtin`、`state`、`docs`，扩展插件还有 `toc`、`needs`、`unmet`、`built`、`floor`、`gate`（有时才带，同 `kit.extensions`，第 8 节），已启用扩展还有 `capabilities`、`events`、`sources`、`facets`（第 5 节）；以及应用的 `apps`（第 10 节）。
 - 修订号：扩展启用或停用、能力、来源或状态面变化、应用的声明变化、语言切换时改变；变化后约 0.5 秒发出 `kit.changed`，这半秒内的变化合并为一次。
-- 事件经开发组件交给 Agent：核心的事件（`kit.*`）被挡下时留在队列里（最多 50 条）等有空再发；扩展和应用的事件限速，丢掉的每 5 秒用 `kit.dropped` 报告一次。无限工坊未连接时，开发组件只保留最近的少数事件。
+- 事件经开发组件交给 Agent：核心的事件（`kit.*`）被挡下时留在队列里（最多 50 条）等有空再发；扩展和应用的事件限速，丢掉的每 5 秒用 `kit.dropped` 报告一次（无限工坊连着时才报，没连着就先攒着；声明了 `kept` 的不算）。声明了 `forward` 的扩展事件，`forward()` 说不要就不交给 Agent，也不占限速：链路待机时游戏里出去的每个事件都让无限工坊开一次会话，没人听的流（界面指引的，没有租约时）只留在总线上。无限工坊未连接时，开发组件只保留最近的少数事件。
 - 能力的完整 id（`<扩展>.<名称>`）与事件的完整主题都不超过 64 字节（开发组件能传的长度）；超出的在声明或发出时就报错，有没有无限工坊都一样。
 - Agent 接入需要开发组件 WoWBridge 0.9.7 或更新版本（调用以数据传入，关闭热加载也能用）；没有它或版本更旧时，扩展框架照常运行，只是 Agent 用不到。
 - 游戏内面板：WoWBridge 0.10.0 起，扩展框架把正在运行的应用报给无限工坊游戏内面板概览页的「正在使用」（句柄的 `Overview`）：每个应用一行，最多 6 行，按开始的先后；行尾注明由谁驱动（本机端、Agent、插件），点一行打开 `/wk` 窗口里这个应用的卡片所在的页。内部管道（`hidden`）不列。应用开始或停止、声明变化、切换语言、登录时更新，内容没变不重复报。更旧的 WoWBridge 没有这个接口，扩展框架什么也不报。
@@ -1076,7 +1076,8 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | `T:Windows()`、`T:Menu()`、`T:Root(frame)`、`T:Name(frame)` | 现在打开的窗口（新的在后）、开着的菜单、一个 frame 所在的窗口、窗口的名字 |
 | `T:Frame(id)` | 编号对应的 frame（`guide.highlight` 等的 `frame` 可以写 `ui:<id>`） |
 | `T:Subscribe(fn)` | 跟踪期间 `fn(kind, info)`：`open` / `close` `{ window, name }`、`menu` `{ open }`、`change` `{ window, name, view }`、`op` `{ n, clicked }` |
-| `T:Hold(who, on)`、`T:Lease(seconds)` | 要求跟踪：`who` 持有期间；从现在起若干秒 |
+| `T:Hold(who, on, listens?)`、`T:Lease(seconds)` | 要求跟踪：`who` 持有期间；从现在起若干秒。`listens`：持有期间界面指引的事件也交给 Agent（状态机调试台） |
+| `T:Listen(seconds?)`、`T:Heard()` | 事件租约：`guide.changes`、`guide.wait`、带 `watch` 的 `guide.tree` 各续 `T.LISTEN`（120）秒；`T:Heard()`：此刻有没有人在外面听（租约、`T:Lease`、选项 `watch`、带 `listens` 的持有者），决定 `guide.change`、`guide.ui`、`guide.waited` 交不交给 Agent |
 | `T:Adapter(name, fn)` | 登记一个面板适配器，见下 |
 | `T:Skip(frame)` | 这个 frame 和它里面的不进树（指引自己的高亮、说明、调试面板与屏幕框） |
 
@@ -1106,7 +1107,7 @@ end)
 |---|---|
 | `guide.tree`（读取） | `{ window?, full?, limit?, watch?, hud? }` → `T:Snapshot`；`watch` 秒数内保持跟踪 |
 | `guide.find`（读取） | `{ text?, role?, type?, path?, data?, window?, interaction? }` → `T:Find`；除 `window` 外至少给一个 |
-| 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change`；`interact`（可交互目标变了，或它由灰变亮、由亮变灰，带 `name`、`id`、`cursor`、`ready`，都没有就是不再有目标，听 `PLAYER_SOFT_INTERACT_CHANGED`） |
+| 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change`；`interact`（可交互目标变了，或它由灰变亮、由亮变灰，带 `name`、`id`、`cursor`、`ready`，都没有就是不再有目标，听 `PLAYER_SOFT_INTERACT_CHANGED`）。跟踪时才有；交给 Agent 同 `guide.change`，有人听时才交（界面树、镜像开着只跟踪，不算听） |
 | `guide.highlight`、`note`、`tour` 的 `frame` | 除了全局名和路径，还可以写 `ui:<id>` |
 | 选项 `watch` | 持续跟踪界面，默认关 |
 | 选项 `poll` | 检查间隔，0.2–2 秒，默认 0.3 |
@@ -1178,8 +1179,8 @@ end)
 | `T:Changes(since, slots)` | `{ seq, items, lost? }`：`since` 之后的，只要这些槽；留最近 500 条，`lost` 是被挤掉的条数 |
 | `T:On(slot 或 "*", fn(item))` → 记号、`T:Off(记号)` | 订阅 |
 | `T:Wait(cond, seconds, fn, since?)` → 编号、当场结束否、结果 | 等到条件成立（或超时）调 `fn({ ok, id, seq, item?, timeout? })`；现在就成立的立刻调。出现红字报错时提前结束（`ok = false`，`item` 是那条报错），`cond.errors = false` 不这样。`since`：这个序号之后已经来的也算（先点、后等时，报错可能已经到了；每一条按它当时留下的状态判断：现状把这些变化倒着撤回，再一条条放回去） |
-| 事件 `guide.change` | 每一条都发出去（外部程序用 `Client.events("guide.change", since, wait)` 等），`input` 与 `nodes` 只在跟踪时发。扩展事件每秒最多 6 条，多的丢掉：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
-| 事件 `guide.waited` | 一次等待的结果 |
+| 事件 `guide.change` | 每一条都上总线，`input` 与 `nodes` 只在跟踪时发。交给 Agent 只在有人听时（`T:Heard()`）：调 `guide.changes`、`guide.wait` 或带 `watch` 的 `guide.tree` 后 120 秒内（每调一次续一次）、跟踪租约内、选项 `watch` 开着、状态机调试台开着。外部程序先拿 `since` 读 `guide.changes`，再 `Client.events("guide.change", since, wait)` 等，120 秒内再读一次续上。没人听时游戏里出去的事件只会让无限工坊白开会话。扩展事件每秒最多 6 条，多的丢掉（不进 `kit.dropped`）：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
+| 事件 `guide.waited` | 一次等待的结果；同 `guide.change`，有人听时才交给 Agent（`guide.wait` 续的租约盖过它的超时） |
 | 能力 `guide.changes`（读取） | `{ since?, slots? }` → `T:Changes` |
 | 能力 `guide.wait`（读取） | `{ until, timeout?, since? }`（秒，默认 10，最多 120）：当场结束就答 `{ ok, item?, seq }`（`since` 之后已有报错时 `ok = false`）；否则答 `{ wait = 编号, seq }`，成立或超时时发事件 `guide.waited` 并记一条 `wait` |
 | 来源 `ui` | 应用 `hear` 写 `ui:<槽>`（`ui:interaction`、`ui:windows`、`ui:message`……） |

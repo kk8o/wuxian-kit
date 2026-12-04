@@ -13,8 +13,9 @@
 --               guide.node and guide.at are these.
 --   watching    T:Watch: mouse presses, releases and a ticker (option `poll`) re-read the open windows, changes are
 --               gathered per operation (a mouse press starts one) and told: T:Subscribe(fn) in the game, the event
---               guide.ui to the agent, a `nodes` item in the numbered stream (Changes.lua). On while the option `watch`
---               is on, a debugging panel shows, or an agent asked for a while (guide.tree with `watch`).
+--               guide.ui to the agent (while one listens: T:Heard), a `nodes` item in the numbered stream
+--               (Changes.lua). On while the option `watch` is on, a debugging panel shows, or an agent asked for a
+--               while (guide.tree with `watch`).
 --
 -- What the client does that shaped it (all seen in the game, 1.60.1.71139):
 --   * A list button or a menu item is rebuilt or gone once clicked: at GLOBAL_MOUSE_UP GetMouseFoci() is empty for
@@ -1481,10 +1482,12 @@ function T:Refresh()
 	if want then Start() else Stop() end
 end
 
--- T:Hold(who, on): `who` wants the watching while it holds (a debugging panel while it shows)
-function T:Hold(who, on)
-	W.holders = W.holders or {}
+-- T:Hold(who, on, listens): `who` wants the watching while it holds (a debugging panel while it shows); listens: and
+-- the guide's events go to the agent meanwhile (T:Heard)
+function T:Hold(who, on, listens)
+	W.holders, W.ears = W.holders or {}, W.ears or {}
 	W.holders[who] = on and true or nil
+	W.ears[who] = on and listens and true or nil
 	self:Refresh()
 end
 
@@ -1495,8 +1498,28 @@ function T:Lease(seconds)
 end
 
 function T:Stop()
-	W.holders, W.lease = {}, nil
+	W.holders, W.ears, W.lease = {}, {}, nil
 	Stop()
+end
+
+-- The guide's events (guide.change, guide.ui, guide.waited) go to the agent only while somebody outside the game
+-- listens: each event out of the game while the link stands by makes 无限工坊 open a session, and nobody may be there
+-- to hear it. The bus and the change stream keep every one (guide.changes reads it again).
+-- T:Listen(seconds): the event lease, LISTEN seconds when not given; guide.changes, guide.wait and guide.tree with
+-- `watch` renew it, so an agent or a program that reads the stream keeps hearing it. T:Heard(): whether one listens
+-- now: that lease, an agent's watch (T:Lease), the option `watch` (the player asked to tell the agent), or a holder
+-- that listens (the state machines' debugger: the person at it tests the guide, often with an agent beside them)
+local LISTEN = 120
+T.LISTEN = LISTEN
+
+function T:Listen(seconds)
+	W.heard = max(W.heard or 0, GetTime() + max(1, min(tonumber(seconds) or LISTEN, 600)))
+end
+
+function T:Heard()
+	local now = GetTime()
+	if (W.heard and now <= W.heard) or (W.lease and now <= W.lease) or next(W.ears or {}) ~= nil then return true end
+	return guide.active and guide:Get("watch") == true
 end
 
 guide:On("GLOBAL_MOUSE_DOWN", function() OnMouse(false) end)
@@ -1513,9 +1536,11 @@ guide:Event("ui", { doc = "while the UI is watched (the option, or guide.tree wi
 	.. "(kind open / close, window its name), a menu opened or closed (kind menu, window open / closed), a window "
 	.. "changed (kind change, with how many nodes were added, removed, changed; gathered for half a second), what the "
 	.. "game marks for interacting changed (kind interact, with its name, id, cursor and ready as guide.tree gives "
-	.. "`interact`; none of them: nothing is marked any more); op counts the player's mouse presses",
+	.. "`interact`; none of them: nothing is marked any more); op counts the player's mouse presses. Sent while one "
+	.. "listens, as guide.change",
 	data = { kind = "string", window = "string", op = "number", added = "number", removed = "number", changed = "number",
-		name = "string", id = "number", cursor = "string", ready = "boolean" } })
+		name = "string", id = "number", cursor = "string", ready = "boolean" },
+	forward = function() return T:Heard() end, kept = true })
 
 guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolean?", limit = "number?", watch = "number?",
 		hud = "boolean?", brief = "boolean?", fields = "table?", depth = "number?", include = "table?", since = "number?" },
@@ -1543,7 +1568,10 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "guide.state's are. A ref or path goes to guide.node / highlight. Only what is drawn "
 		.. "is there.",
 	run = function(_, a)
-		if a.watch then T:Lease(a.watch) end
+		if a.watch then
+			T:Lease(a.watch)
+			T:Listen()
+		end
 		return T:Snapshot(a)
 	end })
 

@@ -468,7 +468,7 @@ local function Build()
 	win.json = win.pane.eb
 
 	win:SetScript("OnShow", function()
-		T:Hold("smdebug", true)
+		T:Hold("smdebug", true, true)                -- and the guide's events go to the agent while it shows (T:Heard)
 		if not win.ticker and C_Timer and C_Timer.NewTicker then
 			win.ticker = C_Timer.NewTicker(0.5, function() Render() end)
 		end

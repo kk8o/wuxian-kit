@@ -11,7 +11,12 @@
 -- WoWBridge carries 10 events a second for an addon (20 at once) and drops the rest: the core's own events (kit.*,
 -- a proposal's end above all) wait here (the last KEPT) and are sent again when there is room, and the extensions' (a
 -- busy app) take at most FEED_RATE a second of it, so the core's find room; what was dropped is told every
--- DROPPED_EVERY seconds (kit.dropped). While 无限工坊 is not linked, WoWBridge itself keeps only its last few events.
+-- DROPPED_EVERY seconds (kit.dropped), while 无限工坊 is linked (the tally waits till then), and not for an event its
+-- extension keeps for the agent to read again (ext:Event's kept: the guide's change stream has every one). While
+-- 无限工坊 is not linked, WoWBridge itself keeps only its last few events.
+-- An extension's event whose forward() says no (ext:Event, Extension.lua) is not sent at all, and costs nothing of the
+-- share: each event out of the game while the link stands by makes 无限工坊 open a session, so a stream nobody outside
+-- listens to (the guide's, while no lease is on) stays on the bus.
 -- An app's wake (app.<id>) is neither kept here nor dropped: ns.SendWake answers whether it went, and its digest
 -- (Digest.lua) holds the items of one that did not and sends them again.
 --   ns.EVENT_DEPTH             the levels of tables WoWBridge writes of an event's data (it says so from 0.9.13:
@@ -175,12 +180,17 @@ function ns.Forward(topic, data)
 		again[#again + 1] = { topic, data }
 		return
 	end
+	local spec = ns.emitted[topic]
+	if spec and spec.forward then
+		local ok, yes = pcall(spec.forward)
+		if ok and not yes then return end                 -- nobody outside listens now: the bus had it
+	end
 	local now = GetTime()
 	tokens, at = math.min(FEED_BURST, tokens + (now - at) * FEED_RATE), now
 	local sent = tokens >= 1 and Send(topic, data)
 	if sent == "sent" then
 		tokens = tokens - 1
-	elseif sent ~= "bad" then
+	elseif sent ~= "bad" and not (spec and spec.kept) then
 		dropped[topic] = (dropped[topic] or 0) + 1
 	end
 end
@@ -205,7 +215,7 @@ end
 if WB then
 	C_Timer.NewTicker(0.25, function()
 		while again[1] and Send(again[1][1], again[1][2]) ~= "busy" do table.remove(again, 1) end
-		if next(dropped) and GetTime() - droppedAt >= DROPPED_EVERY then
+		if next(dropped) and GetTime() - droppedAt >= DROPPED_EVERY and Kit:AgentOnline() then
 			local count = 0
 			for _, n in pairs(dropped) do count = count + n end
 			droppedAt = GetTime()

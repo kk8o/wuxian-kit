@@ -45,6 +45,11 @@ changes. It only reads: nothing here clicks or types.
 - Watched: the guide follows the mouse (`hover`) and the controls changing (`nodes`) only while something watches the
   UI, and sends the clicks (`input`, kept in the stream always) as events only then: `wk_guide_tree` with `watch` (seconds), the extension's option `watch`, or one of the three
   panels below being open. The other slots are kept all the time.
+- Events: `guide.change` (each item of the stream as it comes), `guide.ui` and `guide.waited` reach you only while you
+  listen: for 120 seconds after `wk_guide_changes`, `wk_guide_wait` or `wk_guide_tree` with `watch` (each call starts
+  it again), while a watch lasts, while the option `watch` is on or the 状态机 panel is open. To follow the UI with
+  `events`, read `wk_guide_changes` since your `seq` first, then wait on the events, and read it again within two
+  minutes: the stream has every item, the events are only a nudge.
 - `wk_guide_changes` with `{"since": seq}`: what changed after that number, in order. Each item has `seq`, `slot` and
   `from` / `to` for a slot (a window's has `name`), or what happened: `message` (`level` error or info, `text`: the
   game's red or yellow line, such as not enough money, `code` the game's number of it; `level` system: a line the game writes into the chat itself,

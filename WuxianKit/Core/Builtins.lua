@@ -396,7 +396,8 @@ kit:Event("proposal", { doc = "a proposal changed state: pending, waiting (for i
 	data = { id = "number", state = "string", title = "string?", source = "string", error = "string?" } })
 kit:Event("extension", { doc = "an extension went on or off", data = { id = "string", on = "boolean" } })
 kit:Event("dropped", { doc = "extension events that were not sent because they came faster than the link carries "
-	.. "(the core's own always go, and an app's wakes wait and are sent again): how many, by topic",
+	.. "(the core's own always go, and an app's wakes wait and are sent again): how many, by topic. Told while "
+	.. "无限工坊 is linked; not for an event its extension keeps to be read again (the guide's: guide.changes)",
 	data = { count = "number", topics = "table" } })
 kit:Event("changed", { doc = "the manifest changed: an extension on or off, a capability, the language",
 	data = { revision = "string" } })

@@ -14,7 +14,10 @@
 --   ext:On(event, fn(self, event, ...))   a game event, handed over while it is on
 --   ext:Every(seconds, fn(self))           a timer, running while it is on
 --   ext:Emit(topic, data)                  the bus event "<id>.<topic>" (and so an agent event)
---   ext:Event(topic, { doc, data })        declares one it emits, for the agent's manifest (data: field -> spec text)
+--   ext:Event(topic, { doc, data, forward, kept })   declares one it emits, for the agent's manifest (data: field ->
+--                                          spec text). forward(): whether the agent gets it now (not given: always; the
+--                                          bus hears every one); kept: the extension keeps each one where the agent reads
+--                                          it again, so one dropped for speed is not told in kit.dropped
 --   ext:Char()                             its storage for this character (ext.db.chars[GUID]), made when asked
 --   ext:Tell(text)                         a chat line for the player, under its title
 --   ext:Status(fn(self)), ext:Button(label, fn(self))   a line and buttons on its page in the window
@@ -45,6 +48,7 @@ ns.Extension = Extension
 
 local extensions, order, caps = {}, {}, {}        -- id -> extension; ids as defined; "<id>.<name>" -> live capability
 ns.extensions, ns.order, ns.caps = extensions, order, caps
+ns.emitted = {}                                   -- "<id>.<topic>" -> what ext:Event declared of it (Bridge.lua asks)
 local started = false                             -- the built-in ones went on: one defined later goes on by itself
 local handlers = {}                               -- game event -> { { ext, fn } }
 
@@ -222,7 +226,9 @@ function Extension:Event(topic, spec)
 	end
 	spec = spec or {}
 	if not self.emits[topic] then self.emitOrder[#self.emitOrder + 1] = topic end
-	self.emits[topic] = { topic = self.id .. "." .. topic, doc = spec.doc or "", data = spec.data }
+	self.emits[topic] = { topic = self.id .. "." .. topic, doc = spec.doc or "", data = spec.data,
+		forward = type(spec.forward) == "function" and spec.forward or nil, kept = spec.kept and true or nil }
+	ns.emitted[self.id .. "." .. topic] = self.emits[topic]
 	ns.Changed("event", self)
 end
 

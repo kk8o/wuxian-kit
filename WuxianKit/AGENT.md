@@ -129,8 +129,9 @@ Read them with the workshop's `events` tool, for example
   `Emit` sends them.
 - `kit.local`: for addons, not you: what a game extension knows of its part on this computer changed
   (`{extension}`).
-- `kit.dropped`: extension events lost because they came too fast (how many, by topic). WuxianKit's own events wait
-  and are sent again when there is room (the last 50); while 无限工坊 is not linked, only the last few are kept.
+- `kit.dropped`: extension events lost because they came too fast (how many, by topic), told while 无限工坊 is
+  linked. The guide's events are not counted: `wk_guide_changes` has every one. WuxianKit's own events wait and are
+  sent again when there is room (the last 50); while 无限工坊 is not linked, only the last few are kept.
 
 ## Apps: how you hear the game
 

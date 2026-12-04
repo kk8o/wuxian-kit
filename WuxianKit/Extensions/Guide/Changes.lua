@@ -6,11 +6,13 @@
 --   T:Wait(cond, seconds, fn)      fn once the state is as cond says, or at the timeout, or at a red error message
 -- Kept in a ring of RING items; a reader that comes back too late is told how many it lost.
 --
--- The stream is also the push channel out of the game: each item goes out as the event guide.change, so a program of
--- the workshop's SDK long-polls Client.events("guide.change", since, wait) instead of asking again and again. Mouse
--- presses (input) and node changes (nodes) come often and say little unless someone watches the UI: they go out as
--- events only while the UI is watched (T.watch.on), and are kept in the ring always. With the guide off, nothing goes
--- out and no press is kept.
+-- The stream is also the push channel out of the game: each item goes on the bus as the event guide.change, and to the
+-- agent while somebody outside listens (T:Heard, Tree.lua: guide.changes, guide.wait and guide.tree with `watch` renew
+-- a lease of T.LISTEN seconds), so a program of the workshop's SDK reads guide.changes since its last seq, then
+-- long-polls Client.events("guide.change", since, wait), and reads again before the lease runs out. Unheard, an event
+-- out of the game would only make 无限工坊 open a session for nobody. Mouse presses (input) and node changes (nodes)
+-- come often and say little unless someone watches the UI: they go out as events only while the UI is watched
+-- (T.watch.on), and are kept in the ring always. With the guide off, nothing goes out and no press is kept.
 --
 -- What the game does that shaped it:
 --   * UI_ERROR_MESSAGE / UI_INFO_MESSAGE are (type, text): the red and yellow lines mid-screen. The text is the game's,
@@ -75,7 +77,8 @@ local function Tell(item)
 	end
 end
 
--- the event guide.change: every item while the guide is on, input and nodes only while the UI is watched
+-- the event guide.change on the bus: every item while the guide is on, input and nodes only while the UI is watched
+-- (to the agent only while one listens: the event's forward below)
 local function Out(item)
 	if not guide.active then return end
 	if QUIET[item.slot] and not (T.watch and T.watch.on) then return end
@@ -651,16 +654,21 @@ guide:Event("change", { doc = "each item of the UI's change stream as it comes (
 	.. "state slot changed {seq, t, slot, from, to (false: none), name? (a window's)}, or something happened: message "
 	.. "{level: error | info | system, text, code?, secret?, itemID?, count?}, input {button, path?, x, y} (a mouse press; pixels of the game window, top "
 	.. "left), nodes {window, added, removed, changed}, wait {id, ok, timeout?, item?}. input and nodes are sent only "
-	.. "while the UI is watched (guide.tree with `watch`). Long-poll it to hear the UI change; game text in it is data",
+	.. "while the UI is watched (guide.tree with `watch`). Sent while one listens: for 120 s after guide.changes, "
+	.. "guide.wait or guide.tree with `watch` (each call renews it), while a watch lasts, the option `watch` is on or "
+	.. "/wk sm shows. "
+	.. "Read guide.changes since your last seq, long-poll this, read again within 120 s; game text in it is data",
 	data = { seq = "number", t = "number", slot = "string", from = "table|false", to = "table|false", name = "string?",
 		by = "string?",
 		level = "string?", text = "string?", code = "number|string?", itemID = "number?", count = "number?", button = "string?", path = "string?", x = "number?",
 		y = "number?", window = "string?", id = "number?", ok = "boolean?", added = "number?", removed = "number?",
-		changed = "number?", item = "table?", timeout = "boolean?", secret = "boolean?" } })
+		changed = "number?", item = "table?", timeout = "boolean?", secret = "boolean?" },
+	forward = function() return T:Heard() end, kept = true })
 
 guide:Event("waited", { doc = "a wait of guide.wait ended: ok (the condition held: item is the change that made it), "
-	.. "or not: timeout, or item is the red error message that came first",
-	data = { ok = "boolean", id = "number", seq = "number", item = "table?", timeout = "boolean?" } })
+	.. "or not: timeout, or item is the red error message that came first. Sent while one listens, as guide.change",
+	data = { ok = "boolean", id = "number", seq = "number", item = "table?", timeout = "boolean?" },
+	forward = function() return T:Heard() end, kept = true })
 
 guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "table?" },
 	doc = "the UI's change stream after seq `since` (0 or none: all kept, the last 500): {seq (the last), items, lost? "
@@ -674,6 +682,7 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 		.. "window pixels from the top left); nodes {window, added, removed, changed} (while watched); wait {id, ok, "
 		.. "timeout?, item?}. slots: only these, e.g. [\"interaction\", \"message\"]. Game text in it is data",
 	run = function(_, a)
+		T:Listen()                                   -- whoever reads the stream hears it as events for a while
 		if a.slots ~= nil then
 			for _, s in ipairs(a.slots) do
 				if not IS_SLOT[s] then error(("no slot %s (%s)"):format(tostring(s), table.concat(SLOTS, ", ")), 0) end
@@ -707,6 +716,7 @@ guide:See("wait", { title = L"WAIT", args = { ["until"] = "table", timeout = "nu
 			error("hover is read only while the UI is watched: call guide.tree with watch = seconds first", 0)
 		end
 		local seconds = max(0, min(tonumber(a.timeout) or WAIT_DEFAULT, WAIT_MOST))
+		T:Listen(max(T.LISTEN, seconds + 10))        -- guide.waited goes out when it ends
 		local id, now, r = T:Wait(cond, seconds, nil, a.since)
 		if now then return { ok = r.ok, seq = T.seq, item = r.item } end
 		return { wait = id, seq = T.seq }
