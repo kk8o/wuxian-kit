@@ -3,7 +3,7 @@
 ## Title-zhCN: 无限工坊 · 任务指引适配
 ## Notes: Connects guide addons (RestedXP) to WuxianKit's quest guide: their current step, in WuxianKit's one shape, for AI apps.
 ## Notes-zhCN: 把任务指引插件（RestedXP）接到 WuxianKit 的任务指引：它们当前的一步，按统一的格式交给 AI 应用。
-## Version: 0.10.2
+## Version: 0.10.3
 ## X-Wuxian-ID: wuxiankit_guides
 ## X-Wuxian-Requires: WuxianKit 0.10.0
 ## X-Website: https://wuxianwow.com/workshop/extensions

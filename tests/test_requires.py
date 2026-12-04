@@ -142,14 +142,14 @@ class Gate(Helpers, unittest.TestCase):
         s = self.session("workshop 99.0, WuxianKit 9.0")
         self.assertEqual(s.loaded, ["WuxianKit"])
         demo = self.rows(s)["demo"]
-        unmet = [{"name": "WuxianKit", "needs": "9.0.0", "has": "0.10.2"}]
+        unmet = [{"name": "WuxianKit", "needs": "9.0.0", "has": "0.10.3"}]
         self.assertEqual((demo["state"], demo["gate"], demo["toc"], demo["needs"], demo["unmet"], demo["addon"]),
                          ("outdated", "outdated", "1.2.3", {"workshop": "99.0.0", "WuxianKit": "9.0.0"}, unmet, "WxDemo"))
         entry = next(e for e in py(s.lua.eval(b"WuxianKit:Manifest()"))["extensions"] if e["id"] == "demo")
         self.assertEqual((entry["state"], entry["gate"], entry["toc"], entry["needs"], entry["unmet"]),
                          ("outdated", "outdated", "1.2.3", demo["needs"], unmet))
         ok, why = s.ns[b"Switch"](b"demo", True)                           # the window's switch, or ns.Switch
-        self.assertEqual((ok, why.decode()), (False, "needs WuxianKit 9.0.0 (has 0.10.2)"))
+        self.assertEqual((ok, why.decode()), (False, "needs WuxianKit 9.0.0 (has 0.10.3)"))
         self.assertEqual(s.loaded, ["WuxianKit"])
         self.assertTrue(s.ns[b"Switch"](b"demo", False))                   # off: remembered
         self.assertTrue(s.ns[b"db"][b"off"][b"demo"])
@@ -160,7 +160,7 @@ class Gate(Helpers, unittest.TestCase):
         ok, err = s.lua.eval(b"pcall(WuxianKit.Call, WuxianKit, 'kit.extension.set', { extension = 'demo', value = true }, "
                              b"{ source = 'agent' })")
         self.assertFalse(ok)
-        self.assertIn("demo is outdated and not loaded: needs WuxianKit 9.0.0 (has 0.10.2)", err.decode())
+        self.assertIn("demo is outdated and not loaded: needs WuxianKit 9.0.0 (has 0.10.3)", err.decode())
         self.assertEqual(s.loaded, ["WuxianKit"])
         body, checks = self.page(s, "demo")
         self.assertIn("Needs WuxianKit 9.0.0", body)
@@ -267,11 +267,11 @@ class Gate(Helpers, unittest.TestCase):
         s.run(1)
         guides = {e["id"]: e for e in py(s.lua.eval(b"WuxianKit:Call('kit.extensions', {})"))}["guides"]
         self.assertEqual((guides["toc"], guides["needs"], guides.get("unmet"), guides["state"]),
-                         ("0.10.2", {"WuxianKit": "0.10.0"}, None, "on"))
+                         ("0.10.3", {"WuxianKit": "0.10.0"}, None, "on"))
         self.assertEqual(s.errors(), [])
 
 
-TOO_OLD = "demo was made for WuxianKit 0.5.0; this WuxianKit 0.10.2 runs extensions made for 0.6.0 or later: update demo"
+TOO_OLD = "demo was made for WuxianKit 0.5.0; this WuxianKit 0.10.3 runs extensions made for 0.6.0 or later: update demo"
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
@@ -301,7 +301,7 @@ class Floor(Helpers, unittest.TestCase):
         self.assertEqual((rows["kit"].get("built"), rows["tune"].get("built"), rows["kit"].get("gate")),
                          (None, None, None))                                # never too old
         manifest = py(s.lua.eval(b"WuxianKit:Manifest()"))
-        self.assertEqual((manifest["kit"], manifest["floor"]), ("0.10.2", "0.6.0"))
+        self.assertEqual((manifest["kit"], manifest["floor"]), ("0.10.3", "0.6.0"))
         entry = next(e for e in manifest["extensions"] if e["id"] == "demo")
         self.assertEqual((entry["state"], entry["gate"], entry["built"], entry["floor"]),
                          ("too_old", "too_old", "0.5.0", "0.6.0"))
@@ -355,7 +355,7 @@ class Floor(Helpers, unittest.TestCase):
         demo = self.rows(s)["demo"]
         self.assertEqual((demo["state"], demo["built"], demo["floor"]), ("too_old", "0.7.0", "0.10.0"))
         ok, why = s.ns[b"Switch"](b"demo", True)
-        self.assertEqual((ok, why.decode()), (False, "demo was made for WuxianKit 0.7.0; this WuxianKit 0.10.2 runs "
+        self.assertEqual((ok, why.decode()), (False, "demo was made for WuxianKit 0.7.0; this WuxianKit 0.10.3 runs "
                                                      "extensions made for 0.10.0 or later: update demo"))
         s = self.session("wuxiankit 0.6", floor="0.6.0")
         demo = self.rows(s)["demo"]

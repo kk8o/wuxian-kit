@@ -108,7 +108,7 @@ class Catalog(unittest.TestCase):
             self.assertNotIn("min_kit", kit)
             self.assertNotIn("requires", kit)                          # no Dependencies
             self.assertEqual(kit["floor"], "0.6.0")                    # its .toc's X-WuxianKit-Floor
-            self.assertEqual(kit["version"], "0.10.2")
+            self.assertEqual(kit["version"], "0.10.3")
             self.assertIn("needs 无限工坊 0.10.0 ->", said)
             self.assertTrue((Path(out) / kit["file"]).exists())
 
