@@ -1144,7 +1144,7 @@ end)
 |---|---|---|
 | `soft` | `{ name?, kind, id?, cursor?, ready?, secret? }`，即 `T:Interact()` | `PLAYER_SOFT_INTERACT_CHANGED` |
 | `interaction` | `{ type, code, unit = { guid?, name?, kind?, id? } }`：`type` 是 `Enum.PlayerInteractionType` 里的名字（`Merchant`），`code` 是数字 | `PLAYER_INTERACTION_MANAGER_FRAME_SHOW / HIDE`（参数是类型）；对方读 `npc` 单位 |
-| `windows` | 开着的已登记窗口，先开的在前：`{ { name, interaction?, area?, esc, tab?, state? } }`；没有窗口是空表。`state` 是窗口自己的选择，即它的 `T:Panel` 读到的（拍卖行：`category`、`categoryNames`、`search`、`filters`、等级、`display`），和 `guide.tree` 窗口的 `state` 是同一份 | 已登记窗口的 `OnShow` / `OnHide`（`HookScript`）；`PanelTemplates_SetTab` 挂钩（页签）；选择没有事件，有 `T:Panel` 的窗口在这些时候重读：鼠标键松开后的下一帧（`GLOBAL_MOUSE_UP`）、输入栏失去焦点、开着时每秒一次（`poll`）、问 `guide.state` 时。玩家在这个窗口的输入栏里打字时不读（每个字都会是一条），失去焦点时再读 |
+| `windows` | 开着的已登记窗口，先开的在前：`{ { name, interaction?, area?, esc, tab?, state? } }`；没有窗口是空表。`state` 是窗口自己的选择，即它的 `T:Panel` 读到的（拍卖行：`category`、`categoryNames`、`search`、`filters`、等级、`display`，以及搜索摘要 `results`、`auctions`），和 `guide.tree` 窗口的 `state` 是同一份 | 已登记窗口的 `OnShow` / `OnHide`（`HookScript`）；`PanelTemplates_SetTab` 挂钩（页签）；选择没有事件，有 `T:Panel` 的窗口在这些时候重读：鼠标键松开后的下一帧（`GLOBAL_MOUSE_UP`）、输入栏失去焦点、开着时每秒一次（`poll`）、问 `guide.state` 时；拍卖行另在发出搜索后的下一帧（`SendBrowseQuery` 等挂钩）、结果到达时当场（`AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` 等事件；同一帧来两个事件时，各自记下自己改的那一项）重读，`by` 是那个函数或事件。玩家在这个窗口的输入栏里打字时不读（每个字都会是一条），失去焦点时再读 |
 | `menu` | `{ open = true }` 或 `false` | 菜单管理器的 `OpenMenu`、`OpenContextMenu`、`CloseMenu`、`CloseMenus` 挂钩，再问 `GetOpenMenu` |
 | `popup` | `{ which, text? }`：`StaticPopup1–4` 里最上面显示着的那个（`which` 是它的种类名） | `StaticPopup<n>` 的 `OnShow` / `OnHide` |
 | `focus` | `{ path }`：有键盘焦点的输入栏 | 已登记窗口里输入栏的 `OnEditFocusGained / Lost`（窗口第一次显示时挂上） |
@@ -1214,6 +1214,7 @@ end)
 - 物品格、动作格、商人货物的图标按钮：`node.clicks = { "LeftButtonUp", "RightButtonUp" }`（暴雪模板里注册的；商人货物的写在按钮节点上，不在行上，用 `guide.node` 看）。
 - 商人货物的 `data.cost` 暂时仍是拼好的字符串（如 `"30 Honor"`），多种花费的结构待实测后定。
 - 面板现状：`T:Panel(name, fn(frame))` 登记一个窗口（全局名）现在怎么设着，读树时问游戏，放进窗口的 `state`（纯数据，读失败就没有）。拍卖行：`search`、`category` 与 `categoryNames`（左侧目录选中的，`CategoriesList:GetSelectedCategory` 与 `AuctionCategories`）、`minLevel` / `maxLevel` 与 `filters`（过滤器按钮的 `GetLevelRange`、`GetFilters`，名字取 `Enum.AuctionHouseFilter`）、`filtered`（过滤器旁的小 X 显示着：和默认不同）、`display`（`displayMode`）。拍卖行重开时带着上次的搜索设置，要指导玩家从头设时先读它。
+  - 搜索摘要：浏览列表显示着时有 `results = { searching, count, complete, failed? }`；某件物品的购买页（`ItemBuyFrame` / `CommoditiesBuyFrame`）显示着时有 `auctions = { itemID, commodity, searching, count, complete }`。发出搜索是一次变化（`searching = true`，`by` 是 `SendBrowseQuery`、`RequestMoreBrowseResults`、`SendSearchQuery` 或两个 `Refresh…`），结果到了是第二次（`searching = false`，`by` 是 `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` / `_ADDED`、`ITEM_` / `COMMODITY_SEARCH_RESULTS_UPDATED` / `_ADDED`），这第二次就是「搜索完成」。`count` 是已取回的条数，`complete` 是游戏的 `HasFull…Results`：没齐时列表滚到底才取下一页。`AUCTION_HOUSE_BROWSE_FAILURE` 记 `failed`。等搜索完成：`guide.wait { until = { window = "AuctionHouseFrame", state = { results = { searching = false } } } }`。发出搜索的函数只用 `hooksecurefunc` 挂，只记录；拍卖行关了（`AUCTION_HOUSE_CLOSED`）就忘掉。
 - 常驻界面再加微型菜单（`MicroMenuContainer`：按钮的 `label` 是提示文字去掉按键，`data.bind` 是按键）与小地图（`MinimapCluster`，从窗口改为常驻）。
 
 #### 指引（`Guide.lua`）

@@ -94,6 +94,14 @@ local function Label(slot, v)
 			end
 			if type(st.search) == "string" and st.search ~= "" then parts[#parts + 1] = "\"" .. st.search .. "\"" end
 			if #parts > 0 then choice = table.concat(parts, " > ") end
+			-- a search's phase, not its count: the graph's states stay few
+			for _, k in ipairs({ "results", "auctions" }) do
+				local r = st[k]
+				if type(r) == "table" then
+					local phase = r.searching and "searching" or r.failed and "failed" or r.complete and "all" or "partial"
+					choice = (choice and (choice .. " · ") or "") .. k .. " " .. phase
+				end
+			end
 		end
 		return tostring(v.name or "?") .. (v.tab and (" tab " .. v.tab) or "") .. (choice and (" · " .. choice) or "")
 	elseif slot == "menu" then

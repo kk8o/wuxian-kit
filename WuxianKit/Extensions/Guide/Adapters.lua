@@ -220,7 +220,110 @@ end
 
 local function Shown(f) return type(f) == "table" and f.IsShown and Yes(f:IsShown()) or false end
 
+-- the searches the auction house sent, and what came back. The game tells when results come (..._RESULTS_UPDATED, then
+-- ..._ADDED as more pages come) but not that a search went out: the functions that send one are hooked (they only
+-- record). Each step reads the window again at once, with the event or the function as its by: a search sent is one
+-- change of the window (searching), its results another (the search done). Forgotten when the auction house closes
+local guide = Kit:Extension("guide")
+local search = { browse = false, item = false }  -- browse = { searching, count?, failed? }; item = { itemKey, itemID, searching }
+
+-- a hooked function: read on the next frame (out of Blizzard's call); an event: at once, so that of two events in one
+-- frame each is the by of what it changed (seen in the game: an item's results came with a browse update, and the
+-- browse one, read first on the next frame, took the item's change)
+local function Again(by)
+	if T.Choices and C_Timer and C_Timer.After then C_Timer.After(0, function() T.Choices(by, true) end) end
+end
+local function Now(by)
+	if T.Choices then T.Choices(by, true) end
+end
+
+local function Num(v) return type(v) == "number" and Plain(v) and v or nil end
+
+local function BrowseCount()
+	local ok, list = pcall(C_AuctionHouse.GetBrowseResults)
+	return ok and type(list) == "table" and not isS(list) and #list or 0
+end
+
+local hookedAH = false
+local function HookAH()
+	if hookedAH or type(C_AuctionHouse) ~= "table" then return end
+	hookedAH = true
+	local function On(name, fn)
+		if type(C_AuctionHouse[name]) == "function" then hooksecurefunc(C_AuctionHouse, name, fn) end
+	end
+	On("SendBrowseQuery", function()
+		search.browse = { searching = true }
+		Again("SendBrowseQuery")
+	end)
+	On("RequestMoreBrowseResults", function()        -- the list scrolled to its end: the next page
+		if search.browse then search.browse.searching = true end
+		Again("RequestMoreBrowseResults")
+	end)
+	local function Item(by)
+		return function(itemKey)
+			local key = type(itemKey) == "table" and not isS(itemKey) and itemKey or nil
+			search.item = { itemKey = key, itemID = key and Num(key.itemID), searching = true }
+			Again(by)
+		end
+	end
+	On("SendSearchQuery", Item("SendSearchQuery"))
+	On("RefreshItemSearchResults", Item("RefreshItemSearchResults"))
+	On("RefreshCommoditySearchResults", function(itemID)
+		search.item = { itemID = Num(itemID), searching = true }
+		Again("RefreshCommoditySearchResults")
+	end)
+end
+
+local function Valid(event) return not C_EventUtils or C_EventUtils.IsEventValid(event) end
+local function Hear(event, fn)
+	if Valid(event) then guide:On(event, function(_, _, ...) fn(...) Now(event) end) end
+end
+Hear("AUCTION_HOUSE_SHOW", function() HookAH() end)
+Hear("AUCTION_HOUSE_CLOSED", function() search = { browse = false, item = false } end)
+for _, event in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" }) do
+	Hear(event, function()
+		search.browse = { searching = false, count = BrowseCount() }
+	end)
+end
+Hear("AUCTION_HOUSE_BROWSE_FAILURE", function()
+	search.browse = { searching = false, count = 0, failed = true }
+end)
+for _, event in ipairs({ "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED",
+	"COMMODITY_SEARCH_RESULTS_ADDED" }) do
+	Hear(event, function()
+		if search.item then search.item.searching = false end
+	end)
+end
+
+-- the summaries: results (the browse list) while the list shows, auctions (one item's) while its buy frame shows
+local function Summaries(st, shows)
+	local b = search.browse
+	if shows.BrowseResultsFrame and b then
+		local full = false
+		if not b.searching and not b.failed and type(C_AuctionHouse.HasFullBrowseResults) == "function" then
+			full = Yes(C_AuctionHouse.HasFullBrowseResults())
+		end
+		st.results = { searching = b.searching, count = b.count or 0, complete = full, failed = b.failed }
+	end
+	local it = search.item
+	local commodity = shows.CommoditiesBuyFrame == true
+	if (shows.ItemBuyFrame or commodity) and it then
+		local count, full
+		if not it.searching then
+			local A = C_AuctionHouse
+			if commodity and it.itemID and A.GetNumCommoditySearchResults then
+				count, full = A.GetNumCommoditySearchResults(it.itemID), A.HasFullCommoditySearchResults(it.itemID)
+			elseif not commodity and it.itemKey and A.GetNumItemSearchResults then
+				count, full = A.GetNumItemSearchResults(it.itemKey), A.HasFullItemSearchResults(it.itemKey)
+			end
+		end
+		st.auctions = { itemID = it.itemID, commodity = commodity, searching = it.searching, count = Num(count) or 0,
+			complete = full ~= nil and Yes(full) or false }
+	end
+end
+
 T:Panel("AuctionHouseFrame", function(ah)
+	HookAH()                                     -- opened before this file heard AUCTION_HOUSE_SHOW (a reload)
 	local st = {}
 	local bar = ah.SearchBar
 	local box = bar and bar.SearchBox
@@ -269,6 +372,9 @@ T:Panel("AuctionHouseFrame", function(ah)
 			if type(p) == "string" then parts[#parts + 1] = p end
 		end
 		st.display = parts
+		local shows = {}
+		for _, p in ipairs(parts) do shows[p] = true end
+		if type(C_AuctionHouse) == "table" then Summaries(st, shows) end
 	end
 	return st
 end)

@@ -201,6 +201,87 @@ class Adapters(unittest.TestCase):
         self.assertEqual(window()["state"]["search"], "Lin")
         self.assertEqual(last()["by"], "guide.state")
 
+    def test_a_search_is_two_changes(self):
+        # a search sent is one change of the window (searching), its results another (the search done: how many, all
+        # of them or more to come); a wait can ask for the second. One item's auctions the same, while its buy frame
+        # shows. Forgotten when the auction house closes
+        s = self.start()
+        s.lua.execute(AH_PANEL + rb"""
+AuctionHouseFrame:Hide()
+__browse, __full, __auctions = {}, false, 0
+C_AuctionHouse = {
+	SendBrowseQuery = function(query) end, RequestMoreBrowseResults = function() end,
+	GetBrowseResults = function() return __browse end, HasFullBrowseResults = function() return __full end,
+	SendSearchQuery = function(itemKey, sorts, separateOwnerItems) end,
+	GetNumItemSearchResults = function(itemKey) return __auctions end, HasFullItemSearchResults = function(itemKey) return true end,
+	GetNumCommoditySearchResults = function(itemID) return __auctions end,
+	HasFullCommoditySearchResults = function(itemID) return false end,
+}
+""")
+        s.fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+        s.fire("AUCTION_HOUSE_SHOW")
+        s.lua.execute(b"AuctionHouseFrame:Show()")
+        s.run(0.05)
+        def state():
+            ws = self.call(s, "guide.state")["windows"]
+            return next(w for w in ws if w["name"] == "AuctionHouseFrame")["state"]
+        def last():
+            return py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items"))[-1]
+        self.assertNotIn("results", state())                                        # nothing searched yet
+        s.lua.execute(b"C_AuctionHouse.SendBrowseQuery({})")
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["results"]),
+                         ("SendBrowseQuery", {"searching": True, "count": 0, "complete": False}))
+        s.lua.execute(b"__browse = { {}, {}, {} }")
+        s.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["results"]),
+                         ("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", {"searching": False, "count": 3, "complete": False}))
+        # the next page: a wait for all of them ends when it comes
+        cond = "{ window = 'AuctionHouseFrame', state = { results = { complete = true } } }"
+        self.assertIn("wait", self.call(s, "guide.wait", "{ ['until'] = " + cond + ", timeout = 10 }"))
+        s.lua.execute(b"C_AuctionHouse.RequestMoreBrowseResults()")
+        s.run(0.05)
+        self.assertTrue(last()["to"]["state"]["results"]["searching"])
+        s.lua.execute(b"__browse = { {}, {}, {}, {}, {} } __full = true")
+        s.fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", {})
+        s.run(0.05)
+        self.assertEqual(state()["results"], {"searching": False, "count": 5, "complete": True})
+        self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 0)
+        # failed
+        s.lua.execute(b"C_AuctionHouse.SendBrowseQuery({})")
+        s.fire("AUCTION_HOUSE_BROWSE_FAILURE")
+        s.run(0.05)
+        self.assertEqual(state()["results"], {"searching": False, "count": 0, "complete": False, "failed": True})
+        # one item's auctions, while its buy frame shows (and the browse list does not)
+        s.lua.execute(b"AuctionHouseFrame.displayMode = { 'ItemBuyFrame' } "
+                      b"C_AuctionHouse.SendSearchQuery({ itemID = 2589, itemLevel = 5 }, {}, false)")
+        s.run(0.05)
+        self.assertEqual((last()["by"], state()["auctions"]),
+                         ("SendSearchQuery", {"itemID": 2589, "commodity": False, "searching": True, "count": 0, "complete": False}))
+        self.assertNotIn("results", state())
+        s.lua.execute(b"__auctions = 4")
+        s.fire("ITEM_SEARCH_RESULTS_UPDATED", {})
+        s.run(0.05)
+        self.assertEqual((last()["by"], state()["auctions"]),
+                         ("ITEM_SEARCH_RESULTS_UPDATED", {"itemID": 2589, "commodity": False, "searching": False, "count": 4, "complete": True}))
+        s.lua.execute(b"AuctionHouseFrame.displayMode = { 'CommoditiesBuyFrame' }")
+        self.assertEqual(state()["auctions"], {"itemID": 2589, "commodity": True, "searching": False, "count": 4, "complete": False})
+        # a commodity's results come in the same frame as a browse update (as in the game): each event is the by of
+        # what it changed
+        s.lua.execute(b"C_AuctionHouse.SendSearchQuery({ itemID = 2589, itemLevel = 5 }, {}, false)")
+        s.run(0.05)
+        s.lua.execute(b"__auctions = 47")
+        s.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+        s.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+        s.run(0.05)
+        self.assertEqual((last()["by"], last()["to"]["state"]["auctions"]["count"]), ("COMMODITY_SEARCH_RESULTS_UPDATED", 47))
+        # closed and opened again: nothing searched
+        s.fire("AUCTION_HOUSE_CLOSED")
+        s.lua.execute(b"AuctionHouseFrame.displayMode = { 'CategoriesList', 'SearchBar', 'BrowseResultsFrame' }")
+        self.assertNotIn("results", state())
+        self.assertNotIn("auctions", state())
+
     def test_bag_slots(self):
         # a bag slot: the item's name is the label, the count only in the data; an empty slot is counted, its data
         # says which slot it is; both take the template's clicks

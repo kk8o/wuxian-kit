@@ -29,7 +29,8 @@ changes. It only reads: nothing here clicks or types.
 - `wk_guide_state` with `{}`: the UI now, one slot each (`false`: none). `interaction` is the game's own kind of what
   the player deals with (`Merchant`, `MailInfo`, `Auctioneer`, `Banker`, `Gossip`, `QuestGiver`, `TaxiNode`,
   `Trainer` ...) and who (`unit`); `windows` the open panels, first opened first (`area`, `esc`: Escape closes it,
-  `tab`, `state`: the panel's own choice, such as the auction house's `categoryNames`, `search`, `filters`); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
+  `tab`, `state`: the panel's own choice, such as the auction house's `categoryNames`, `search`, `filters`, and its
+  search summaries `results` / `auctions`); `menu`, `popup` (a confirm dialog: `which`, `text`), `focus` (the edit box with the keyboard), `cursor` (what
   the cursor holds), `soft` (what in the world the game marks for interacting), `hover` (while watched: what the
   mouse stayed over for 0.15 s: `path`, `ref`, `window`; over the world `{world, unit}`), `tooltip` (the game's
   tooltip: `owner`, `kind` such as Item or Spell, `id`, `lines`; a right side after a tab). A change of a window's
@@ -67,7 +68,12 @@ changes. It only reads: nothing here clicks or types.
   the panel is set now, as the game keeps it: the auction house's `search`, `category` and `categoryNames` (the one
   picked on the left), `minLevel`, `maxLevel`, `filters` (`Enum.AuctionHouseFilter` names such as `PoorQuality`),
   `filtered` (they differ from the default: the little x by the filter button shows) and `display`. It opens with
-  the last search's settings: read `state` before you tell the player how to set it. Options: `window` (one
+  the last search's settings: read `state` before you tell the player how to set it. After a search: `results`
+  `{searching, count, complete, failed?}` while the browse list shows, `auctions` `{itemID, commodity, searching,
+  count, complete}` while one item's buy page shows. Sending a search is one change (`searching: true`), the results
+  coming another (`searching: false`): wait for the second with `{"window": "AuctionHouseFrame", "state": {"results":
+  {"searching": false}}}`. `count` is how many came; `complete: false` means more come only when the list scrolls to
+  its end. Options: `window` (one
   window), `brief` (windows without nodes), `fields` (only these node fields), `depth`, `limit` (`more` says how many
   were left out), `include` (`["empty"]`: empty slots too; `["offscreen"]`), `full` (every frame), `hud: false`,
   `watch` (seconds to keep watching), `since` (while watching: only windows opened or changed after that number).
