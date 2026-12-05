@@ -1,0 +1,2286 @@
+[
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 0
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 0,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "start",
+  "t": 0.3,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 0,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": false,
+     "seq": 1,
+     "slot": "popup",
+     "t": 0.3,
+     "to": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     }
+    }
+   ],
+   "seq": 1
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "seq": 1,
+     "slot": "popup",
+     "t": 0.3,
+     "to": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": false,
+    "seq": 1,
+    "slot": "popup",
+    "t": 0.3,
+    "to": {
+     "text": "Delete Thunderfury?",
+     "which": "DELETE_ITEM"
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": {
+    "text": "Delete Thunderfury?",
+    "which": "DELETE_ITEM"
+   },
+   "seq": 1,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "popup 1",
+  "t": 0.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "path": "ui.popup",
+     "seq": 1,
+     "t": 0.3,
+     "to": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 1,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     },
+     "seq": 2,
+     "slot": "popup",
+     "t": 0.6,
+     "to": {
+      "which": "CONFIRM_LEARN_SPEC"
+     }
+    }
+   ],
+   "seq": 2
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "seq": 2,
+     "slot": "popup",
+     "t": 0.6,
+     "to": {
+      "which": "CONFIRM_LEARN_SPEC"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": {
+     "text": "Delete Thunderfury?",
+     "which": "DELETE_ITEM"
+    },
+    "seq": 2,
+    "slot": "popup",
+    "t": 0.6,
+    "to": {
+     "which": "CONFIRM_LEARN_SPEC"
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": {
+    "which": "CONFIRM_LEARN_SPEC"
+   },
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "popup 2",
+  "t": 0.9,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "path": "ui.popup",
+     "seq": 2,
+     "t": 0.6,
+     "to": {
+      "which": "CONFIRM_LEARN_SPEC"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": {
+      "which": "CONFIRM_LEARN_SPEC"
+     },
+     "seq": 3,
+     "slot": "popup",
+     "t": 0.9,
+     "to": {
+      "text": "Logging out",
+      "which": "CAMP"
+     }
+    }
+   ],
+   "seq": 3
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "seq": 3,
+     "slot": "popup",
+     "t": 0.9,
+     "to": {
+      "text": "Logging out",
+      "which": "CAMP"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": {
+     "which": "CONFIRM_LEARN_SPEC"
+    },
+    "seq": 3,
+    "slot": "popup",
+    "t": 0.9,
+    "to": {
+     "text": "Logging out",
+     "which": "CAMP"
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": {
+    "text": "Logging out",
+    "which": "CAMP"
+   },
+   "seq": 3,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "popup 3",
+  "t": 1.2,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "path": "ui.popup",
+     "seq": 3,
+     "t": 0.9,
+     "to": {
+      "text": "Logging out",
+      "which": "CAMP"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 3,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": {
+      "text": "Logging out",
+      "which": "CAMP"
+     },
+     "seq": 4,
+     "slot": "popup",
+     "t": 1.2,
+     "to": {
+      "secret": true,
+      "which": "PARTY_INVITE"
+     }
+    }
+   ],
+   "seq": 4
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "seq": 4,
+     "slot": "popup",
+     "t": 1.2,
+     "to": {
+      "secret": true,
+      "which": "PARTY_INVITE"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": {
+     "text": "Logging out",
+     "which": "CAMP"
+    },
+    "seq": 4,
+    "slot": "popup",
+    "t": 1.2,
+    "to": {
+     "secret": true,
+     "which": "PARTY_INVITE"
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": {
+    "secret": true,
+    "which": "PARTY_INVITE"
+   },
+   "seq": 4,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "popup 4",
+  "t": 1.5,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "path": "ui.popup",
+     "seq": 4,
+     "t": 1.2,
+     "to": {
+      "secret": true,
+      "which": "PARTY_INVITE"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 4,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "secret": true,
+      "which": "PARTY_INVITE"
+     },
+     "seq": 5,
+     "slot": "popup",
+     "t": 1.5,
+     "to": {
+      "text": "Logging out",
+      "which": "CAMP"
+     }
+    }
+   ],
+   "seq": 5
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "seq": 5,
+     "slot": "popup",
+     "t": 1.5,
+     "to": {
+      "text": "Logging out",
+      "which": "CAMP"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "secret": true,
+     "which": "PARTY_INVITE"
+    },
+    "seq": 5,
+    "slot": "popup",
+    "t": 1.5,
+    "to": {
+     "text": "Logging out",
+     "which": "CAMP"
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": {
+    "text": "Logging out",
+    "which": "CAMP"
+   },
+   "seq": 5,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "popup 4 closed",
+  "t": 1.8,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "path": "ui.popup",
+     "seq": 5,
+     "t": 1.5,
+     "to": {
+      "text": "Logging out",
+      "which": "CAMP"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 5,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "text": "Logging out",
+      "which": "CAMP"
+     },
+     "seq": 6,
+     "slot": "popup",
+     "t": 1.8,
+     "to": {
+      "which": "CONFIRM_LEARN_SPEC"
+     }
+    }
+   ],
+   "seq": 6
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "seq": 6,
+     "slot": "popup",
+     "t": 1.8,
+     "to": {
+      "which": "CONFIRM_LEARN_SPEC"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "text": "Logging out",
+     "which": "CAMP"
+    },
+    "seq": 6,
+    "slot": "popup",
+    "t": 1.8,
+    "to": {
+     "which": "CONFIRM_LEARN_SPEC"
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": {
+    "which": "CONFIRM_LEARN_SPEC"
+   },
+   "seq": 6,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "popup 3 closed",
+  "t": 2.1,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "path": "ui.popup",
+     "seq": 6,
+     "t": 1.8,
+     "to": {
+      "which": "CONFIRM_LEARN_SPEC"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 6,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "which": "CONFIRM_LEARN_SPEC"
+     },
+     "seq": 7,
+     "slot": "popup",
+     "t": 2.1,
+     "to": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     }
+    }
+   ],
+   "seq": 7
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "seq": 7,
+     "slot": "popup",
+     "t": 2.1,
+     "to": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "which": "CONFIRM_LEARN_SPEC"
+    },
+    "seq": 7,
+    "slot": "popup",
+    "t": 2.1,
+    "to": {
+     "text": "Delete Thunderfury?",
+     "which": "DELETE_ITEM"
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": {
+    "text": "Delete Thunderfury?",
+    "which": "DELETE_ITEM"
+   },
+   "seq": 7,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "popup 2 closed",
+  "t": 2.4,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "path": "ui.popup",
+     "seq": 7,
+     "t": 2.1,
+     "to": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 7,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     },
+     "seq": 8,
+     "slot": "popup",
+     "t": 2.4,
+     "to": false
+    }
+   ],
+   "seq": 8
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "seq": 8,
+     "slot": "popup",
+     "t": 2.4,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "text": "Delete Thunderfury?",
+     "which": "DELETE_ITEM"
+    },
+    "seq": 8,
+    "slot": "popup",
+    "t": 2.4,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 8,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "popup 1 closed",
+  "t": 2.7,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.popup",
+     "seq": 8,
+     "t": 2.4
+    }
+   ]
+  },
+  "waits": {
+   "seq": 8,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "Menu.OpenMenu",
+     "from": false,
+     "seq": 9,
+     "slot": "menu",
+     "t": 2.7,
+     "to": {
+      "open": true
+     }
+    }
+   ],
+   "seq": 9
+  },
+  "events": [
+   {
+    "data": {
+     "by": "Menu.OpenMenu",
+     "epoch": "E1",
+     "seq": 9,
+     "slot": "menu",
+     "t": 2.7,
+     "to": {
+      "open": true
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "Menu.OpenMenu",
+    "from": false,
+    "seq": 9,
+    "slot": "menu",
+    "t": 2.7,
+    "to": {
+     "open": true
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": {
+    "open": true
+   },
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 9,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "menu",
+  "t": 3.0,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "Menu.OpenMenu",
+     "path": "ui.menu",
+     "seq": 9,
+     "t": 2.7,
+     "to": {
+      "open": true
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 9,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "open": true
+     },
+     "seq": 10,
+     "slot": "menu",
+     "t": 3.0,
+     "to": false
+    }
+   ],
+   "seq": 10
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "seq": 10,
+     "slot": "menu",
+     "t": 3.0,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "open": true
+    },
+    "seq": 10,
+    "slot": "menu",
+    "t": 3.0,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 10,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "menu closed",
+  "t": 3.3,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.menu",
+     "seq": 10,
+     "t": 3.0
+    }
+   ]
+  },
+  "waits": {
+   "seq": 10,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "Menu.OpenMenu",
+     "from": false,
+     "seq": 11,
+     "slot": "menu",
+     "t": 3.3,
+     "to": {
+      "open": true
+     }
+    }
+   ],
+   "seq": 11
+  },
+  "events": [
+   {
+    "data": {
+     "by": "Menu.OpenMenu",
+     "epoch": "E1",
+     "seq": 11,
+     "slot": "menu",
+     "t": 3.3,
+     "to": {
+      "open": true
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "Menu.OpenMenu",
+    "from": false,
+    "seq": 11,
+    "slot": "menu",
+    "t": 3.3,
+    "to": {
+     "open": true
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": {
+    "open": true
+   },
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 11,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "menu again",
+  "t": 3.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "Menu.OpenMenu",
+     "path": "ui.menu",
+     "seq": 11,
+     "t": 3.3,
+     "to": {
+      "open": true
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 11,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "open": true
+     },
+     "seq": 12,
+     "slot": "menu",
+     "t": 3.6,
+     "to": false
+    }
+   ],
+   "seq": 12
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "seq": 12,
+     "slot": "menu",
+     "t": 3.6,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "open": true
+    },
+    "seq": 12,
+    "slot": "menu",
+    "t": 3.6,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 12,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "menu gone",
+  "t": 3.9,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.menu",
+     "seq": 12,
+     "t": 3.6
+    }
+   ]
+  },
+  "waits": {
+   "seq": 12,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 12
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 12,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "menu let go",
+  "t": 4.2,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 12,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 13,
+     "slot": "cursor",
+     "t": 4.2,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    }
+   ],
+   "seq": 13
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CURSOR_CHANGED",
+     "epoch": "E1",
+     "seq": 13,
+     "slot": "cursor",
+     "t": 4.2,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CURSOR_CHANGED",
+    "from": false,
+    "seq": 13,
+    "slot": "cursor",
+    "t": 4.2,
+    "to": {
+     "id": 2589,
+     "type": "item"
+    }
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 13,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "picked up",
+  "t": 4.5,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "path": "ui.cursor",
+     "seq": 13,
+     "t": 4.2,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 13,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": {
+      "id": 2589,
+      "type": "item"
+     },
+     "seq": 14,
+     "slot": "cursor",
+     "t": 4.5,
+     "to": {
+      "secret": true,
+      "type": "money"
+     }
+    }
+   ],
+   "seq": 14
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CURSOR_CHANGED",
+     "epoch": "E1",
+     "seq": 14,
+     "slot": "cursor",
+     "t": 4.5,
+     "to": {
+      "secret": true,
+      "type": "money"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CURSOR_CHANGED",
+    "from": {
+     "id": 2589,
+     "type": "item"
+    },
+    "seq": 14,
+    "slot": "cursor",
+    "t": 4.5,
+    "to": {
+     "secret": true,
+     "type": "money"
+    }
+   }
+  ],
+  "state": {
+   "cursor": {
+    "secret": true,
+    "type": "money"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 14,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "money",
+  "t": 4.8,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "path": "ui.cursor",
+     "seq": 14,
+     "t": 4.5,
+     "to": {
+      "secret": true,
+      "type": "money"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 14,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": {
+      "secret": true,
+      "type": "money"
+     },
+     "seq": 15,
+     "slot": "cursor",
+     "t": 4.8,
+     "to": false
+    }
+   ],
+   "seq": 15
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CURSOR_CHANGED",
+     "epoch": "E1",
+     "seq": 15,
+     "slot": "cursor",
+     "t": 4.8,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CURSOR_CHANGED",
+    "from": {
+     "secret": true,
+     "type": "money"
+    },
+    "seq": 15,
+    "slot": "cursor",
+    "t": 4.8,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 15,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "put down",
+  "t": 5.1,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "gone": true,
+     "path": "ui.cursor",
+     "seq": 15,
+     "t": 4.8
+    }
+   ]
+  },
+  "waits": {
+   "seq": 15,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": false,
+     "name": "CharacterFrame",
+     "seq": 16,
+     "slot": "windows",
+     "t": 5.1,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    }
+   ],
+   "seq": 16
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "name": "CharacterFrame",
+     "seq": 16,
+     "slot": "windows",
+     "t": 5.1,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": false,
+    "name": "CharacterFrame",
+    "seq": 16,
+    "slot": "windows",
+    "t": 5.1,
+    "to": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 16,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   ]
+  },
+  "step": "character",
+  "t": 5.4,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 16,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 16,
+     "t": 5.1,
+     "to": "left"
+    },
+    {
+     "batch": 16,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 17,
+     "t": 5.1,
+     "to": true
+    },
+    {
+     "batch": 16,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 18,
+     "t": 5.1,
+     "to": true
+    },
+    {
+     "batch": 16,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 19,
+     "t": 5.1,
+     "to": 1
+    },
+    {
+     "batch": 16,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 20,
+     "t": 5.1,
+     "to": 1
+    }
+   ]
+  },
+  "waits": {
+   "seq": 16,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PanelTemplates_SetTab",
+     "from": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     },
+     "name": "CharacterFrame",
+     "seq": 17,
+     "slot": "windows",
+     "t": 5.4,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 2
+     }
+    }
+   ],
+   "seq": 17
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PanelTemplates_SetTab",
+     "epoch": "E1",
+     "name": "CharacterFrame",
+     "seq": 17,
+     "slot": "windows",
+     "t": 5.4,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 2
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PanelTemplates_SetTab",
+    "from": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    },
+    "name": "CharacterFrame",
+    "seq": 17,
+    "slot": "windows",
+    "t": 5.4,
+    "to": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 17,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    }
+   ]
+  },
+  "step": "tab",
+  "t": 5.7,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 21,
+     "by": "PanelTemplates_SetTab",
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 21,
+     "t": 5.4,
+     "to": 2
+    }
+   ]
+  },
+  "waits": {
+   "seq": 17,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnEditFocusGained",
+     "from": false,
+     "seq": 18,
+     "slot": "focus",
+     "t": 5.7,
+     "to": {
+      "path": "CharacterFrame.Search"
+     }
+    }
+   ],
+   "seq": 18
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnEditFocusGained",
+     "epoch": "E1",
+     "seq": 18,
+     "slot": "focus",
+     "t": 5.7,
+     "to": {
+      "path": "CharacterFrame.Search"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnEditFocusGained",
+    "from": false,
+    "seq": 18,
+    "slot": "focus",
+    "t": 5.7,
+    "to": {
+     "path": "CharacterFrame.Search"
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": {
+    "path": "CharacterFrame.Search"
+   },
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 18,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    }
+   ]
+  },
+  "step": "typing",
+  "t": 6.0,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnEditFocusGained",
+     "path": "ui.focus",
+     "seq": 22,
+     "t": 5.7,
+     "to": {
+      "path": "CharacterFrame.Search"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 18,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnEditFocusLost",
+     "from": {
+      "path": "CharacterFrame.Search"
+     },
+     "seq": 19,
+     "slot": "focus",
+     "t": 6.0,
+     "to": false
+    }
+   ],
+   "seq": 19
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnEditFocusLost",
+     "epoch": "E1",
+     "seq": 19,
+     "slot": "focus",
+     "t": 6.0,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnEditFocusLost",
+    "from": {
+     "path": "CharacterFrame.Search"
+    },
+    "seq": 19,
+    "slot": "focus",
+    "t": 6.0,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 19,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    }
+   ]
+  },
+  "step": "typed",
+  "t": 6.3,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnEditFocusLost",
+     "gone": true,
+     "path": "ui.focus",
+     "seq": 23,
+     "t": 6.0
+    }
+   ]
+  },
+  "waits": {
+   "seq": 19,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 2
+     },
+     "name": "CharacterFrame",
+     "seq": 20,
+     "slot": "windows",
+     "t": 6.3,
+     "to": false
+    }
+   ],
+   "seq": 20
+  },
+  "changes_all": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": false,
+     "seq": 1,
+     "slot": "popup",
+     "t": 0.3,
+     "to": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     }
+    },
+    {
+     "by": "OnShow",
+     "from": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     },
+     "seq": 2,
+     "slot": "popup",
+     "t": 0.6,
+     "to": {
+      "which": "CONFIRM_LEARN_SPEC"
+     }
+    },
+    {
+     "by": "OnShow",
+     "from": {
+      "which": "CONFIRM_LEARN_SPEC"
+     },
+     "seq": 3,
+     "slot": "popup",
+     "t": 0.9,
+     "to": {
+      "text": "Logging out",
+      "which": "CAMP"
+     }
+    },
+    {
+     "by": "OnShow",
+     "from": {
+      "text": "Logging out",
+      "which": "CAMP"
+     },
+     "seq": 4,
+     "slot": "popup",
+     "t": 1.2,
+     "to": {
+      "secret": true,
+      "which": "PARTY_INVITE"
+     }
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "secret": true,
+      "which": "PARTY_INVITE"
+     },
+     "seq": 5,
+     "slot": "popup",
+     "t": 1.5,
+     "to": {
+      "text": "Logging out",
+      "which": "CAMP"
+     }
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "text": "Logging out",
+      "which": "CAMP"
+     },
+     "seq": 6,
+     "slot": "popup",
+     "t": 1.8,
+     "to": {
+      "which": "CONFIRM_LEARN_SPEC"
+     }
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "which": "CONFIRM_LEARN_SPEC"
+     },
+     "seq": 7,
+     "slot": "popup",
+     "t": 2.1,
+     "to": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     }
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "text": "Delete Thunderfury?",
+      "which": "DELETE_ITEM"
+     },
+     "seq": 8,
+     "slot": "popup",
+     "t": 2.4,
+     "to": false
+    },
+    {
+     "by": "Menu.OpenMenu",
+     "from": false,
+     "seq": 9,
+     "slot": "menu",
+     "t": 2.7,
+     "to": {
+      "open": true
+     }
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "open": true
+     },
+     "seq": 10,
+     "slot": "menu",
+     "t": 3.0,
+     "to": false
+    },
+    {
+     "by": "Menu.OpenMenu",
+     "from": false,
+     "seq": 11,
+     "slot": "menu",
+     "t": 3.3,
+     "to": {
+      "open": true
+     }
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "open": true
+     },
+     "seq": 12,
+     "slot": "menu",
+     "t": 3.6,
+     "to": false
+    },
+    {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 13,
+     "slot": "cursor",
+     "t": 4.2,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    {
+     "by": "CURSOR_CHANGED",
+     "from": {
+      "id": 2589,
+      "type": "item"
+     },
+     "seq": 14,
+     "slot": "cursor",
+     "t": 4.5,
+     "to": {
+      "secret": true,
+      "type": "money"
+     }
+    },
+    {
+     "by": "CURSOR_CHANGED",
+     "from": {
+      "secret": true,
+      "type": "money"
+     },
+     "seq": 15,
+     "slot": "cursor",
+     "t": 4.8,
+     "to": false
+    },
+    {
+     "by": "OnShow",
+     "from": false,
+     "name": "CharacterFrame",
+     "seq": 16,
+     "slot": "windows",
+     "t": 5.1,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    },
+    {
+     "by": "PanelTemplates_SetTab",
+     "from": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     },
+     "name": "CharacterFrame",
+     "seq": 17,
+     "slot": "windows",
+     "t": 5.4,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 2
+     }
+    },
+    {
+     "by": "OnEditFocusGained",
+     "from": false,
+     "seq": 18,
+     "slot": "focus",
+     "t": 5.7,
+     "to": {
+      "path": "CharacterFrame.Search"
+     }
+    },
+    {
+     "by": "OnEditFocusLost",
+     "from": {
+      "path": "CharacterFrame.Search"
+     },
+     "seq": 19,
+     "slot": "focus",
+     "t": 6.0,
+     "to": false
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 2
+     },
+     "name": "CharacterFrame",
+     "seq": 20,
+     "slot": "windows",
+     "t": 6.3,
+     "to": false
+    }
+   ],
+   "seq": 20
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "name": "CharacterFrame",
+     "seq": 20,
+     "slot": "windows",
+     "t": 6.3,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    },
+    "name": "CharacterFrame",
+    "seq": 20,
+    "slot": "windows",
+    "t": 6.3,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 20,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "end",
+  "t": 6.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 24,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 24,
+     "t": 6.3
+    },
+    {
+     "batch": 24,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 25,
+     "t": 6.3
+    },
+    {
+     "batch": 24,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 26,
+     "t": 6.3
+    },
+    {
+     "batch": 24,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 27,
+     "t": 6.3
+    },
+    {
+     "batch": 24,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 28,
+     "t": 6.3
+    }
+   ]
+  },
+  "waits": {
+   "seq": 20,
+   "waits": {}
+  }
+ }
+]

@@ -1,0 +1,9392 @@
+[
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 0
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 0,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "start",
+  "t": 0.3,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 0,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 0
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 0,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "loaded",
+  "t": 0.6,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 0,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+     "from": false,
+     "seq": 1,
+     "slot": "interaction",
+     "t": 0.6,
+     "to": {
+      "code": 21,
+      "type": "Auctioneer",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+       "id": 8722,
+       "kind": "npc",
+       "name": "Auctioneer Thathung"
+      }
+     }
+    }
+   ],
+   "seq": 1
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+     "epoch": "E1",
+     "seq": 1,
+     "slot": "interaction",
+     "t": 0.6,
+     "to": {
+      "code": 21,
+      "type": "Auctioneer",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+       "id": 8722,
+       "kind": "npc",
+       "name": "Auctioneer Thathung"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+    "from": false,
+    "seq": 1,
+    "slot": "interaction",
+    "t": 0.6,
+    "to": {
+     "code": 21,
+     "type": "Auctioneer",
+     "unit": {
+      "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+      "id": 8722,
+      "kind": "npc",
+      "name": "Auctioneer Thathung"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 1,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "talk",
+  "t": 0.9,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+     "path": "ui.interaction",
+     "seq": 1,
+     "t": 0.6,
+     "to": {
+      "code": 21,
+      "type": "Auctioneer",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+       "id": 8722,
+       "kind": "npc",
+       "name": "Auctioneer Thathung"
+      }
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 1,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": false,
+     "name": "AuctionHouseFrame",
+     "seq": 2,
+     "slot": "windows",
+     "t": 0.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "search": ""
+      }
+     }
+    }
+   ],
+   "seq": 2
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 2,
+     "slot": "windows",
+     "t": 0.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "search": ""
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": false,
+    "name": "AuctionHouseFrame",
+    "seq": 2,
+    "slot": "windows",
+    "t": 0.9,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "search": ""
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "search": ""
+     }
+    }
+   ]
+  },
+  "step": "window",
+  "t": 1.2,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.area",
+     "seq": 2,
+     "t": 0.9,
+     "to": "doublewide"
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.esc",
+     "seq": 3,
+     "t": 0.9,
+     "to": true
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.interaction",
+     "seq": 4,
+     "t": 0.9,
+     "to": "Auctioneer"
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.open",
+     "seq": 5,
+     "t": 0.9,
+     "to": true
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.order",
+     "seq": 6,
+     "t": 0.9,
+     "to": 1
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.state.category",
+     "seq": 7,
+     "t": 0.9,
+     "to": false
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.state.display",
+     "seq": 8,
+     "t": 0.9,
+     "to": [
+      "CategoriesList",
+      "SearchBar",
+      "BrowseResultsFrame"
+     ]
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.state.filtered",
+     "seq": 9,
+     "t": 0.9,
+     "to": false
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.state.filters",
+     "seq": 10,
+     "t": 0.9,
+     "to": {}
+    },
+    {
+     "batch": 2,
+     "by": "OnShow",
+     "path": "ui.window.AuctionHouseFrame.state.search",
+     "seq": 11,
+     "t": 0.9,
+     "to": ""
+    }
+   ]
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "SendBrowseQuery",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "search": ""
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 3,
+     "slot": "windows",
+     "t": 1.2,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 0,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 3
+  },
+  "events": [
+   {
+    "data": {
+     "by": "SendBrowseQuery",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 3,
+     "slot": "windows",
+     "t": 1.2,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 0,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "SendBrowseQuery",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "search": ""
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 3,
+    "slot": "windows",
+    "t": 1.2,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 0,
+       "query": 1,
+       "searching": true
+      },
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 3,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 0,
+       "query": 1,
+       "searching": true
+      },
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "searched",
+  "t": 1.5,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 12,
+     "by": "SendBrowseQuery",
+     "path": "ui.window.AuctionHouseFrame.state.results",
+     "seq": 12,
+     "t": 1.2,
+     "to": {
+      "complete": false,
+      "count": 0,
+      "query": 1,
+      "searching": true
+     }
+    },
+    {
+     "batch": 12,
+     "by": "SendBrowseQuery",
+     "path": "ui.window.AuctionHouseFrame.state.search",
+     "seq": 13,
+     "t": 1.2,
+     "to": "Linen"
+    }
+   ]
+  },
+  "waits": {
+   "seq": 3,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 0,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 4,
+     "slot": "windows",
+     "t": 1.5,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 4
+  },
+  "events": [
+   {
+    "data": {
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 4,
+     "slot": "windows",
+     "t": 1.5,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 0,
+       "query": 1,
+       "searching": true
+      },
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 4,
+    "slot": "windows",
+    "t": 1.5,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 3,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 4,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 3,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "results",
+  "t": 1.8,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 14,
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+     "path": "ui.window.AuctionHouseFrame.state.results",
+     "seq": 14,
+     "t": 1.5,
+     "to": {
+      "complete": false,
+      "count": 3,
+      "query": 1,
+      "searching": false
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 4,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "seq": 4,
+     "wait": 1
+    },
+    "args": {
+     "timeout": 30,
+     "until": "{ window = 'AuctionHouseFrame', state = { results = { complete = true } } }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "RequestMoreBrowseResults",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 5,
+     "slot": "windows",
+     "t": 1.8,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 5
+  },
+  "events": [
+   {
+    "data": {
+     "by": "RequestMoreBrowseResults",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 5,
+     "slot": "windows",
+     "t": 1.8,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "RequestMoreBrowseResults",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 3,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 5,
+    "slot": "windows",
+    "t": 1.8,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 3,
+       "query": 1,
+       "searching": true
+      },
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 5,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 3,
+       "query": 1,
+       "searching": true
+      },
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "more asked",
+  "t": 2.1,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 15,
+     "by": "RequestMoreBrowseResults",
+     "path": "ui.window.AuctionHouseFrame.state.results",
+     "seq": 15,
+     "t": 1.8,
+     "to": {
+      "complete": false,
+      "count": 3,
+      "query": 1,
+      "searching": true
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 5,
+   "waits": [
+    {
+     "cond": {
+      "state": {
+       "results": {
+        "complete": true
+       }
+      },
+      "window": "AuctionHouseFrame"
+     },
+     "id": 1,
+     "timeout": 30,
+     "waited": 0.3
+    }
+   ]
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 6,
+     "slot": "windows",
+     "t": 2.1,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "id": 1,
+     "item": {
+      "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "category": false,
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "BrowseResultsFrame"
+        ],
+        "filtered": false,
+        "filters": {},
+        "results": {
+         "complete": false,
+         "count": 3,
+         "query": 1,
+         "searching": true
+        },
+        "search": "Linen"
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 6,
+      "slot": "windows",
+      "t": 2.1,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "category": false,
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "BrowseResultsFrame"
+        ],
+        "filtered": false,
+        "filters": {},
+        "results": {
+         "complete": true,
+         "count": 5,
+         "query": 1,
+         "searching": false
+        },
+        "search": "Linen"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 7,
+     "slot": "wait",
+     "t": 2.1
+    }
+   ],
+   "seq": 7
+  },
+  "events": [
+   {
+    "data": {
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 6,
+     "slot": "windows",
+     "t": 2.1,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "id": 1,
+     "item": {
+      "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "category": false,
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "BrowseResultsFrame"
+        ],
+        "filtered": false,
+        "filters": {},
+        "results": {
+         "complete": false,
+         "count": 3,
+         "query": 1,
+         "searching": true
+        },
+        "search": "Linen"
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 6,
+      "slot": "windows",
+      "t": 2.1,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "category": false,
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "BrowseResultsFrame"
+        ],
+        "filtered": false,
+        "filters": {},
+        "results": {
+         "complete": true,
+         "count": 5,
+         "query": 1,
+         "searching": false
+        },
+        "search": "Linen"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 6
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 1,
+     "item": {
+      "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "category": false,
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "BrowseResultsFrame"
+        ],
+        "filtered": false,
+        "filters": {},
+        "results": {
+         "complete": false,
+         "count": 3,
+         "query": 1,
+         "searching": true
+        },
+        "search": "Linen"
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 6,
+      "slot": "windows",
+      "t": 2.1,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "category": false,
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "BrowseResultsFrame"
+        ],
+        "filtered": false,
+        "filters": {},
+        "results": {
+         "complete": true,
+         "count": 5,
+         "query": 1,
+         "searching": false
+        },
+        "search": "Linen"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 7,
+     "slot": "wait",
+     "t": 2.1
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": false,
+       "count": 3,
+       "query": 1,
+       "searching": true
+      },
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 6,
+    "slot": "windows",
+    "t": 2.1,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    }
+   },
+   {
+    "id": 1,
+    "item": {
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 6,
+     "slot": "windows",
+     "t": 2.1,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    "ok": true,
+    "seq": 7,
+    "slot": "wait",
+    "t": 2.1
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 7,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "more came",
+  "t": 2.4,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 16,
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+     "path": "ui.window.AuctionHouseFrame.state.results",
+     "seq": 16,
+     "t": 2.1,
+     "to": {
+      "complete": true,
+      "count": 5,
+      "query": 1,
+      "searching": false
+     }
+    },
+    {
+     "note": {
+      "id": 1,
+      "item": {
+       "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+       "name": "AuctionHouseFrame",
+       "seq": 6,
+       "slot": "windows",
+       "t": 2.1,
+       "to": {
+        "area": "doublewide",
+        "esc": true,
+        "interaction": "Auctioneer",
+        "name": "AuctionHouseFrame",
+        "state": {
+         "category": false,
+         "display": [
+          "CategoriesList",
+          "SearchBar",
+          "BrowseResultsFrame"
+         ],
+         "filtered": false,
+         "filters": {},
+         "results": {
+          "complete": true,
+          "count": 5,
+          "query": 1,
+          "searching": false
+         },
+         "search": "Linen"
+        }
+       }
+      },
+      "ok": true
+     },
+     "path": "ui.wait",
+     "seq": 17,
+     "t": 2.1
+    }
+   ]
+  },
+  "waits": {
+   "seq": 7,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "button": "LeftButton",
+     "seq": 8,
+     "slot": "input",
+     "t": 2.4,
+     "x": 100,
+     "y": 68
+    },
+    {
+     "by": "GLOBAL_MOUSE_UP",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 9,
+     "slot": "windows",
+     "t": 2.4,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 9
+  },
+  "events": [
+   {
+    "data": {
+     "by": "GLOBAL_MOUSE_UP",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 9,
+     "slot": "windows",
+     "t": 2.4,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "button": "LeftButton",
+    "seq": 8,
+    "slot": "input",
+    "t": 2.4,
+    "x": 100,
+    "y": 68
+   },
+   {
+    "by": "GLOBAL_MOUSE_UP",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": false,
+      "filters": {},
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 9,
+    "slot": "windows",
+    "t": 2.4,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 9,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "filter",
+  "t": 2.7,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "note": {
+      "button": "LeftButton",
+      "x": 100,
+      "y": 68
+     },
+     "path": "ui.input",
+     "seq": 18,
+     "t": 2.4
+    },
+    {
+     "batch": 19,
+     "by": "GLOBAL_MOUSE_UP",
+     "path": "ui.window.AuctionHouseFrame.state.filtered",
+     "seq": 19,
+     "t": 2.4,
+     "to": true
+    },
+    {
+     "batch": 19,
+     "by": "GLOBAL_MOUSE_UP",
+     "path": "ui.window.AuctionHouseFrame.state.filters",
+     "seq": 20,
+     "t": 2.4,
+     "to": [
+      "PoorQuality"
+     ]
+    }
+   ]
+  },
+  "waits": {
+   "seq": 9,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "GLOBAL_MOUSE_UP",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 10,
+     "slot": "windows",
+     "t": 2.7,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 10
+  },
+  "events": [
+   {
+    "data": {
+     "by": "GLOBAL_MOUSE_UP",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 10,
+     "slot": "windows",
+     "t": 2.7,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "GLOBAL_MOUSE_UP",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": false,
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 10,
+    "slot": "windows",
+    "t": 2.7,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 10,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "category",
+  "t": 3.0,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 21,
+     "by": "GLOBAL_MOUSE_UP",
+     "path": "ui.window.AuctionHouseFrame.state.category",
+     "seq": 21,
+     "t": 2.7,
+     "to": [
+      5,
+      2
+     ]
+    },
+    {
+     "batch": 21,
+     "by": "GLOBAL_MOUSE_UP",
+     "path": "ui.window.AuctionHouseFrame.state.categoryNames",
+     "seq": 22,
+     "t": 2.7,
+     "to": [
+      "Tradeskill",
+      "Cloth"
+     ]
+    }
+   ]
+  },
+  "waits": {
+   "seq": 10,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "SendSearchQuery",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 11,
+     "slot": "windows",
+     "t": 3.0,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": false,
+        "count": 0,
+        "itemID": 2589,
+        "query": 1,
+        "searching": true
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 11
+  },
+  "events": [
+   {
+    "data": {
+     "by": "SendSearchQuery",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 11,
+     "slot": "windows",
+     "t": 3.0,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": false,
+        "count": 0,
+        "itemID": 2589,
+        "query": 1,
+        "searching": true
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "SendSearchQuery",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "BrowseResultsFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "results": {
+       "complete": true,
+       "count": 5,
+       "query": 1,
+       "searching": false
+      },
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 11,
+    "slot": "windows",
+    "t": 3.0,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": false,
+       "count": 0,
+       "itemID": 2589,
+       "query": 1,
+       "searching": true
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 11,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": false,
+       "count": 0,
+       "itemID": 2589,
+       "query": 1,
+       "searching": true
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "item search",
+  "t": 3.3,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 23,
+     "by": "SendSearchQuery",
+     "path": "ui.window.AuctionHouseFrame.state.auctions",
+     "seq": 23,
+     "t": 3.0,
+     "to": {
+      "commodity": true,
+      "complete": false,
+      "count": 0,
+      "itemID": 2589,
+      "query": 1,
+      "searching": true
+     }
+    },
+    {
+     "batch": 23,
+     "by": "SendSearchQuery",
+     "path": "ui.window.AuctionHouseFrame.state.display",
+     "seq": 24,
+     "t": 3.0,
+     "to": [
+      "CategoriesList",
+      "SearchBar",
+      "CommoditiesBuyFrame"
+     ]
+    },
+    {
+     "batch": 23,
+     "by": "SendSearchQuery",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.results",
+     "seq": 25,
+     "t": 3.0
+    }
+   ]
+  },
+  "waits": {
+   "seq": 11,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "COMMODITY_SEARCH_RESULTS_UPDATED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": false,
+        "count": 0,
+        "itemID": 2589,
+        "query": 1,
+        "searching": true
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 12,
+     "slot": "windows",
+     "t": 3.3,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 12
+  },
+  "events": [
+   {
+    "data": {
+     "by": "COMMODITY_SEARCH_RESULTS_UPDATED",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 12,
+     "slot": "windows",
+     "t": 3.3,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "COMMODITY_SEARCH_RESULTS_UPDATED",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": false,
+       "count": 0,
+       "itemID": 2589,
+       "query": 1,
+       "searching": true
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 12,
+    "slot": "windows",
+    "t": 3.3,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 12,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "item results",
+  "t": 3.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 26,
+     "by": "COMMODITY_SEARCH_RESULTS_UPDATED",
+     "path": "ui.window.AuctionHouseFrame.state.auctions",
+     "seq": 26,
+     "t": 3.3,
+     "to": {
+      "commodity": true,
+      "complete": true,
+      "count": 47,
+      "itemID": 2589,
+      "query": 1,
+      "searching": false
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 12,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "BuyDialog:OnShow",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 13,
+     "slot": "windows",
+     "t": 3.6,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "quote"
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 13
+  },
+  "events": [
+   {
+    "data": {
+     "by": "BuyDialog:OnShow",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 13,
+     "slot": "windows",
+     "t": 3.6,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "quote"
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "BuyDialog:OnShow",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 13,
+    "slot": "windows",
+    "t": 3.6,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "quote"
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 13,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "quote"
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "buy clicked",
+  "t": 3.9,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 27,
+     "by": "BuyDialog:OnShow",
+     "path": "ui.window.AuctionHouseFrame.state.buy",
+     "seq": 27,
+     "t": 3.6,
+     "to": {
+      "itemID": 2589,
+      "n": 1,
+      "phase": "quote"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 13,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "seq": 13,
+     "wait": 2
+    },
+    "args": {
+     "timeout": 30,
+     "until": "{ window = 'AuctionHouseFrame', state = { buy = { n = 1, ended = true } } }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "BuyNowButton:SetEnabled",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "quote"
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 14,
+     "slot": "windows",
+     "t": 3.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "confirm",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 14
+  },
+  "events": [
+   {
+    "data": {
+     "by": "BuyNowButton:SetEnabled",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 14,
+     "slot": "windows",
+     "t": 3.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "confirm",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "BuyNowButton:SetEnabled",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "quote"
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 14,
+    "slot": "windows",
+    "t": 3.9,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "confirm",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 14,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "confirm",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "price came",
+  "t": 4.2,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 28,
+     "by": "BuyNowButton:SetEnabled",
+     "path": "ui.window.AuctionHouseFrame.state.buy",
+     "seq": 28,
+     "t": 3.9,
+     "to": {
+      "itemID": 2589,
+      "n": 1,
+      "phase": "confirm",
+      "total": 40
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 14,
+   "waits": [
+    {
+     "cond": {
+      "state": {
+       "buy": {
+        "ended": true,
+        "n": 1
+       }
+      },
+      "window": "AuctionHouseFrame"
+     },
+     "id": 2,
+     "timeout": 30,
+     "waited": 0.3
+    }
+   ]
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "BuyNowButton:SetEnabled",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "confirm",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 15,
+     "slot": "windows",
+     "t": 4.2,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "buying",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 15
+  },
+  "events": [
+   {
+    "data": {
+     "by": "BuyNowButton:SetEnabled",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 15,
+     "slot": "windows",
+     "t": 4.2,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "buying",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "BuyNowButton:SetEnabled",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "confirm",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 15,
+    "slot": "windows",
+    "t": 4.2,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "buying",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 15,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "buying",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "confirmed",
+  "t": 4.5,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 29,
+     "by": "BuyNowButton:SetEnabled",
+     "path": "ui.window.AuctionHouseFrame.state.buy",
+     "seq": 29,
+     "t": 4.2,
+     "to": {
+      "itemID": 2589,
+      "n": 1,
+      "phase": "buying",
+      "total": 40
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 15,
+   "waits": [
+    {
+     "cond": {
+      "state": {
+       "buy": {
+        "ended": true,
+        "n": 1
+       }
+      },
+      "window": "AuctionHouseFrame"
+     },
+     "id": 2,
+     "timeout": 30,
+     "waited": 0.6
+    }
+   ]
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "BuyDialog:OnHide",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "buying",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 16,
+     "slot": "windows",
+     "t": 4.5,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "item": {
+      "by": "BuyDialog:OnHide",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "auctions": {
+         "commodity": true,
+         "complete": true,
+         "count": 47,
+         "itemID": 2589,
+         "query": 1,
+         "searching": false
+        },
+        "buy": {
+         "itemID": 2589,
+         "n": 1,
+         "phase": "buying",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "CommoditiesBuyFrame"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen"
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 16,
+      "slot": "windows",
+      "t": 4.5,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "auctions": {
+         "commodity": true,
+         "complete": true,
+         "count": 47,
+         "itemID": 2589,
+         "query": 1,
+         "searching": false
+        },
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "CommoditiesBuyFrame"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 17,
+     "slot": "wait",
+     "t": 4.5
+    }
+   ],
+   "seq": 17
+  },
+  "events": [
+   {
+    "data": {
+     "by": "BuyDialog:OnHide",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 16,
+     "slot": "windows",
+     "t": 4.5,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "id": 2,
+     "item": {
+      "by": "BuyDialog:OnHide",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "auctions": {
+         "commodity": true,
+         "complete": true,
+         "count": 47,
+         "itemID": 2589,
+         "query": 1,
+         "searching": false
+        },
+        "buy": {
+         "itemID": 2589,
+         "n": 1,
+         "phase": "buying",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "CommoditiesBuyFrame"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen"
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 16,
+      "slot": "windows",
+      "t": 4.5,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "auctions": {
+         "commodity": true,
+         "complete": true,
+         "count": 47,
+         "itemID": 2589,
+         "query": 1,
+         "searching": false
+        },
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "CommoditiesBuyFrame"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 16
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 2,
+     "item": {
+      "by": "BuyDialog:OnHide",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "auctions": {
+         "commodity": true,
+         "complete": true,
+         "count": 47,
+         "itemID": 2589,
+         "query": 1,
+         "searching": false
+        },
+        "buy": {
+         "itemID": 2589,
+         "n": 1,
+         "phase": "buying",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "CommoditiesBuyFrame"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen"
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 16,
+      "slot": "windows",
+      "t": 4.5,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "auctions": {
+         "commodity": true,
+         "complete": true,
+         "count": 47,
+         "itemID": 2589,
+         "query": 1,
+         "searching": false
+        },
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "CommoditiesBuyFrame"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 17,
+     "slot": "wait",
+     "t": 4.5
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "BuyDialog:OnHide",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "itemID": 2589,
+       "n": 1,
+       "phase": "buying",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 16,
+    "slot": "windows",
+    "t": 4.5,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   },
+   {
+    "id": 2,
+    "item": {
+     "by": "BuyDialog:OnHide",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "buying",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 16,
+     "slot": "windows",
+     "t": 4.5,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "ok": true,
+    "seq": 17,
+    "slot": "wait",
+    "t": 4.5
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 17,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "bought",
+  "t": 4.8,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 30,
+     "by": "BuyDialog:OnHide",
+     "path": "ui.window.AuctionHouseFrame.state.buy",
+     "seq": 30,
+     "t": 4.5,
+     "to": {
+      "ended": true,
+      "itemID": 2589,
+      "n": 1,
+      "phase": "done",
+      "total": 40
+     }
+    },
+    {
+     "note": {
+      "id": 2,
+      "item": {
+       "by": "BuyDialog:OnHide",
+       "name": "AuctionHouseFrame",
+       "seq": 16,
+       "slot": "windows",
+       "t": 4.5,
+       "to": {
+        "area": "doublewide",
+        "esc": true,
+        "interaction": "Auctioneer",
+        "name": "AuctionHouseFrame",
+        "state": {
+         "auctions": {
+          "commodity": true,
+          "complete": true,
+          "count": 47,
+          "itemID": 2589,
+          "query": 1,
+          "searching": false
+         },
+         "buy": {
+          "ended": true,
+          "itemID": 2589,
+          "n": 1,
+          "phase": "done",
+          "total": 40
+         },
+         "category": [
+          5,
+          2
+         ],
+         "categoryNames": [
+          "Tradeskill",
+          "Cloth"
+         ],
+         "display": [
+          "CategoriesList",
+          "SearchBar",
+          "CommoditiesBuyFrame"
+         ],
+         "filtered": true,
+         "filters": [
+          "PoorQuality"
+         ],
+         "search": "Linen"
+        }
+       }
+      },
+      "ok": true
+     },
+     "path": "ui.wait",
+     "seq": 31,
+     "t": 4.5
+    }
+   ]
+  },
+  "waits": {
+   "seq": 17,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "code": "ERR_AUCTION_COMMODITY_WON_S",
+     "level": "system",
+     "seq": 18,
+     "slot": "message",
+     "t": 4.8,
+     "text": "你赢得了对亚麻布的竞标（5）"
+    }
+   ],
+   "seq": 18
+  },
+  "events": [
+   {
+    "data": {
+     "code": "ERR_AUCTION_COMMODITY_WON_S",
+     "epoch": "E1",
+     "level": "system",
+     "seq": 18,
+     "slot": "message",
+     "t": 4.8,
+     "text": "你赢得了对亚麻布的竞标（5）"
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "code": "ERR_AUCTION_COMMODITY_WON_S",
+    "level": "system",
+    "seq": 18,
+    "slot": "message",
+    "t": 4.8,
+    "text": "你赢得了对亚麻布的竞标（5）"
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 18,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "won line",
+  "t": 5.1,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "note": {
+      "code": "ERR_AUCTION_COMMODITY_WON_S",
+      "level": "system",
+      "text": "你赢得了对亚麻布的竞标（5）"
+     },
+     "path": "ui.message",
+     "seq": 32,
+     "t": 4.8
+    }
+   ]
+  },
+  "waits": {
+   "seq": 18,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "GLOBAL_MOUSE_UP",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 19,
+     "slot": "windows",
+     "t": 5.1,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 19
+  },
+  "events": [
+   {
+    "data": {
+     "by": "GLOBAL_MOUSE_UP",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 19,
+     "slot": "windows",
+     "t": 5.1,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "GLOBAL_MOUSE_UP",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "auctions": {
+       "commodity": true,
+       "complete": true,
+       "count": 47,
+       "itemID": 2589,
+       "query": 1,
+       "searching": false
+      },
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CategoriesList",
+       "SearchBar",
+       "CommoditiesBuyFrame"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 19,
+    "slot": "windows",
+    "t": 5.1,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 19,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "sell tab",
+  "t": 5.4,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 33,
+     "by": "GLOBAL_MOUSE_UP",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.auctions",
+     "seq": 33,
+     "t": 5.1
+    },
+    {
+     "batch": 33,
+     "by": "GLOBAL_MOUSE_UP",
+     "path": "ui.window.AuctionHouseFrame.state.display",
+     "seq": 34,
+     "t": 5.1,
+     "to": [
+      "CommoditiesSellFrame",
+      "CommoditiesSellList"
+     ]
+    }
+   ]
+  },
+  "waits": {
+   "seq": 19,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CommoditiesSellFrame:SetItem",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 20,
+     "slot": "windows",
+     "t": 5.4,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "pricing",
+        "quantity": 5,
+        "reason": "Too fast",
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    }
+   ],
+   "seq": 20
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CommoditiesSellFrame:SetItem",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 20,
+     "slot": "windows",
+     "t": 5.4,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "pricing",
+        "quantity": 5,
+        "reason": "Too fast",
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CommoditiesSellFrame:SetItem",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 20,
+    "slot": "windows",
+    "t": 5.4,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "pricing",
+       "quantity": 5,
+       "reason": "Too fast",
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 20,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "pricing",
+       "quantity": 5,
+       "reason": "Too fast",
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   ]
+  },
+  "step": "item in",
+  "t": 5.7,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 35,
+     "by": "CommoditiesSellFrame:SetItem",
+     "path": "ui.window.AuctionHouseFrame.state.sell",
+     "seq": 35,
+     "t": 5.4,
+     "to": {
+      "deposit": 1,
+      "duration": 2,
+      "itemID": 2589,
+      "n": 1,
+      "phase": "pricing",
+      "quantity": 5,
+      "reason": "Too fast",
+      "total": 40,
+      "unitPrice": 8
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 20,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CommoditiesSellFrame:UpdatePostButtonState",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "pricing",
+        "quantity": 5,
+        "reason": "Too fast",
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 21,
+     "slot": "windows",
+     "t": 5.7,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "ready",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    }
+   ],
+   "seq": 21
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CommoditiesSellFrame:UpdatePostButtonState",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 21,
+     "slot": "windows",
+     "t": 5.7,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "ready",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CommoditiesSellFrame:UpdatePostButtonState",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "pricing",
+       "quantity": 5,
+       "reason": "Too fast",
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 21,
+    "slot": "windows",
+    "t": 5.7,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "ready",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 21,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "ready",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   ]
+  },
+  "step": "priced",
+  "t": 6.0,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 36,
+     "by": "CommoditiesSellFrame:UpdatePostButtonState",
+     "path": "ui.window.AuctionHouseFrame.state.sell",
+     "seq": 36,
+     "t": 5.7,
+     "to": {
+      "deposit": 1,
+      "duration": 2,
+      "itemID": 2589,
+      "n": 1,
+      "phase": "ready",
+      "quantity": 5,
+      "total": 40,
+      "unitPrice": 8
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 21,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "seq": 21,
+     "wait": 3
+    },
+    "args": {
+     "timeout": 30,
+     "until": "{ window = 'AuctionHouseFrame', state = { sell = { n = 1, ended = true } } }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CommoditiesSellFrame:PostItem",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "ready",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 22,
+     "slot": "windows",
+     "t": 6.0,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "posting",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    }
+   ],
+   "seq": 22
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CommoditiesSellFrame:PostItem",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 22,
+     "slot": "windows",
+     "t": 6.0,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "posting",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CommoditiesSellFrame:PostItem",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "ready",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 22,
+    "slot": "windows",
+    "t": 6.0,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "posting",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 22,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "posting",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   ]
+  },
+  "step": "posted",
+  "t": 6.3,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 37,
+     "by": "CommoditiesSellFrame:PostItem",
+     "path": "ui.window.AuctionHouseFrame.state.sell",
+     "seq": 37,
+     "t": 6.0,
+     "to": {
+      "deposit": 1,
+      "duration": 2,
+      "itemID": 2589,
+      "n": 1,
+      "phase": "posting",
+      "quantity": 5,
+      "total": 40,
+      "unitPrice": 8
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 22,
+   "waits": [
+    {
+     "cond": {
+      "state": {
+       "sell": {
+        "ended": true,
+        "n": 1
+       }
+      },
+      "window": "AuctionHouseFrame"
+     },
+     "id": 3,
+     "timeout": 30,
+     "waited": 0.3
+    }
+   ]
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "code": "ERR_AUCTION_STARTED",
+     "level": "system",
+     "seq": 23,
+     "slot": "message",
+     "t": 6.3,
+     "text": "已开始拍卖。"
+    },
+    {
+     "by": "ERR_AUCTION_STARTED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "posting",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 24,
+     "slot": "windows",
+     "t": 6.3,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    {
+     "id": 3,
+     "item": {
+      "by": "ERR_AUCTION_STARTED",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CommoditiesSellFrame",
+         "CommoditiesSellList"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen",
+        "sell": {
+         "deposit": 1,
+         "duration": 2,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "posting",
+         "quantity": 5,
+         "total": 40,
+         "unitPrice": 8
+        }
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 24,
+      "slot": "windows",
+      "t": 6.3,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CommoditiesSellFrame",
+         "CommoditiesSellList"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen",
+        "sell": {
+         "deposit": 1,
+         "duration": 2,
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "quantity": 5,
+         "total": 40,
+         "unitPrice": 8
+        }
+       }
+      }
+     },
+     "ok": true,
+     "seq": 25,
+     "slot": "wait",
+     "t": 6.3
+    }
+   ],
+   "seq": 25
+  },
+  "events": [
+   {
+    "data": {
+     "code": "ERR_AUCTION_STARTED",
+     "epoch": "E1",
+     "level": "system",
+     "seq": 23,
+     "slot": "message",
+     "t": 6.3,
+     "text": "已开始拍卖。"
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "by": "ERR_AUCTION_STARTED",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 24,
+     "slot": "windows",
+     "t": 6.3,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "id": 3,
+     "item": {
+      "by": "ERR_AUCTION_STARTED",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CommoditiesSellFrame",
+         "CommoditiesSellList"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen",
+        "sell": {
+         "deposit": 1,
+         "duration": 2,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "posting",
+         "quantity": 5,
+         "total": 40,
+         "unitPrice": 8
+        }
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 24,
+      "slot": "windows",
+      "t": 6.3,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CommoditiesSellFrame",
+         "CommoditiesSellList"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen",
+        "sell": {
+         "deposit": 1,
+         "duration": 2,
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "quantity": 5,
+         "total": 40,
+         "unitPrice": 8
+        }
+       }
+      }
+     },
+     "ok": true,
+     "seq": 24
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 3,
+     "item": {
+      "by": "ERR_AUCTION_STARTED",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CommoditiesSellFrame",
+         "CommoditiesSellList"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen",
+        "sell": {
+         "deposit": 1,
+         "duration": 2,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "posting",
+         "quantity": 5,
+         "total": 40,
+         "unitPrice": 8
+        }
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 24,
+      "slot": "windows",
+      "t": 6.3,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CommoditiesSellFrame",
+         "CommoditiesSellList"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen",
+        "sell": {
+         "deposit": 1,
+         "duration": 2,
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "quantity": 5,
+         "total": 40,
+         "unitPrice": 8
+        }
+       }
+      }
+     },
+     "ok": true,
+     "seq": 25,
+     "slot": "wait",
+     "t": 6.3
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "code": "ERR_AUCTION_STARTED",
+    "level": "system",
+    "seq": 23,
+    "slot": "message",
+    "t": 6.3,
+    "text": "已开始拍卖。"
+   },
+   {
+    "by": "ERR_AUCTION_STARTED",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "posting",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 24,
+    "slot": "windows",
+    "t": 6.3,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   },
+   {
+    "id": 3,
+    "item": {
+     "by": "ERR_AUCTION_STARTED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "posting",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 24,
+     "slot": "windows",
+     "t": 6.3,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    "ok": true,
+    "seq": 25,
+    "slot": "wait",
+    "t": 6.3
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 25,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   ]
+  },
+  "step": "started line",
+  "t": 6.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 38,
+     "by": "ERR_AUCTION_STARTED",
+     "path": "ui.window.AuctionHouseFrame.state.sell",
+     "seq": 38,
+     "t": 6.3,
+     "to": {
+      "deposit": 1,
+      "duration": 2,
+      "ended": true,
+      "itemID": 2589,
+      "n": 1,
+      "phase": "done",
+      "quantity": 5,
+      "total": 40,
+      "unitPrice": 8
+     }
+    },
+    {
+     "note": {
+      "id": 3,
+      "item": {
+       "by": "ERR_AUCTION_STARTED",
+       "name": "AuctionHouseFrame",
+       "seq": 24,
+       "slot": "windows",
+       "t": 6.3,
+       "to": {
+        "area": "doublewide",
+        "esc": true,
+        "interaction": "Auctioneer",
+        "name": "AuctionHouseFrame",
+        "state": {
+         "buy": {
+          "ended": true,
+          "itemID": 2589,
+          "n": 1,
+          "phase": "done",
+          "total": 40
+         },
+         "category": [
+          5,
+          2
+         ],
+         "categoryNames": [
+          "Tradeskill",
+          "Cloth"
+         ],
+         "display": [
+          "CommoditiesSellFrame",
+          "CommoditiesSellList"
+         ],
+         "filtered": true,
+         "filters": [
+          "PoorQuality"
+         ],
+         "search": "Linen",
+         "sell": {
+          "deposit": 1,
+          "duration": 2,
+          "ended": true,
+          "itemID": 2589,
+          "n": 1,
+          "phase": "done",
+          "quantity": 5,
+          "total": 40,
+          "unitPrice": 8
+         }
+        }
+       }
+      },
+      "ok": true
+     },
+     "path": "ui.wait",
+     "seq": 39,
+     "t": 6.3
+    },
+    {
+     "note": {
+      "code": "ERR_AUCTION_STARTED",
+      "level": "system",
+      "text": "已开始拍卖。"
+     },
+     "path": "ui.message",
+     "seq": 40,
+     "t": 6.3
+    }
+   ]
+  },
+  "waits": {
+   "seq": 25,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 25
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 25,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    }
+   ]
+  },
+  "step": "created",
+  "t": 6.9,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 25,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "AUCTION_HOUSE_CLOSED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 26,
+     "slot": "windows",
+     "t": 6.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    }
+   ],
+   "seq": 26
+  },
+  "events": [
+   {
+    "data": {
+     "by": "AUCTION_HOUSE_CLOSED",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 26,
+     "slot": "windows",
+     "t": 6.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "AUCTION_HOUSE_CLOSED",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "buy": {
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "total": 40
+      },
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen",
+      "sell": {
+       "deposit": 1,
+       "duration": 2,
+       "ended": true,
+       "itemID": 2589,
+       "n": 1,
+       "phase": "done",
+       "quantity": 5,
+       "total": 40,
+       "unitPrice": 8
+      }
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 26,
+    "slot": "windows",
+    "t": 6.9,
+    "to": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 26,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    }
+   ]
+  },
+  "step": "closed",
+  "t": 7.2,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 41,
+     "by": "AUCTION_HOUSE_CLOSED",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.buy",
+     "seq": 41,
+     "t": 6.9
+    },
+    {
+     "batch": 41,
+     "by": "AUCTION_HOUSE_CLOSED",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.sell",
+     "seq": 42,
+     "t": 6.9
+    }
+   ]
+  },
+  "waits": {
+   "seq": 26,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 27,
+     "slot": "windows",
+     "t": 7.2,
+     "to": false
+    }
+   ],
+   "seq": 27
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "name": "AuctionHouseFrame",
+     "seq": 27,
+     "slot": "windows",
+     "t": 7.2,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "area": "doublewide",
+     "esc": true,
+     "interaction": "Auctioneer",
+     "name": "AuctionHouseFrame",
+     "state": {
+      "category": [
+       5,
+       2
+      ],
+      "categoryNames": [
+       "Tradeskill",
+       "Cloth"
+      ],
+      "display": [
+       "CommoditiesSellFrame",
+       "CommoditiesSellList"
+      ],
+      "filtered": true,
+      "filters": [
+       "PoorQuality"
+      ],
+      "search": "Linen"
+     }
+    },
+    "name": "AuctionHouseFrame",
+    "seq": 27,
+    "slot": "windows",
+    "t": 7.2,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 21,
+    "type": "Auctioneer",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+     "id": 8722,
+     "kind": "npc",
+     "name": "Auctioneer Thathung"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 27,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "window closed",
+  "t": 7.5,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.area",
+     "seq": 43,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.esc",
+     "seq": 44,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.interaction",
+     "seq": 45,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.open",
+     "seq": 46,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.order",
+     "seq": 47,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.category",
+     "seq": 48,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.categoryNames",
+     "seq": 49,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.display",
+     "seq": 50,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.filtered",
+     "seq": 51,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.filters",
+     "seq": 52,
+     "t": 7.2
+    },
+    {
+     "batch": 43,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.AuctionHouseFrame.state.search",
+     "seq": 53,
+     "t": 7.2
+    }
+   ]
+  },
+  "waits": {
+   "seq": 27,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
+     "from": {
+      "code": 21,
+      "type": "Auctioneer",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+       "id": 8722,
+       "kind": "npc",
+       "name": "Auctioneer Thathung"
+      }
+     },
+     "seq": 28,
+     "slot": "interaction",
+     "t": 7.5,
+     "to": false
+    }
+   ],
+   "seq": 28
+  },
+  "changes_all": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+     "from": false,
+     "seq": 1,
+     "slot": "interaction",
+     "t": 0.6,
+     "to": {
+      "code": 21,
+      "type": "Auctioneer",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+       "id": 8722,
+       "kind": "npc",
+       "name": "Auctioneer Thathung"
+      }
+     }
+    },
+    {
+     "by": "OnShow",
+     "from": false,
+     "name": "AuctionHouseFrame",
+     "seq": 2,
+     "slot": "windows",
+     "t": 0.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "search": ""
+      }
+     }
+    },
+    {
+     "by": "SendBrowseQuery",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "search": ""
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 3,
+     "slot": "windows",
+     "t": 1.2,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 0,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 0,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 4,
+     "slot": "windows",
+     "t": 1.5,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "RequestMoreBrowseResults",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 5,
+     "slot": "windows",
+     "t": 1.8,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": false,
+        "count": 3,
+        "query": 1,
+        "searching": true
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 6,
+     "slot": "windows",
+     "t": 2.1,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "id": 1,
+     "item": {
+      "by": "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "category": false,
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "BrowseResultsFrame"
+        ],
+        "filtered": false,
+        "filters": {},
+        "results": {
+         "complete": false,
+         "count": 3,
+         "query": 1,
+         "searching": true
+        },
+        "search": "Linen"
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 6,
+      "slot": "windows",
+      "t": 2.1,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "category": false,
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "BrowseResultsFrame"
+        ],
+        "filtered": false,
+        "filters": {},
+        "results": {
+         "complete": true,
+         "count": 5,
+         "query": 1,
+         "searching": false
+        },
+        "search": "Linen"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 7,
+     "slot": "wait",
+     "t": 2.1
+    },
+    {
+     "button": "LeftButton",
+     "seq": 8,
+     "slot": "input",
+     "t": 2.4,
+     "x": 100,
+     "y": 68
+    },
+    {
+     "by": "GLOBAL_MOUSE_UP",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": false,
+       "filters": {},
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 9,
+     "slot": "windows",
+     "t": 2.4,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "GLOBAL_MOUSE_UP",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": false,
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 10,
+     "slot": "windows",
+     "t": 2.7,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "SendSearchQuery",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "BrowseResultsFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "results": {
+        "complete": true,
+        "count": 5,
+        "query": 1,
+        "searching": false
+       },
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 11,
+     "slot": "windows",
+     "t": 3.0,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": false,
+        "count": 0,
+        "itemID": 2589,
+        "query": 1,
+        "searching": true
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "COMMODITY_SEARCH_RESULTS_UPDATED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": false,
+        "count": 0,
+        "itemID": 2589,
+        "query": 1,
+        "searching": true
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 12,
+     "slot": "windows",
+     "t": 3.3,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "BuyDialog:OnShow",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 13,
+     "slot": "windows",
+     "t": 3.6,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "quote"
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "BuyNowButton:SetEnabled",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "quote"
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 14,
+     "slot": "windows",
+     "t": 3.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "confirm",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "BuyNowButton:SetEnabled",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "confirm",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 15,
+     "slot": "windows",
+     "t": 4.2,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "buying",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "BuyDialog:OnHide",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "itemID": 2589,
+        "n": 1,
+        "phase": "buying",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 16,
+     "slot": "windows",
+     "t": 4.5,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "item": {
+      "by": "BuyDialog:OnHide",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "auctions": {
+         "commodity": true,
+         "complete": true,
+         "count": 47,
+         "itemID": 2589,
+         "query": 1,
+         "searching": false
+        },
+        "buy": {
+         "itemID": 2589,
+         "n": 1,
+         "phase": "buying",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "CommoditiesBuyFrame"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen"
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 16,
+      "slot": "windows",
+      "t": 4.5,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "auctions": {
+         "commodity": true,
+         "complete": true,
+         "count": 47,
+         "itemID": 2589,
+         "query": 1,
+         "searching": false
+        },
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CategoriesList",
+         "SearchBar",
+         "CommoditiesBuyFrame"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 17,
+     "slot": "wait",
+     "t": 4.5
+    },
+    {
+     "code": "ERR_AUCTION_COMMODITY_WON_S",
+     "level": "system",
+     "seq": 18,
+     "slot": "message",
+     "t": 4.8,
+     "text": "你赢得了对亚麻布的竞标（5）"
+    },
+    {
+     "by": "GLOBAL_MOUSE_UP",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "auctions": {
+        "commodity": true,
+        "complete": true,
+        "count": 47,
+        "itemID": 2589,
+        "query": 1,
+        "searching": false
+       },
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CategoriesList",
+        "SearchBar",
+        "CommoditiesBuyFrame"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 19,
+     "slot": "windows",
+     "t": 5.1,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "CommoditiesSellFrame:SetItem",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 20,
+     "slot": "windows",
+     "t": 5.4,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "pricing",
+        "quantity": 5,
+        "reason": "Too fast",
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    {
+     "by": "CommoditiesSellFrame:UpdatePostButtonState",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "pricing",
+        "quantity": 5,
+        "reason": "Too fast",
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 21,
+     "slot": "windows",
+     "t": 5.7,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "ready",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    {
+     "by": "CommoditiesSellFrame:PostItem",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "ready",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 22,
+     "slot": "windows",
+     "t": 6.0,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "posting",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    {
+     "code": "ERR_AUCTION_STARTED",
+     "level": "system",
+     "seq": 23,
+     "slot": "message",
+     "t": 6.3,
+     "text": "已开始拍卖。"
+    },
+    {
+     "by": "ERR_AUCTION_STARTED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "posting",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 24,
+     "slot": "windows",
+     "t": 6.3,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     }
+    },
+    {
+     "id": 3,
+     "item": {
+      "by": "ERR_AUCTION_STARTED",
+      "from": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CommoditiesSellFrame",
+         "CommoditiesSellList"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen",
+        "sell": {
+         "deposit": 1,
+         "duration": 2,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "posting",
+         "quantity": 5,
+         "total": 40,
+         "unitPrice": 8
+        }
+       }
+      },
+      "name": "AuctionHouseFrame",
+      "seq": 24,
+      "slot": "windows",
+      "t": 6.3,
+      "to": {
+       "area": "doublewide",
+       "esc": true,
+       "interaction": "Auctioneer",
+       "name": "AuctionHouseFrame",
+       "state": {
+        "buy": {
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "total": 40
+        },
+        "category": [
+         5,
+         2
+        ],
+        "categoryNames": [
+         "Tradeskill",
+         "Cloth"
+        ],
+        "display": [
+         "CommoditiesSellFrame",
+         "CommoditiesSellList"
+        ],
+        "filtered": true,
+        "filters": [
+         "PoorQuality"
+        ],
+        "search": "Linen",
+        "sell": {
+         "deposit": 1,
+         "duration": 2,
+         "ended": true,
+         "itemID": 2589,
+         "n": 1,
+         "phase": "done",
+         "quantity": 5,
+         "total": 40,
+         "unitPrice": 8
+        }
+       }
+      }
+     },
+     "ok": true,
+     "seq": 25,
+     "slot": "wait",
+     "t": 6.3
+    },
+    {
+     "by": "AUCTION_HOUSE_CLOSED",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "buy": {
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "total": 40
+       },
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen",
+       "sell": {
+        "deposit": 1,
+        "duration": 2,
+        "ended": true,
+        "itemID": 2589,
+        "n": 1,
+        "phase": "done",
+        "quantity": 5,
+        "total": 40,
+        "unitPrice": 8
+       }
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 26,
+     "slot": "windows",
+     "t": 6.9,
+     "to": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     }
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "area": "doublewide",
+      "esc": true,
+      "interaction": "Auctioneer",
+      "name": "AuctionHouseFrame",
+      "state": {
+       "category": [
+        5,
+        2
+       ],
+       "categoryNames": [
+        "Tradeskill",
+        "Cloth"
+       ],
+       "display": [
+        "CommoditiesSellFrame",
+        "CommoditiesSellList"
+       ],
+       "filtered": true,
+       "filters": [
+        "PoorQuality"
+       ],
+       "search": "Linen"
+      }
+     },
+     "name": "AuctionHouseFrame",
+     "seq": 27,
+     "slot": "windows",
+     "t": 7.2,
+     "to": false
+    },
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
+     "from": {
+      "code": 21,
+      "type": "Auctioneer",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+       "id": 8722,
+       "kind": "npc",
+       "name": "Auctioneer Thathung"
+      }
+     },
+     "seq": 28,
+     "slot": "interaction",
+     "t": 7.5,
+     "to": false
+    }
+   ],
+   "seq": 28
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
+     "epoch": "E1",
+     "seq": 28,
+     "slot": "interaction",
+     "t": 7.5,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
+    "from": {
+     "code": 21,
+     "type": "Auctioneer",
+     "unit": {
+      "guid": "Creature-0-59708-1-4576511-8722-0004A4ACF0",
+      "id": 8722,
+      "kind": "npc",
+      "name": "Auctioneer Thathung"
+     }
+    },
+    "seq": 28,
+    "slot": "interaction",
+    "t": 7.5,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 28,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "end",
+  "t": 7.8,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
+     "gone": true,
+     "path": "ui.interaction",
+     "seq": 54,
+     "t": 7.5
+    }
+   ]
+  },
+  "waits": {
+   "seq": 28,
+   "waits": {}
+  }
+ }
+]

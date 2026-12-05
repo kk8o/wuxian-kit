@@ -1,0 +1,1566 @@
+[
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 0
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 0,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "start",
+  "t": 0.3,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 0,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": false,
+     "name": "CharacterFrame",
+     "seq": 1,
+     "slot": "windows",
+     "t": 0.3,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    }
+   ],
+   "seq": 1
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "name": "CharacterFrame",
+     "seq": 1,
+     "slot": "windows",
+     "t": 0.3,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": false,
+    "name": "CharacterFrame",
+    "seq": 1,
+    "slot": "windows",
+    "t": 0.3,
+    "to": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 1,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   ]
+  },
+  "step": "character",
+  "t": 0.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 1,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 1,
+     "t": 0.3,
+     "to": "left"
+    },
+    {
+     "batch": 1,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 2,
+     "t": 0.3,
+     "to": true
+    },
+    {
+     "batch": 1,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 3,
+     "t": 0.3,
+     "to": true
+    },
+    {
+     "batch": 1,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 4,
+     "t": 0.3,
+     "to": 1
+    },
+    {
+     "batch": 1,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 5,
+     "t": 0.3,
+     "to": 1
+    }
+   ]
+  },
+  "waits": {
+   "seq": 1,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 2,
+     "slot": "cursor",
+     "t": 0.6,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    }
+   ],
+   "seq": 2
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CURSOR_CHANGED",
+     "epoch": "E1",
+     "seq": 2,
+     "slot": "cursor",
+     "t": 0.6,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CURSOR_CHANGED",
+    "from": false,
+    "seq": 2,
+    "slot": "cursor",
+    "t": 0.6,
+    "to": {
+     "id": 2589,
+     "type": "item"
+    }
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   ]
+  },
+  "step": "picked up",
+  "t": 0.9,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "path": "ui.cursor",
+     "seq": 6,
+     "t": 0.6,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "error": "no capability guide.changes (WuxianKit:Capabilities() lists them; its extension may be off)"
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "error": "no capability guide.state (WuxianKit:Capabilities() lists them; its extension may be off)"
+  },
+  "step": "off",
+  "t": 1.2,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 7,
+     "by": "off",
+     "gone": true,
+     "path": "ui.cursor",
+     "seq": 7,
+     "t": 0.9
+    },
+    {
+     "batch": 7,
+     "by": "off",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 8,
+     "t": 0.9
+    },
+    {
+     "batch": 7,
+     "by": "off",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 9,
+     "t": 0.9
+    },
+    {
+     "batch": 7,
+     "by": "off",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 10,
+     "t": 0.9
+    },
+    {
+     "batch": 7,
+     "by": "off",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 11,
+     "t": 0.9
+    },
+    {
+     "batch": 7,
+     "by": "off",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 12,
+     "t": 0.9
+    }
+   ]
+  },
+  "waits": {
+   "error": "no capability guide.waits (WuxianKit:Capabilities() lists them; its extension may be off)"
+  }
+ },
+ {
+  "changes": {
+   "error": "no capability guide.changes (WuxianKit:Capabilities() lists them; its extension may be off)"
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "error": "no capability guide.state (WuxianKit:Capabilities() lists them; its extension may be off)"
+  },
+  "step": "while off",
+  "t": 1.5,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "error": "no capability guide.waits (WuxianKit:Capabilities() lists them; its extension may be off)"
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 2
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": {
+    "id": 133,
+    "type": "spell"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "esc": true,
+     "name": "SpecialFrame"
+    }
+   ]
+  },
+  "step": "on",
+  "t": 1.8,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 13,
+     "by": "seed",
+     "path": "ui.cursor",
+     "seq": 13,
+     "t": 1.5,
+     "to": {
+      "id": 133,
+      "type": "spell"
+     }
+    },
+    {
+     "batch": 13,
+     "by": "seed",
+     "path": "ui.window.SpecialFrame.esc",
+     "seq": 14,
+     "t": 1.5,
+     "to": true
+    },
+    {
+     "batch": 13,
+     "by": "seed",
+     "path": "ui.window.SpecialFrame.open",
+     "seq": 15,
+     "t": 1.5,
+     "to": true
+    },
+    {
+     "batch": 13,
+     "by": "seed",
+     "path": "ui.window.SpecialFrame.order",
+     "seq": 16,
+     "t": 1.5,
+     "to": 2
+    }
+   ]
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "esc": true,
+      "name": "SpecialFrame"
+     },
+     "name": "SpecialFrame",
+     "seq": 3,
+     "slot": "windows",
+     "t": 1.8,
+     "to": false
+    }
+   ],
+   "seq": 3
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "name": "SpecialFrame",
+     "seq": 3,
+     "slot": "windows",
+     "t": 1.8,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "esc": true,
+     "name": "SpecialFrame"
+    },
+    "name": "SpecialFrame",
+    "seq": 3,
+    "slot": "windows",
+    "t": 1.8,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 133,
+    "type": "spell"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 3,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "heard again",
+  "t": 2.1,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 17,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.SpecialFrame.esc",
+     "seq": 17,
+     "t": 1.8
+    },
+    {
+     "batch": 17,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.SpecialFrame.open",
+     "seq": 18,
+     "t": 1.8
+    },
+    {
+     "batch": 17,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.SpecialFrame.order",
+     "seq": 19,
+     "t": 1.8
+    }
+   ]
+  },
+  "waits": {
+   "seq": 3,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 3
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 3,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "loading screen",
+  "t": 2.4,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 20,
+     "by": "seed",
+     "gone": true,
+     "path": "ui.cursor",
+     "seq": 20,
+     "t": 2.1
+    }
+   ]
+  },
+  "waits": {
+   "seq": 3,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": false,
+     "name": "CharacterFrame",
+     "seq": 4,
+     "slot": "windows",
+     "t": 2.4,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    },
+    {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 5,
+     "slot": "cursor",
+     "t": 2.4,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    }
+   ],
+   "seq": 5
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "name": "CharacterFrame",
+     "seq": 4,
+     "slot": "windows",
+     "t": 2.4,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "by": "CURSOR_CHANGED",
+     "epoch": "E1",
+     "seq": 5,
+     "slot": "cursor",
+     "t": 2.4,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": false,
+    "name": "CharacterFrame",
+    "seq": 4,
+    "slot": "windows",
+    "t": 2.4,
+    "to": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   },
+   {
+    "by": "CURSOR_CHANGED",
+    "from": false,
+    "seq": 5,
+    "slot": "cursor",
+    "t": 2.4,
+    "to": {
+     "id": 2589,
+     "type": "item"
+    }
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 5,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   ]
+  },
+  "step": "before hot reload",
+  "t": 2.7,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 21,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 21,
+     "t": 2.4,
+     "to": "left"
+    },
+    {
+     "batch": 21,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 22,
+     "t": 2.4,
+     "to": true
+    },
+    {
+     "batch": 21,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 23,
+     "t": 2.4,
+     "to": true
+    },
+    {
+     "batch": 21,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 24,
+     "t": 2.4,
+     "to": 3
+    },
+    {
+     "batch": 21,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 25,
+     "t": 2.4,
+     "to": 1
+    },
+    {
+     "by": "CURSOR_CHANGED",
+     "path": "ui.cursor",
+     "seq": 26,
+     "t": 2.4,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 5,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E2",
+   "items": {},
+   "reset": true,
+   "seq": 0
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 0,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   ]
+  },
+  "step": "hot reload",
+  "t": 3.0,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 27,
+     "by": "reload",
+     "gone": true,
+     "path": "ui.cursor",
+     "seq": 27,
+     "t": 2.7
+    },
+    {
+     "batch": 27,
+     "by": "reload",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 28,
+     "t": 2.7
+    },
+    {
+     "batch": 27,
+     "by": "reload",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 29,
+     "t": 2.7
+    },
+    {
+     "batch": 27,
+     "by": "reload",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 30,
+     "t": 2.7
+    },
+    {
+     "batch": 27,
+     "by": "reload",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 31,
+     "t": 2.7
+    },
+    {
+     "batch": 27,
+     "by": "reload",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 32,
+     "t": 2.7
+    },
+    {
+     "batch": 33,
+     "by": "seed",
+     "path": "ui.cursor",
+     "seq": 33,
+     "t": 2.7,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    {
+     "batch": 33,
+     "by": "seed",
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 34,
+     "t": 2.7,
+     "to": "left"
+    },
+    {
+     "batch": 33,
+     "by": "seed",
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 35,
+     "t": 2.7,
+     "to": true
+    },
+    {
+     "batch": 33,
+     "by": "seed",
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 36,
+     "t": 2.7,
+     "to": true
+    },
+    {
+     "batch": 33,
+     "by": "seed",
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 37,
+     "t": 2.7,
+     "to": 1
+    },
+    {
+     "batch": 33,
+     "by": "seed",
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 38,
+     "t": 2.7,
+     "to": 1
+    }
+   ]
+  },
+  "waits": {
+   "seq": 0,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E2",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": {
+      "id": 2589,
+      "type": "item"
+     },
+     "seq": 1,
+     "slot": "cursor",
+     "t": 3.0,
+     "to": false
+    }
+   ],
+   "seq": 1
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CURSOR_CHANGED",
+     "epoch": "E2",
+     "seq": 1,
+     "slot": "cursor",
+     "t": 3.0,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CURSOR_CHANGED",
+    "from": {
+     "id": 2589,
+     "type": "item"
+    },
+    "seq": 1,
+    "slot": "cursor",
+    "t": 3.0,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 1,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   ]
+  },
+  "step": "after hot reload",
+  "t": 3.3,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "gone": true,
+     "path": "ui.cursor",
+     "seq": 39,
+     "t": 3.0
+    }
+   ]
+  },
+  "waits": {
+   "seq": 1,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E2",
+   "items": [
+    {
+     "by": "OnHide",
+     "from": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     },
+     "name": "CharacterFrame",
+     "seq": 2,
+     "slot": "windows",
+     "t": 3.3,
+     "to": false
+    }
+   ],
+   "seq": 2
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E2",
+     "name": "CharacterFrame",
+     "seq": 2,
+     "slot": "windows",
+     "t": 3.3,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnHide",
+    "from": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    },
+    "name": "CharacterFrame",
+    "seq": 2,
+    "slot": "windows",
+    "t": 3.3,
+    "to": false
+   }
+  ],
+  "stale_events": [
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "name": "CharacterFrame",
+     "seq": 6,
+     "slot": "windows",
+     "t": 3.3,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "closed after",
+  "t": 3.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 40,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 40,
+     "t": 3.3
+    },
+    {
+     "batch": 40,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 41,
+     "t": 3.3
+    },
+    {
+     "batch": 40,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 42,
+     "t": 3.3
+    },
+    {
+     "batch": 40,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 43,
+     "t": 3.3
+    },
+    {
+     "batch": 40,
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 44,
+     "t": 3.3
+    }
+   ]
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E2",
+   "items": {},
+   "seq": 2
+  },
+  "changes_all": {
+   "epoch": "E2",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": {
+      "id": 2589,
+      "type": "item"
+     },
+     "seq": 1,
+     "slot": "cursor",
+     "t": 3.0,
+     "to": false
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     },
+     "name": "CharacterFrame",
+     "seq": 2,
+     "slot": "windows",
+     "t": 3.3,
+     "to": false
+    }
+   ],
+   "seq": 2
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "before /reload",
+  "t": 3.6,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E3",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 1,
+     "slot": "cursor",
+     "t": 9.9,
+     "to": {
+      "id": 7166,
+      "type": "item"
+     }
+    }
+   ],
+   "seq": 1
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CURSOR_CHANGED",
+     "epoch": "E3",
+     "seq": 1,
+     "slot": "cursor",
+     "t": 9.9,
+     "to": {
+      "id": 7166,
+      "type": "item"
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CURSOR_CHANGED",
+    "from": false,
+    "seq": 1,
+    "slot": "cursor",
+    "t": 9.9,
+    "to": {
+     "id": 7166,
+     "type": "item"
+    }
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 7166,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 1,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "reloaded",
+  "t": 10.2,
+  "tree": {
+   "epoch": "E3",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "path": "ui.cursor",
+     "seq": 1,
+     "t": 9.9,
+     "to": {
+      "id": 7166,
+      "type": "item"
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 1,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "epoch": "E3",
+     "items": [
+      {
+       "by": "CURSOR_CHANGED",
+       "from": false,
+       "seq": 1,
+       "slot": "cursor",
+       "t": 9.9,
+       "to": {
+        "id": 7166,
+        "type": "item"
+       }
+      }
+     ],
+     "reset": true,
+     "seq": 1
+    },
+    "call": "guide.changes since the old seq"
+   },
+   {
+    "answer": {
+     "epoch": "E3",
+     "items": [
+      {
+       "by": "CURSOR_CHANGED",
+       "from": false,
+       "seq": 1,
+       "slot": "cursor",
+       "t": 9.9,
+       "to": {
+        "id": 7166,
+        "type": "item"
+       }
+      }
+     ],
+     "reset": true,
+     "seq": 1
+    },
+    "call": "guide.changes with the old epoch"
+   },
+   {
+    "answer": {
+     "seq": 1,
+     "wait": 1
+    },
+    "args": {
+     "since": 2,
+     "timeout": 1,
+     "until": "{ cursor = false }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E3",
+   "items": [
+    {
+     "id": 1,
+     "ok": false,
+     "seq": 2,
+     "slot": "wait",
+     "t": 11.2,
+     "timeout": true
+    }
+   ],
+   "seq": 2
+  },
+  "events": [
+   {
+    "data": {
+     "id": 1,
+     "ok": false,
+     "seq": 1,
+     "timeout": true
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E3",
+     "id": 1,
+     "ok": false,
+     "seq": 2,
+     "slot": "wait",
+     "t": 11.2,
+     "timeout": true
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "id": 1,
+    "ok": false,
+    "seq": 2,
+    "slot": "wait",
+    "t": 11.2,
+    "timeout": true
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 7166,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "read with the old numbers",
+  "t": 11.4,
+  "tree": {
+   "epoch": "E3",
+   "items": [
+    {
+     "note": {
+      "id": 1,
+      "ok": false,
+      "timeout": true
+     },
+     "path": "ui.wait",
+     "seq": 2,
+     "t": 11.2
+    }
+   ]
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E3",
+   "items": {},
+   "seq": 2
+  },
+  "changes_all": {
+   "epoch": "E3",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 1,
+     "slot": "cursor",
+     "t": 9.9,
+     "to": {
+      "id": 7166,
+      "type": "item"
+     }
+    },
+    {
+     "id": 1,
+     "ok": false,
+     "seq": 2,
+     "slot": "wait",
+     "t": 11.2,
+     "timeout": true
+    }
+   ],
+   "seq": 2
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": {
+    "id": 7166,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "end",
+  "t": 11.4,
+  "tree": {
+   "epoch": "E3",
+   "items": {}
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ }
+]

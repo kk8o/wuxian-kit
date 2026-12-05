@@ -1,0 +1,1014 @@
+[
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 0
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 0,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "start",
+  "t": 0.3,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 0,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": false,
+     "seq": 1,
+     "slot": "soft",
+     "t": 0.3,
+     "to": {
+      "cursor": "Speak",
+      "id": 6929,
+      "kind": "npc",
+      "name": "Innkeeper Gryshka",
+      "ready": true
+     }
+    }
+   ],
+   "seq": 1
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "epoch": "E1",
+     "seq": 1,
+     "slot": "soft",
+     "t": 0.3,
+     "to": {
+      "cursor": "Speak",
+      "id": 6929,
+      "kind": "npc",
+      "name": "Innkeeper Gryshka",
+      "ready": true
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_SOFT_INTERACT_CHANGED",
+    "from": false,
+    "seq": 1,
+    "slot": "soft",
+    "t": 0.3,
+    "to": {
+     "cursor": "Speak",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka",
+     "ready": true
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 1,
+   "soft": {
+    "cursor": "Speak",
+    "id": 6929,
+    "kind": "npc",
+    "name": "Innkeeper Gryshka",
+    "ready": true
+   },
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "an innkeeper",
+  "t": 0.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "path": "ui.soft",
+     "seq": 1,
+     "t": 0.3,
+     "to": {
+      "cursor": "Speak",
+      "id": 6929,
+      "kind": "npc",
+      "name": "Innkeeper Gryshka",
+      "ready": true
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 1,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Speak",
+      "id": 6929,
+      "kind": "npc",
+      "name": "Innkeeper Gryshka",
+      "ready": true
+     },
+     "seq": 2,
+     "slot": "soft",
+     "t": 0.6,
+     "to": {
+      "cursor": "Speak",
+      "id": 4949,
+      "kind": "npc",
+      "name": "Thrall",
+      "ready": true
+     }
+    }
+   ],
+   "seq": 2
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "epoch": "E1",
+     "seq": 2,
+     "slot": "soft",
+     "t": 0.6,
+     "to": {
+      "cursor": "Speak",
+      "id": 4949,
+      "kind": "npc",
+      "name": "Thrall",
+      "ready": true
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_SOFT_INTERACT_CHANGED",
+    "from": {
+     "cursor": "Speak",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka",
+     "ready": true
+    },
+    "seq": 2,
+    "slot": "soft",
+    "t": 0.6,
+    "to": {
+     "cursor": "Speak",
+     "id": 4949,
+     "kind": "npc",
+     "name": "Thrall",
+     "ready": true
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": {
+    "cursor": "Speak",
+    "id": 4949,
+    "kind": "npc",
+    "name": "Thrall",
+    "ready": true
+   },
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "another",
+  "t": 0.9,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "path": "ui.soft",
+     "seq": 2,
+     "t": 0.6,
+     "to": {
+      "cursor": "Speak",
+      "id": 4949,
+      "kind": "npc",
+      "name": "Thrall",
+      "ready": true
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Speak",
+      "id": 4949,
+      "kind": "npc",
+      "name": "Thrall",
+      "ready": true
+     },
+     "seq": 3,
+     "slot": "soft",
+     "t": 0.9,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     }
+    }
+   ],
+   "seq": 3
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "epoch": "E1",
+     "seq": 3,
+     "slot": "soft",
+     "t": 0.9,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_SOFT_INTERACT_CHANGED",
+    "from": {
+     "cursor": "Speak",
+     "id": 4949,
+     "kind": "npc",
+     "name": "Thrall",
+     "ready": true
+    },
+    "seq": 3,
+    "slot": "soft",
+    "t": 0.9,
+    "to": {
+     "cursor": "Mail",
+     "id": 173221,
+     "kind": "object",
+     "name": "Mailbox",
+     "ready": false
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 3,
+   "soft": {
+    "cursor": "Mail",
+    "id": 173221,
+    "kind": "object",
+    "name": "Mailbox",
+    "ready": false
+   },
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "a mailbox, too far",
+  "t": 1.2,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "path": "ui.soft",
+     "seq": 3,
+     "t": 0.9,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 3,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     },
+     "seq": 4,
+     "slot": "soft",
+     "t": 1.2,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": true
+     }
+    }
+   ],
+   "seq": 4
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "epoch": "E1",
+     "seq": 4,
+     "slot": "soft",
+     "t": 1.2,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": true
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_SOFT_INTERACT_CHANGED",
+    "from": {
+     "cursor": "Mail",
+     "id": 173221,
+     "kind": "object",
+     "name": "Mailbox",
+     "ready": false
+    },
+    "seq": 4,
+    "slot": "soft",
+    "t": 1.2,
+    "to": {
+     "cursor": "Mail",
+     "id": 173221,
+     "kind": "object",
+     "name": "Mailbox",
+     "ready": true
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 4,
+   "soft": {
+    "cursor": "Mail",
+    "id": 173221,
+    "kind": "object",
+    "name": "Mailbox",
+    "ready": true
+   },
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "near it",
+  "t": 1.5,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "path": "ui.soft",
+     "seq": 4,
+     "t": 1.2,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": true
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 4,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": true
+     },
+     "seq": 5,
+     "slot": "soft",
+     "t": 1.5,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     }
+    }
+   ],
+   "seq": 5
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "epoch": "E1",
+     "seq": 5,
+     "slot": "soft",
+     "t": 1.5,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_SOFT_INTERACT_CHANGED",
+    "from": {
+     "cursor": "Mail",
+     "id": 173221,
+     "kind": "object",
+     "name": "Mailbox",
+     "ready": true
+    },
+    "seq": 5,
+    "slot": "soft",
+    "t": 1.5,
+    "to": {
+     "cursor": "Mail",
+     "id": 173221,
+     "kind": "object",
+     "name": "Mailbox",
+     "ready": false
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 5,
+   "soft": {
+    "cursor": "Mail",
+    "id": 173221,
+    "kind": "object",
+    "name": "Mailbox",
+    "ready": false
+   },
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "away again",
+  "t": 1.8,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "path": "ui.soft",
+     "seq": 5,
+     "t": 1.5,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 5,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     },
+     "seq": 6,
+     "slot": "soft",
+     "t": 1.8,
+     "to": {
+      "cursor": "Interact",
+      "kind": "player",
+      "ready": true,
+      "secret": true
+     }
+    }
+   ],
+   "seq": 6
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "epoch": "E1",
+     "seq": 6,
+     "slot": "soft",
+     "t": 1.8,
+     "to": {
+      "cursor": "Interact",
+      "kind": "player",
+      "ready": true,
+      "secret": true
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_SOFT_INTERACT_CHANGED",
+    "from": {
+     "cursor": "Mail",
+     "id": 173221,
+     "kind": "object",
+     "name": "Mailbox",
+     "ready": false
+    },
+    "seq": 6,
+    "slot": "soft",
+    "t": 1.8,
+    "to": {
+     "cursor": "Interact",
+     "kind": "player",
+     "ready": true,
+     "secret": true
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 6,
+   "soft": {
+    "cursor": "Interact",
+    "kind": "player",
+    "ready": true,
+    "secret": true
+   },
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "a player",
+  "t": 2.1,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "path": "ui.soft",
+     "seq": 6,
+     "t": 1.8,
+     "to": {
+      "cursor": "Interact",
+      "kind": "player",
+      "ready": true,
+      "secret": true
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 6,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Interact",
+      "kind": "player",
+      "ready": true,
+      "secret": true
+     },
+     "seq": 7,
+     "slot": "soft",
+     "t": 2.1,
+     "to": false
+    }
+   ],
+   "seq": 7
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "epoch": "E1",
+     "seq": 7,
+     "slot": "soft",
+     "t": 2.1,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_SOFT_INTERACT_CHANGED",
+    "from": {
+     "cursor": "Interact",
+     "kind": "player",
+     "ready": true,
+     "secret": true
+    },
+    "seq": 7,
+    "slot": "soft",
+    "t": 2.1,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 7,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "nothing",
+  "t": 2.4,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "gone": true,
+     "path": "ui.soft",
+     "seq": 7,
+     "t": 2.1
+    }
+   ]
+  },
+  "waits": {
+   "seq": 7,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 7
+  },
+  "changes_all": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": false,
+     "seq": 1,
+     "slot": "soft",
+     "t": 0.3,
+     "to": {
+      "cursor": "Speak",
+      "id": 6929,
+      "kind": "npc",
+      "name": "Innkeeper Gryshka",
+      "ready": true
+     }
+    },
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Speak",
+      "id": 6929,
+      "kind": "npc",
+      "name": "Innkeeper Gryshka",
+      "ready": true
+     },
+     "seq": 2,
+     "slot": "soft",
+     "t": 0.6,
+     "to": {
+      "cursor": "Speak",
+      "id": 4949,
+      "kind": "npc",
+      "name": "Thrall",
+      "ready": true
+     }
+    },
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Speak",
+      "id": 4949,
+      "kind": "npc",
+      "name": "Thrall",
+      "ready": true
+     },
+     "seq": 3,
+     "slot": "soft",
+     "t": 0.9,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     }
+    },
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     },
+     "seq": 4,
+     "slot": "soft",
+     "t": 1.2,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": true
+     }
+    },
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": true
+     },
+     "seq": 5,
+     "slot": "soft",
+     "t": 1.5,
+     "to": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     }
+    },
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Mail",
+      "id": 173221,
+      "kind": "object",
+      "name": "Mailbox",
+      "ready": false
+     },
+     "seq": 6,
+     "slot": "soft",
+     "t": 1.8,
+     "to": {
+      "cursor": "Interact",
+      "kind": "player",
+      "ready": true,
+      "secret": true
+     }
+    },
+    {
+     "by": "PLAYER_SOFT_INTERACT_CHANGED",
+     "from": {
+      "cursor": "Interact",
+      "kind": "player",
+      "ready": true,
+      "secret": true
+     },
+     "seq": 7,
+     "slot": "soft",
+     "t": 2.1,
+     "to": false
+    }
+   ],
+   "seq": 7
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 7,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "end",
+  "t": 2.7,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 7,
+   "waits": {}
+  }
+ }
+]

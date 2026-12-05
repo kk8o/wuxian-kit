@@ -1,0 +1,2134 @@
+[
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 0
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": false,
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 0,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "start",
+  "t": 0.3,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 0,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "ok": true,
+     "seq": 0
+    },
+    "args": {
+     "until": "{ menu = false }"
+    },
+    "call": "guide.wait"
+   },
+   {
+    "answer": {
+     "item": {
+      "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+      "from": false,
+      "seq": 1,
+      "slot": "interaction",
+      "t": 0.3,
+      "to": {
+       "code": 5,
+       "type": "Merchant",
+       "unit": {
+        "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+        "id": 6929,
+        "kind": "npc",
+        "name": "Innkeeper Gryshka"
+       }
+      }
+     },
+     "ok": true,
+     "seq": 1
+    },
+    "args": {
+     "since": 0,
+     "until": "{ interaction = 'Merchant' }"
+    },
+    "call": "guide.wait"
+   },
+   {
+    "answer": {
+     "seq": 1,
+     "wait": 3
+    },
+    "args": {
+     "since": 0,
+     "timeout": 2,
+     "until": "{ interaction = 'Banker' }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+     "from": false,
+     "seq": 1,
+     "slot": "interaction",
+     "t": 0.3,
+     "to": {
+      "code": 5,
+      "type": "Merchant",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+       "id": 6929,
+       "kind": "npc",
+       "name": "Innkeeper Gryshka"
+      }
+     }
+    }
+   ],
+   "seq": 1
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+     "epoch": "E1",
+     "seq": 1,
+     "slot": "interaction",
+     "t": 0.3,
+     "to": {
+      "code": 5,
+      "type": "Merchant",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+       "id": 6929,
+       "kind": "npc",
+       "name": "Innkeeper Gryshka"
+      }
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+    "from": false,
+    "seq": 1,
+    "slot": "interaction",
+    "t": 0.3,
+    "to": {
+     "code": 5,
+     "type": "Merchant",
+     "unit": {
+      "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+      "id": 6929,
+      "kind": "npc",
+      "name": "Innkeeper Gryshka"
+     }
+    }
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 1,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "since",
+  "t": 0.9,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+     "path": "ui.interaction",
+     "seq": 1,
+     "t": 0.3,
+     "to": {
+      "code": 5,
+      "type": "Merchant",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+       "id": 6929,
+       "kind": "npc",
+       "name": "Innkeeper Gryshka"
+      }
+     }
+    }
+   ]
+  },
+  "waits": {
+   "seq": 1,
+   "waits": [
+    {
+     "cond": {
+      "interaction": "Banker"
+     },
+     "id": 3,
+     "since": 0,
+     "timeout": 2,
+     "waited": 0.3
+    }
+   ]
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "id": 3,
+     "ok": false,
+     "seq": 2,
+     "slot": "wait",
+     "t": 2.6,
+     "timeout": true
+    }
+   ],
+   "seq": 2
+  },
+  "events": [
+   {
+    "data": {
+     "id": 3,
+     "ok": false,
+     "seq": 1,
+     "timeout": true
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 3,
+     "ok": false,
+     "seq": 2,
+     "slot": "wait",
+     "t": 2.6,
+     "timeout": true
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "id": 3,
+    "ok": false,
+    "seq": 2,
+    "slot": "wait",
+    "t": 2.6,
+    "timeout": true
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "banker never came",
+  "t": 3.1,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "note": {
+      "id": 3,
+      "ok": false,
+      "timeout": true
+     },
+     "path": "ui.wait",
+     "seq": 2,
+     "t": 2.6
+    }
+   ]
+  },
+  "waits": {
+   "seq": 2,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "seq": 2,
+     "wait": 4
+    },
+    "args": {
+     "timeout": 30,
+     "until": "{ popup = true }"
+    },
+    "call": "guide.wait"
+   },
+   {
+    "answer": {
+     "seq": 2,
+     "wait": 5
+    },
+    "args": {
+     "timeout": 30,
+     "until": "{ cursor = 'item', errors = false }"
+    },
+    "call": "guide.wait"
+   },
+   {
+    "answer": {
+     "seq": 2,
+     "wait": 6
+    },
+    "args": {
+     "timeout": 30,
+     "until": "{ message = 'error' }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 2
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 2,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "waiting",
+  "t": 4.1,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 2,
+   "waits": [
+    {
+     "cond": {
+      "popup": true
+     },
+     "id": 4,
+     "timeout": 30,
+     "waited": 1
+    },
+    {
+     "cond": {
+      "cursor": "item",
+      "errors": false
+     },
+     "id": 5,
+     "timeout": 30,
+     "waited": 1
+    },
+    {
+     "cond": {
+      "message": "error"
+     },
+     "id": 6,
+     "timeout": 30,
+     "waited": 1
+    }
+   ]
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "code": 51,
+     "level": "error",
+     "seq": 3,
+     "slot": "message",
+     "t": 4.1,
+     "text": "You are too far away."
+    },
+    {
+     "id": 4,
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 3,
+      "slot": "message",
+      "t": 4.1,
+      "text": "You are too far away."
+     },
+     "ok": false,
+     "seq": 4,
+     "slot": "wait",
+     "t": 4.1
+    },
+    {
+     "id": 6,
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 3,
+      "slot": "message",
+      "t": 4.1,
+      "text": "You are too far away."
+     },
+     "ok": true,
+     "seq": 5,
+     "slot": "wait",
+     "t": 4.1
+    }
+   ],
+   "seq": 5
+  },
+  "events": [
+   {
+    "data": {
+     "code": 51,
+     "epoch": "E1",
+     "level": "error",
+     "seq": 3,
+     "slot": "message",
+     "t": 4.1,
+     "text": "You are too far away."
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "id": 4,
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 3,
+      "slot": "message",
+      "t": 4.1,
+      "text": "You are too far away."
+     },
+     "ok": false,
+     "seq": 3
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 4,
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 3,
+      "slot": "message",
+      "t": 4.1,
+      "text": "You are too far away."
+     },
+     "ok": false,
+     "seq": 4,
+     "slot": "wait",
+     "t": 4.1
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "id": 6,
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 3,
+      "slot": "message",
+      "t": 4.1,
+      "text": "You are too far away."
+     },
+     "ok": true,
+     "seq": 4
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 6,
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 3,
+      "slot": "message",
+      "t": 4.1,
+      "text": "You are too far away."
+     },
+     "ok": true,
+     "seq": 5,
+     "slot": "wait",
+     "t": 4.1
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "code": 51,
+    "level": "error",
+    "seq": 3,
+    "slot": "message",
+    "t": 4.1,
+    "text": "You are too far away."
+   },
+   {
+    "id": 4,
+    "item": {
+     "code": 51,
+     "level": "error",
+     "seq": 3,
+     "slot": "message",
+     "t": 4.1,
+     "text": "You are too far away."
+    },
+    "ok": false,
+    "seq": 4,
+    "slot": "wait",
+    "t": 4.1
+   },
+   {
+    "id": 6,
+    "item": {
+     "code": 51,
+     "level": "error",
+     "seq": 3,
+     "slot": "message",
+     "t": 4.1,
+     "text": "You are too far away."
+    },
+    "ok": true,
+    "seq": 5,
+    "slot": "wait",
+    "t": 4.1
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 5,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "red line",
+  "t": 4.4,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "note": {
+      "code": 51,
+      "level": "error",
+      "text": "You are too far away."
+     },
+     "path": "ui.message",
+     "seq": 3,
+     "t": 4.1
+    },
+    {
+     "note": {
+      "id": 4,
+      "item": {
+       "code": 51,
+       "level": "error",
+       "seq": 3,
+       "slot": "message",
+       "t": 4.1,
+       "text": "You are too far away."
+      },
+      "ok": false
+     },
+     "path": "ui.wait",
+     "seq": 4,
+     "t": 4.1
+    },
+    {
+     "note": {
+      "id": 6,
+      "item": {
+       "code": 51,
+       "level": "error",
+       "seq": 3,
+       "slot": "message",
+       "t": 4.1,
+       "text": "You are too far away."
+      },
+      "ok": true
+     },
+     "path": "ui.wait",
+     "seq": 5,
+     "t": 4.1
+    }
+   ]
+  },
+  "waits": {
+   "seq": 5,
+   "waits": [
+    {
+     "cond": {
+      "cursor": "item",
+      "errors": false
+     },
+     "id": 5,
+     "timeout": 30,
+     "waited": 1.3
+    }
+   ]
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "code": 280,
+     "level": "info",
+     "seq": 6,
+     "slot": "message",
+     "t": 4.4,
+     "text": "Quest accepted"
+    }
+   ],
+   "seq": 6
+  },
+  "events": [
+   {
+    "data": {
+     "code": 280,
+     "epoch": "E1",
+     "level": "info",
+     "seq": 6,
+     "slot": "message",
+     "t": 4.4,
+     "text": "Quest accepted"
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "code": 280,
+    "level": "info",
+    "seq": 6,
+    "slot": "message",
+    "t": 4.4,
+    "text": "Quest accepted"
+   }
+  ],
+  "state": {
+   "cursor": false,
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 6,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "yellow line",
+  "t": 4.7,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "note": {
+      "code": 280,
+      "level": "info",
+      "text": "Quest accepted"
+     },
+     "path": "ui.message",
+     "seq": 6,
+     "t": 4.4
+    }
+   ]
+  },
+  "waits": {
+   "seq": 6,
+   "waits": [
+    {
+     "cond": {
+      "cursor": "item",
+      "errors": false
+     },
+     "id": 5,
+     "timeout": 30,
+     "waited": 1.6
+    }
+   ]
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 7,
+     "slot": "cursor",
+     "t": 4.7,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    {
+     "id": 5,
+     "item": {
+      "by": "CURSOR_CHANGED",
+      "from": false,
+      "seq": 7,
+      "slot": "cursor",
+      "t": 4.7,
+      "to": {
+       "id": 2589,
+       "type": "item"
+      }
+     },
+     "ok": true,
+     "seq": 8,
+     "slot": "wait",
+     "t": 4.7
+    }
+   ],
+   "seq": 8
+  },
+  "events": [
+   {
+    "data": {
+     "by": "CURSOR_CHANGED",
+     "epoch": "E1",
+     "seq": 7,
+     "slot": "cursor",
+     "t": 4.7,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "id": 5,
+     "item": {
+      "by": "CURSOR_CHANGED",
+      "from": false,
+      "seq": 7,
+      "slot": "cursor",
+      "t": 4.7,
+      "to": {
+       "id": 2589,
+       "type": "item"
+      }
+     },
+     "ok": true,
+     "seq": 7
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 5,
+     "item": {
+      "by": "CURSOR_CHANGED",
+      "from": false,
+      "seq": 7,
+      "slot": "cursor",
+      "t": 4.7,
+      "to": {
+       "id": 2589,
+       "type": "item"
+      }
+     },
+     "ok": true,
+     "seq": 8,
+     "slot": "wait",
+     "t": 4.7
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "CURSOR_CHANGED",
+    "from": false,
+    "seq": 7,
+    "slot": "cursor",
+    "t": 4.7,
+    "to": {
+     "id": 2589,
+     "type": "item"
+    }
+   },
+   {
+    "id": 5,
+    "item": {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 7,
+     "slot": "cursor",
+     "t": 4.7,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    "ok": true,
+    "seq": 8,
+    "slot": "wait",
+    "t": 4.7
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 8,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "picked up",
+  "t": 5.0,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "path": "ui.cursor",
+     "seq": 7,
+     "t": 4.7,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    {
+     "note": {
+      "id": 5,
+      "item": {
+       "by": "CURSOR_CHANGED",
+       "seq": 7,
+       "slot": "cursor",
+       "t": 4.7,
+       "to": {
+        "id": 2589,
+        "type": "item"
+       }
+      },
+      "ok": true
+     },
+     "path": "ui.wait",
+     "seq": 8,
+     "t": 4.7
+    }
+   ]
+  },
+  "waits": {
+   "seq": 8,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 9,
+      "slot": "message",
+      "t": 5.0,
+      "text": "You are too far away."
+     },
+     "ok": false,
+     "seq": 9
+    },
+    "args": {
+     "since": 8,
+     "until": "{ popup = true }"
+    },
+    "call": "guide.wait"
+   },
+   {
+    "answer": {
+     "seq": 9,
+     "wait": 8
+    },
+    "args": {
+     "since": 8,
+     "timeout": 5,
+     "until": "{ popup = true, errors = false }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "code": 51,
+     "level": "error",
+     "seq": 9,
+     "slot": "message",
+     "t": 5.0,
+     "text": "You are too far away."
+    }
+   ],
+   "seq": 9
+  },
+  "events": [
+   {
+    "data": {
+     "code": 51,
+     "epoch": "E1",
+     "level": "error",
+     "seq": 9,
+     "slot": "message",
+     "t": 5.0,
+     "text": "You are too far away."
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "code": 51,
+    "level": "error",
+    "seq": 9,
+    "slot": "message",
+    "t": 5.0,
+    "text": "You are too far away."
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 9,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "since an error",
+  "t": 5.6,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "note": {
+      "code": 51,
+      "level": "error",
+      "text": "You are too far away."
+     },
+     "path": "ui.message",
+     "seq": 9,
+     "t": 5.0
+    }
+   ]
+  },
+  "waits": {
+   "seq": 9,
+   "waits": [
+    {
+     "cond": {
+      "errors": false,
+      "popup": true
+     },
+     "id": 8,
+     "since": 8,
+     "timeout": 5,
+     "waited": 0.3
+    }
+   ]
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "item": {
+      "by": "OnShow",
+      "from": false,
+      "seq": 10,
+      "slot": "popup",
+      "t": 5.6,
+      "to": {
+       "which": "CAMP"
+      }
+     },
+     "ok": true,
+     "seq": 12
+    },
+    "args": {
+     "since": 9,
+     "until": "{ popup = 'CAMP' }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": false,
+     "seq": 10,
+     "slot": "popup",
+     "t": 5.6,
+     "to": {
+      "which": "CAMP"
+     }
+    },
+    {
+     "id": 8,
+     "item": {
+      "by": "OnShow",
+      "from": false,
+      "seq": 10,
+      "slot": "popup",
+      "t": 5.6,
+      "to": {
+       "which": "CAMP"
+      }
+     },
+     "ok": true,
+     "seq": 11,
+     "slot": "wait",
+     "t": 5.6
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "which": "CAMP"
+     },
+     "seq": 12,
+     "slot": "popup",
+     "t": 5.9,
+     "to": false
+    }
+   ],
+   "seq": 12
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "seq": 10,
+     "slot": "popup",
+     "t": 5.6,
+     "to": {
+      "which": "CAMP"
+     }
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "id": 8,
+     "item": {
+      "by": "OnShow",
+      "from": false,
+      "seq": 10,
+      "slot": "popup",
+      "t": 5.6,
+      "to": {
+       "which": "CAMP"
+      }
+     },
+     "ok": true,
+     "seq": 10
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 8,
+     "item": {
+      "by": "OnShow",
+      "from": false,
+      "seq": 10,
+      "slot": "popup",
+      "t": 5.6,
+      "to": {
+       "which": "CAMP"
+      }
+     },
+     "ok": true,
+     "seq": 11,
+     "slot": "wait",
+     "t": 5.6
+    },
+    "topic": "guide.change"
+   },
+   {
+    "data": {
+     "by": "OnHide",
+     "epoch": "E1",
+     "seq": 12,
+     "slot": "popup",
+     "t": 5.9,
+     "to": false
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": false,
+    "seq": 10,
+    "slot": "popup",
+    "t": 5.6,
+    "to": {
+     "which": "CAMP"
+    }
+   },
+   {
+    "id": 8,
+    "item": {
+     "by": "OnShow",
+     "from": false,
+     "seq": 10,
+     "slot": "popup",
+     "t": 5.6,
+     "to": {
+      "which": "CAMP"
+     }
+    },
+    "ok": true,
+    "seq": 11,
+    "slot": "wait",
+    "t": 5.6
+   },
+   {
+    "by": "OnHide",
+    "from": {
+     "which": "CAMP"
+    },
+    "seq": 12,
+    "slot": "popup",
+    "t": 5.9,
+    "to": false
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 12,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "since, met and gone",
+  "t": 6.5,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "path": "ui.popup",
+     "seq": 10,
+     "t": 5.6,
+     "to": {
+      "which": "CAMP"
+     }
+    },
+    {
+     "note": {
+      "id": 8,
+      "item": {
+       "by": "OnShow",
+       "seq": 10,
+       "slot": "popup",
+       "t": 5.6,
+       "to": {
+        "which": "CAMP"
+       }
+      },
+      "ok": true
+     },
+     "path": "ui.wait",
+     "seq": 11,
+     "t": 5.6
+    },
+    {
+     "by": "OnHide",
+     "gone": true,
+     "path": "ui.popup",
+     "seq": 12,
+     "t": 5.9
+    }
+   ]
+  },
+  "waits": {
+   "seq": 12,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "seq": 12,
+     "wait": 10
+    },
+    "args": {
+     "timeout": 1,
+     "until": "{ menu = true }"
+    },
+    "call": "guide.wait"
+   },
+   {
+    "answer": {
+     "ok": true,
+     "seq": 12
+    },
+    "args": {
+     "timeout": 10,
+     "until": "{ any = { { window = 'CharacterFrame', tab = 2 }, { closed = 'MerchantFrame' } } }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "id": 10,
+     "ok": false,
+     "seq": 13,
+     "slot": "wait",
+     "t": 7.5,
+     "timeout": true
+    }
+   ],
+   "seq": 13
+  },
+  "events": [
+   {
+    "data": {
+     "id": 10,
+     "ok": false,
+     "seq": 12,
+     "timeout": true
+    },
+    "topic": "guide.waited"
+   },
+   {
+    "data": {
+     "epoch": "E1",
+     "id": 10,
+     "ok": false,
+     "seq": 13,
+     "slot": "wait",
+     "t": 7.5,
+     "timeout": true
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "id": 10,
+    "ok": false,
+    "seq": 13,
+    "slot": "wait",
+    "t": 7.5,
+    "timeout": true
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 13,
+   "soft": false,
+   "tooltip": false,
+   "windows": {}
+  },
+  "step": "timed out",
+  "t": 7.7,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "note": {
+      "id": 10,
+      "ok": false,
+      "timeout": true
+     },
+     "path": "ui.wait",
+     "seq": 13,
+     "t": 7.5
+    }
+   ]
+  },
+  "waits": {
+   "seq": 13,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "OnShow",
+     "from": false,
+     "name": "CharacterFrame",
+     "seq": 14,
+     "slot": "windows",
+     "t": 7.7,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    }
+   ],
+   "seq": 14
+  },
+  "events": [
+   {
+    "data": {
+     "by": "OnShow",
+     "epoch": "E1",
+     "name": "CharacterFrame",
+     "seq": 14,
+     "slot": "windows",
+     "t": 7.7,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "OnShow",
+    "from": false,
+    "name": "CharacterFrame",
+    "seq": 14,
+    "slot": "windows",
+    "t": 7.7,
+    "to": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 14,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    }
+   ]
+  },
+  "step": "character",
+  "t": 8.0,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 14,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.area",
+     "seq": 14,
+     "t": 7.7,
+     "to": "left"
+    },
+    {
+     "batch": 14,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.esc",
+     "seq": 15,
+     "t": 7.7,
+     "to": true
+    },
+    {
+     "batch": 14,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.open",
+     "seq": 16,
+     "t": 7.7,
+     "to": true
+    },
+    {
+     "batch": 14,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.order",
+     "seq": 17,
+     "t": 7.7,
+     "to": 1
+    },
+    {
+     "batch": 14,
+     "by": "OnShow",
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 18,
+     "t": 7.7,
+     "to": 1
+    }
+   ]
+  },
+  "waits": {
+   "seq": 14,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PanelTemplates_SetTab",
+     "from": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     },
+     "name": "CharacterFrame",
+     "seq": 15,
+     "slot": "windows",
+     "t": 8.0,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 2
+     }
+    }
+   ],
+   "seq": 15
+  },
+  "events": [
+   {
+    "data": {
+     "by": "PanelTemplates_SetTab",
+     "epoch": "E1",
+     "name": "CharacterFrame",
+     "seq": 15,
+     "slot": "windows",
+     "t": 8.0,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 2
+     }
+    },
+    "topic": "guide.change"
+   }
+  ],
+  "source": [
+   {
+    "by": "PanelTemplates_SetTab",
+    "from": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 1
+    },
+    "name": "CharacterFrame",
+    "seq": 15,
+    "slot": "windows",
+    "t": 8.0,
+    "to": {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    }
+   }
+  ],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 15,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    }
+   ]
+  },
+  "step": "tab",
+  "t": 8.3,
+  "tree": {
+   "epoch": "E1",
+   "items": [
+    {
+     "batch": 19,
+     "by": "PanelTemplates_SetTab",
+     "path": "ui.window.CharacterFrame.tab",
+     "seq": 19,
+     "t": 8.0,
+     "to": 2
+    }
+   ]
+  },
+  "waits": {
+   "seq": 15,
+   "waits": {}
+  }
+ },
+ {
+  "calls": [
+   {
+    "answer": {
+     "error": "no condition bogus (interaction, soft, window, tab, state, closed, menu, popup, focus, cursor, hover, tooltip, message, any, errors)"
+    },
+    "args": {
+     "until": "{ bogus = 1 }"
+    },
+    "call": "guide.wait"
+   },
+   {
+    "answer": {
+     "error": "hover is read only while the UI is watched: call guide.tree with watch = seconds first"
+    },
+    "args": {
+     "until": "{ hover = true }"
+    },
+    "call": "guide.wait"
+   }
+  ],
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 15
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 15,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    }
+   ]
+  },
+  "step": "refused",
+  "t": 8.3,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 15,
+   "waits": {}
+  }
+ },
+ {
+  "changes": {
+   "epoch": "E1",
+   "items": {},
+   "seq": 15
+  },
+  "changes_all": {
+   "epoch": "E1",
+   "items": [
+    {
+     "by": "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+     "from": false,
+     "seq": 1,
+     "slot": "interaction",
+     "t": 0.3,
+     "to": {
+      "code": 5,
+      "type": "Merchant",
+      "unit": {
+       "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+       "id": 6929,
+       "kind": "npc",
+       "name": "Innkeeper Gryshka"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "ok": false,
+     "seq": 2,
+     "slot": "wait",
+     "t": 2.6,
+     "timeout": true
+    },
+    {
+     "code": 51,
+     "level": "error",
+     "seq": 3,
+     "slot": "message",
+     "t": 4.1,
+     "text": "You are too far away."
+    },
+    {
+     "id": 4,
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 3,
+      "slot": "message",
+      "t": 4.1,
+      "text": "You are too far away."
+     },
+     "ok": false,
+     "seq": 4,
+     "slot": "wait",
+     "t": 4.1
+    },
+    {
+     "id": 6,
+     "item": {
+      "code": 51,
+      "level": "error",
+      "seq": 3,
+      "slot": "message",
+      "t": 4.1,
+      "text": "You are too far away."
+     },
+     "ok": true,
+     "seq": 5,
+     "slot": "wait",
+     "t": 4.1
+    },
+    {
+     "code": 280,
+     "level": "info",
+     "seq": 6,
+     "slot": "message",
+     "t": 4.4,
+     "text": "Quest accepted"
+    },
+    {
+     "by": "CURSOR_CHANGED",
+     "from": false,
+     "seq": 7,
+     "slot": "cursor",
+     "t": 4.7,
+     "to": {
+      "id": 2589,
+      "type": "item"
+     }
+    },
+    {
+     "id": 5,
+     "item": {
+      "by": "CURSOR_CHANGED",
+      "from": false,
+      "seq": 7,
+      "slot": "cursor",
+      "t": 4.7,
+      "to": {
+       "id": 2589,
+       "type": "item"
+      }
+     },
+     "ok": true,
+     "seq": 8,
+     "slot": "wait",
+     "t": 4.7
+    },
+    {
+     "code": 51,
+     "level": "error",
+     "seq": 9,
+     "slot": "message",
+     "t": 5.0,
+     "text": "You are too far away."
+    },
+    {
+     "by": "OnShow",
+     "from": false,
+     "seq": 10,
+     "slot": "popup",
+     "t": 5.6,
+     "to": {
+      "which": "CAMP"
+     }
+    },
+    {
+     "id": 8,
+     "item": {
+      "by": "OnShow",
+      "from": false,
+      "seq": 10,
+      "slot": "popup",
+      "t": 5.6,
+      "to": {
+       "which": "CAMP"
+      }
+     },
+     "ok": true,
+     "seq": 11,
+     "slot": "wait",
+     "t": 5.6
+    },
+    {
+     "by": "OnHide",
+     "from": {
+      "which": "CAMP"
+     },
+     "seq": 12,
+     "slot": "popup",
+     "t": 5.9,
+     "to": false
+    },
+    {
+     "id": 10,
+     "ok": false,
+     "seq": 13,
+     "slot": "wait",
+     "t": 7.5,
+     "timeout": true
+    },
+    {
+     "by": "OnShow",
+     "from": false,
+     "name": "CharacterFrame",
+     "seq": 14,
+     "slot": "windows",
+     "t": 7.7,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     }
+    },
+    {
+     "by": "PanelTemplates_SetTab",
+     "from": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 1
+     },
+     "name": "CharacterFrame",
+     "seq": 15,
+     "slot": "windows",
+     "t": 8.0,
+     "to": {
+      "area": "left",
+      "esc": true,
+      "name": "CharacterFrame",
+      "tab": 2
+     }
+    }
+   ],
+   "seq": 15
+  },
+  "events": [],
+  "source": [],
+  "state": {
+   "cursor": {
+    "id": 2589,
+    "type": "item"
+   },
+   "focus": false,
+   "hover": false,
+   "interaction": {
+    "code": 5,
+    "type": "Merchant",
+    "unit": {
+     "guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0",
+     "id": 6929,
+     "kind": "npc",
+     "name": "Innkeeper Gryshka"
+    }
+   },
+   "menu": false,
+   "player": {
+    "flying": false,
+    "map": 2521,
+    "mounted": false,
+    "moving": false,
+    "swimming": false,
+    "x": 41.85,
+    "y": 62.28,
+    "zone": "Zephyr Isle"
+   },
+   "popup": false,
+   "seq": 15,
+   "soft": false,
+   "tooltip": false,
+   "windows": [
+    {
+     "area": "left",
+     "esc": true,
+     "name": "CharacterFrame",
+     "tab": 2
+    }
+   ]
+  },
+  "step": "end",
+  "t": 13.3,
+  "tree": {
+   "epoch": "E1",
+   "items": {}
+  },
+  "waits": {
+   "seq": 15,
+   "waits": {}
+  }
+ }
+]
