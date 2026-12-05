@@ -10,7 +10,7 @@
 --       comes in by a capability passes S.WAIT_MOST, 120)
 --       opts.since (a seq read before acting): the records after it count too, as if the wait had begun then: the
 --       cells of the conditions are laid back to what they were at since (the records' values before, newest first),
---       then the records are judged one by one, edge tests too. Held at since already: ok, no rec. When some change
+--       then the records are judged in order (a batch as one, below), edge tests too. Held at since already: ok, no rec. When some change
 --       of those cells after since is not kept (S:Lost: not recorded then, or out of the ring) nothing is replayed:
 --       result.lost = true and only the state as it is counts. Signals take no part: they are as they are now
 --       opts.fail: a condition; opts.who: a word for S:Waits()
@@ -19,8 +19,8 @@
 --       and fail are copies of the sources, waited the seconds so far (to 0.1), timeout the seconds asked
 --
 --   S:Watch(cond, fn, opts) -> token, holds
---       fn(holds, rec) each time the truth of cond changes (rec: the record that changed it; none when a signal's
---       sample or a provider registered anew did). holds, returned: the truth when the watch began (fn is not called
+--       fn(holds, rec) each time the truth of cond changes (rec: the record that changed it, of a batch its last; none
+--       when a signal's sample or a provider registered anew did). holds, returned: the truth when the watch began (fn is not called
 --       for it). An edge test (changed, note) holds only at its record: fn(true, rec) for each such record, and no
 --       fn(false) after it. S:Off(token) or S:Unwatch(token) ends it. cond may be compiled (Cond.Compile): a machine
 --       compiles its when and needs once and watches them run after run
@@ -31,6 +31,12 @@
 -- A wait or a watch judges by its own view of its cells, which follows the records as they are told: so each record is
 -- judged with the state as that record left it, though the tree may be further by then (Tree.lua: a write is at once,
 -- the telling is queued). fn runs through ns.Safe, in the telling: the write that made the condition hold is done.
+-- A batch (the records of one p:Patch) is one change: it is judged once its last record is told, with the state as
+-- the whole batch left it, never with some of its cells written and others not. An edge test (changed, note) is still
+-- judged record by record, each against that state. The record a wait or a watch names for a batch: the first record
+-- of the batch that the condition holds by when it has an edge test (the record its edge is about); with no edge test
+-- the batch's last record (of those at the cells of the conditions). A wait asks its condition of the whole batch
+-- before its fail. A replay (opts.since) judges the records batch by batch in the same way.
 -- A provider registered anew (S.gen): the conditions look their paths up again, the view is read anew.
 local _, ns = ...
 local S, Clock, Cond = ns.State, ns.Clock, ns.Cond
@@ -51,8 +57,8 @@ S.W = W
 function W.Open(conds, who, judge)
 	S.watchn = S.watchn + 1
 	local w = { n = S.watchn, conds = conds, who = who, judge = judge, view = {}, ons = {}, ticks = {}, seq = S.seq,
-		gen = S.gen }
-	w.hear = function(rec, from) W.Heard(w, rec, from) end
+		gen = S.gen, k = 0 }
+	w.hear = function(rec, from, more) W.Heard(w, rec, from, more) end
 	S.watchers[w] = true
 	W.Sync(w)
 	return w
@@ -127,7 +133,9 @@ function W.Seed(w)
 	end
 end
 
-function W.Heard(w, rec, from)
+-- judge(w, rec, from, k): a record was told (k nil), or a batch to its last record (k of its records came to this
+-- follower: w.recs[1 .. k], w.froms[1 .. k]; rec, from: the last of them), or a sample came (no rec)
+function W.Heard(w, rec, from, more)
 	if w.closed or rec.seq <= w.seq then return end      -- (one record may come by two subscriptions)
 	w.seq = rec.seq
 	if rec.note == nil then
@@ -135,7 +143,37 @@ function W.Heard(w, rec, from)
 		if v == nil then v = S.NONE end
 		w.view[rec.path] = v
 	end
-	if not w.opening then w.judge(w, rec, from) end
+	if w.opening then return end
+	local k = w.k
+	if more or k > 0 then                               -- one of a batch: kept until the batch's last record is told
+		local recs = w.recs
+		if not recs then
+			recs, w.froms = {}, {}
+			w.recs = recs
+		end
+		if k == 0 then S.held[#S.held + 1] = w end
+		k = k + 1
+		w.k, recs[k], w.froms[k] = k, rec, from
+		return
+	end
+	w.judge(w, rec, from)
+end
+
+-- a batch is told to its last record (Tree.lua's S.Flush): the followers that kept records of it judge it, in the
+-- order they began to keep it. (Nothing is told meanwhile: what a judge writes waits its turn.)
+function S.Batched()
+	local held = S.held
+	for i = 1, #held do
+		local w = held[i]
+		held[i] = nil
+		local k = w.k
+		if k > 0 then
+			w.k = 0
+			local recs, froms = w.recs, w.froms
+			if not (w.closed or w.opening) then ns.Safe(w.judge, w, recs[k], froms[k], k) end
+			for j = k, 1, -1 do recs[j], froms[j] = nil, nil end
+		end
+	end
 end
 
 function W.Ticked(w, path, value)
@@ -171,7 +209,7 @@ end)
 
 function W.Close(w)
 	if not w or w.closed then return end
-	w.closed = true
+	w.closed, w.k = true, 0
 	S.watchers[w] = nil
 	for _, token in pairs(w.ons) do S:Off(token) end
 	for _, token in pairs(w.ticks) do S:Off(token) end
@@ -181,10 +219,25 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- waits
 
--- true: the wait's condition holds; false: its fail does; nil: neither
-function W.Check(x, view, rec, from)
-	if x.c:Holds(view, rec, from) then return true end
-	if x.f and x.f:Holds(view, rec, from) then return false end
+-- whether c holds, and the record it holds by. One record (or none: by the state alone): that one. A batch (recs[1 ..
+-- k], froms[1 .. k]; view is the state as the whole batch left it; rec, from: its last record): with an edge test the
+-- first record of the batch it holds at, with none the last
+function W.Holds(c, view, rec, from, recs, froms, k)
+	if not (k and k > 1 and c.edge) then return c:Holds(view, rec, from), rec end
+	for i = 1, k do
+		if c:Holds(view, recs[i], froms[i]) then return true, recs[i] end
+	end
+	return false
+end
+
+-- true: the wait's condition holds; false: its fail does; nil: neither. And the record that it is by
+function W.Check(x, view, rec, from, recs, froms, k)
+	local ok, by = W.Holds(x.c, view, rec, from, recs, froms, k)
+	if ok then return true, by end
+	if x.f then
+		ok, by = W.Holds(x.f, view, rec, from, recs, froms, k)
+		if ok then return false, by end
+	end
 end
 
 function W.End(x, ok, rec, timeout)
@@ -237,17 +290,29 @@ function W.Replay(x, since, paths, view)
 	end
 	local ok = W.Check(x, view)
 	if ok ~= nil then return ok end
-	for i = first, last do
+	local recs, froms, i = {}, {}, first
+	while i <= last do                                  -- batch by batch (a record of no batch: by itself)
 		local rec, from = S:At(i)
-		local path = rec.path
-		if refs[path] then
-			if rec.note == nil then
-				local v = rec.to
-				if v == nil then v = S.NONE end
-				view[path] = v
+		local batch, k = rec.batch, 0
+		repeat
+			local path = rec.path
+			if refs[path] then
+				if rec.note == nil then
+					local v = rec.to
+					if v == nil then v = S.NONE end
+					view[path] = v
+				end
+				k = k + 1
+				recs[k], froms[k] = rec, from
 			end
-			ok = W.Check(x, view, rec, from)
-			if ok ~= nil then return ok, rec end
+			i = i + 1
+			if not batch or i > last then break end
+			rec, from = S:At(i)
+		until rec.batch ~= batch
+		if k > 0 then
+			local by
+			ok, by = W.Check(x, view, recs[k], froms[k], recs, froms, k)
+			if ok ~= nil then return ok, by end
 		end
 	end
 end
@@ -285,9 +350,9 @@ function S:Wait(cond, seconds, fn, opts)
 		ok = W.Check(x, view)
 	end
 	if ok ~= nil then return x.id, true, W.End(x, ok, rec) end
-	x.watch = W.Open({ c, f }, "wait " .. x.id, function(w, r, from)
-		local ended = W.Check(x, w.view, r, from)
-		if ended ~= nil then W.End(x, ended, r) end
+	x.watch = W.Open({ c, f }, "wait " .. x.id, function(w, r, from, k)
+		local ended, by = W.Check(x, w.view, r, from, w.recs, w.froms, k)
+		if ended ~= nil then W.End(x, ended, by) end
 	end)
 	ok = W.Check(x, x.watch.view)                       -- (subscribing read what was stale)
 	if ok ~= nil then return x.id, true, W.End(x, ok) end
@@ -344,8 +409,14 @@ function S:Watch(cond, fn, opts)
 	if type(fn) ~= "function" then error("S:Watch(cond, fn, opts): fn is a function", 2) end
 	local x = { kind = "watch", c = c, fn = fn, off = W.Unwatch, holds = false }
 	local token = S.Token(x)
-	x.watch = W.Open({ c }, type(opts) == "table" and opts.who or ("watch " .. token), function(_, rec, from)
-		if not x.dead then W.Level(x, rec, from) end
+	x.watch = W.Open({ c }, type(opts) == "table" and opts.who or ("watch " .. token), function(w, rec, from, k)
+		if x.dead then return end
+		if not (k and k > 1 and c.edge) then return W.Level(x, rec, from) end
+		local recs, froms = w.recs, w.froms                 -- a batch and an edge test: record by record
+		for i = 1, k do
+			if x.dead then break end
+			W.Level(x, recs[i], froms[i])
+		end
 	end)
 	x.holds = c:Holds(x.watch.view)
 	return token, x.holds

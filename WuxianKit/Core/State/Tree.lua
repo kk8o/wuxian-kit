@@ -77,8 +77,11 @@
 --   S.seq, S.epoch              the last number given; the session (time() at load: numbers start again at a reload)
 --
 -- Subscribing:
---   S:On(prefix, fn(rec, from), opts) -> token    each record at or under prefix (or of the cell prefix lies in);
---                               from is the value before. opts.passive: hears what others make recorded only
+--   S:On(prefix, fn(rec, from, more), opts) -> token    each record at or under prefix (or of the cell prefix lies
+--                               in); from is the value before; more: the record is one of a batch (p:Patch) and
+--                               another of that batch is still to be told (to this subscriber or another): the tree
+--                               is as the whole batch left it, so what is judged over several cells is judged when
+--                               more is false. opts.passive: hears what others make recorded only
 --   S:Tick(path, seconds, fn(value)) -> token     a signal, read every seconds while subscribed
 --   S:Lease(prefix, seconds, who) -> seq, token   no callback: the branch is recorded for that long (again: longer;
 --                               0: no longer), for a reader outside
@@ -134,6 +137,7 @@ local S = {
 	ring = { items = {}, froms = {}, head = 1, count = 0 },
 	log = { items = {}, head = 1, n = 0 }, orphan = { dn = 0, dseq = 0, gn = 0, gseq = 0 },
 	queue = { rec = {}, from = {}, subs = {}, n = 0, done = 0 },
+	held = {},                               -- the followers that keep a batch until its last record is told (Wait.lua)
 	scratch = { subs = {}, cells = {}, vals = {} },
 }
 ns.State = S
@@ -348,10 +352,15 @@ function S.Flush()
 		q.done = i
 		local rec, from, subs = q.rec[i], q.from[i], q.subs[i]
 		q.rec[i], q.from[i], q.subs[i] = nil, nil, nil
+		-- more: the next record to tell is of the same batch (a batch's records are queued in a row, all of them
+		-- before any is told)
+		local batch = rec.batch
+		local more = batch ~= nil and i < q.n and q.rec[i + 1].batch == batch
 		for j = 1, #subs do
 			local s = subs[j]
-			if not s.dead then ns.Safe(s.fn, rec, from) end
+			if not s.dead then ns.Safe(s.fn, rec, from, more) end
 		end
+		if not more and S.held[1] then S.Batched() end      -- (the waits and watches that kept a batch judge it: Wait.lua)
 	end
 	S.delivering = false
 	if q.done == q.n then
