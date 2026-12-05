@@ -145,7 +145,7 @@ class Sm(unittest.TestCase):
         self.assertEqual(self.get(s, "S:Get('sm.demo.drive.phase')"), "running")
         # wait: told by kit.state.waited when the run ends
         w = self.get(s, "call('lab.sm.wait', { machine = 'demo.drive', timeout = 30 })")
-        self.assertEqual((sorted(w), self.take(s)), (["seq", "wait"], []))
+        self.assertEqual((sorted(w), w["epoch"], self.take(s)), (["epoch", "seq", "wait"], self.get(s, "S.epoch"), []))
         self.assertIn("demo.drive takes halted, arrived from outside, not jump",
                       self.get(s, "fails(call, 'lab.sm.post', { machine = 'demo.drive', run = 1, event = 'jump' })"))
         self.assertEqual(self.get(s, "call('lab.sm.post', { machine = 'demo.drive', run = 1, event = 'arrived' })"),

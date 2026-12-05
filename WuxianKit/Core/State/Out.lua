@@ -16,7 +16,8 @@
 --                              share the game each pass a who of their own, and one that gives its lease back
 --                              leaves the others' alone (Out.Who: "out:agent:<who>"; no who: "out:agent", shared)
 --   lab.state.wait (See)       { until, timeout?, since?, fail?, who? } -> a wait on a condition (Cond.lua; S:Wait).
---                              Ended as it is asked: { ok, seq, rec?, timeout?, lost? }. Else { wait, seq }, and its
+--                              Ended as it is asked: { ok, seq, rec?, timeout?, lost? }. Else { wait, seq, epoch }
+--                              (epoch: the UI session, as the event's: wait ids start again at a reload), and its
 --                              end is the event kit.state.waited. timeout: 10 s when not given, at most 120. A
 --                              condition that does not read is the capability's error, in Cond.Build's words
 --   kit.state.waited (event)   a wait that a capability began has ended. lab.state.wait's: { wait, ok, seq, epoch,
@@ -314,7 +315,8 @@ function Out.Start(host)
 			.. "since: a seq you read before acting: the records after it count too. timeout: seconds (%d when not given, "
 			.. "at most %d). Ended as you ask (it holds as things are, or held since): answers {ok, seq, rec? (the record "
 			.. "that ended it), timeout?, lost? (records after since were not kept: judged by the state as it is)}. Else "
-			.. "{wait, seq}, and when it ends the event kit.state.waited tells {wait, ok, seq, epoch, rec?, timeout?, lost?} "
+			.. "{wait, seq, epoch}, and when it ends the event kit.state.waited tells {wait, ok, seq, epoch, rec?, timeout?, "
+			.. "lost?}: yours when wait and epoch are those you were answered "
 			.. "(a hint as every event: lab.state.get reads how it is; a UI reload ends a wait without one). A condition "
 			.. "that does not read is refused, with what is wrong and what is next to the path. The cells of the "
 			.. "conditions are recorded while it waits"):format(S.WAIT_DEFAULT, S.WAIT_MOST),
@@ -338,7 +340,7 @@ function Out.Start(host)
 			end, { most = S.WAIT_MOST, since = a.since, fail = fail, who = Out.Who(opts, a.who) })
 			if ended then return Out.Result(r) end
 			later = true
-			return { wait = id, seq = S:Told() }
+			return { wait = id, seq = S:Told(), epoch = S.epoch }
 		end })
 
 	kit:Event("state.waited", { doc = "a wait that lab.state.wait or lab.sm.wait began has ended (a preview: lab modules "

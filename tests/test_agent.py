@@ -209,7 +209,7 @@ class Agent(unittest.TestCase):
         self.assertEqual([i["prev"] for i in items], [0] + [i["seq"] for i in items[:-1]])   # nothing missing between
         self.assertTrue(all(i["by"] == "proposal" and i["source"] == "state" for i in items))
         wait = self.call("lab.sm.wait", {"machine": "demo.walk", "timeout": 60})
-        self.assertEqual(set(wait), {"wait", "seq"})
+        self.assertEqual(set(wait), {"wait", "seq", "epoch"})
         self.assertEqual(self.events("kit.state.waited"), [])
         self.assertEqual(self.call("lab.sm.post", {"machine": "demo.walk", "run": 1, "event": "arrived"}),
                          {"run": 1, "phase": "done"})

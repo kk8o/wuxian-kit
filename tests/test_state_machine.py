@@ -308,7 +308,8 @@ class Definition(Machines):
         cells = self.get(s, "cells('t')")
         self.assertEqual((cells["run"], cells["phase"], cells["end"]["reason"]), (1, "failed", "error"))
         self.assertIn("state a: when.hit: late.n names no cell or signal", cells["end"]["detail"])
-        self.assertEqual(len(self.take(s, "batches")), 1)                           # one batch: the run, failed
+        # two batches, as every run has: the one that starts it (no phase yet), the one that ends it
+        self.assertEqual([b.split("=")[0] for b in self.take(s, "batches")], ["player: t.run", "player: t.end"])
         self.assertEqual(self.get(s, "T:Status().reason"), "error")
         self.do(s, "lp = late:Provide('late', { shape = { n = 'number' } })")       # the branch is there now
         self.assertEqual(self.get(s, "{ T:Start() }"), [2])

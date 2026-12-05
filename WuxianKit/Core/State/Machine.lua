@@ -13,6 +13,11 @@
 --   sm.<ext>.<name>.pub.<key> ...                     what m:Publish wrote
 -- What one event changes is written as one batch (p:Patch): by is the event's name, cause the seq of the record the
 -- event came from (a when, a needs, a WaitFor). The cells of a run stay after it ended, until the next start.
+-- Two batches of every run are promised to those who read the branch (无限工坊's executors tell by them which run a
+-- pub cell is of): the batch that starts it writes run and leaves end with no value (with waiting, beat and every
+-- pub.* of the run before; the phase and the state it starts with, or its own first pub.*, are in it too); the batch
+-- that ends it writes end, with the final phase, and is another batch than the one that started it (a run that ends
+-- as it starts, its conditions not compiling, has the first with no phase, then the second).
 --
 --   local Drive = ext:Machine("drive", {                       -- sm.<ext>.drive; again (a hot reload): replaced
 --       title = L"DRIVE", doc = "...",
@@ -310,7 +315,7 @@ end
 function M.Write(m, by, cause)
 	local map = m.pend
 	if not map then return end
-	m.pend = nil
+	m.pend, m.fresh = nil, nil
 	local def = m.def
 	def.wrote = true
 	local ok, err = pcall(M.p.Patch, M.p, map, by, cause)
@@ -400,6 +405,13 @@ function M.End(m, phase, reason, detail, result, by, cause, e, action)
 	m.ending = true
 	local def = m.def
 	e = e or { name = by, run = m.run }
+	if m.fresh then
+		-- it ends before its first batch was written (its conditions do not compile; a hook of its first states defined
+		-- the machine anew): that batch goes first and by itself, with no phase yet, so that every run has the batch
+		-- that starts it (run written, end gone) and, after it, the batch that ends it (end written)
+		M.Pend(m)[def.sub.phase] = S.NONE
+		M.Write(m, m.by)
+	end
 	if m.sub then M.Leave(m, m.sub, e) end
 	if m.top then M.Leave(m, m.top, e) end
 	M.Unwatch(def)
@@ -612,7 +624,8 @@ function M.Fire(m, e)
 	if not keep then M.Enter(m, outer, e) end
 	local inner = to.parent and to or outer.initial
 	if inner then M.Enter(m, inner, e) end
-	M.Pend(m)[m.def.sub.state] = m.state
+	if m.final then return end                          -- (a hook ended the run by defining its machine anew: its end
+	M.Pend(m)[m.def.sub.state] = m.state                -- was its last batch)
 	M.Write(m, name, e.cause)
 	if not keep then M.Arm(m, outer, e) end
 	if inner then M.Arm(m, inner, e) end
@@ -827,7 +840,7 @@ function M.Started(def, e)
 	if m.dead then return end                           -- (its extension went off, or it was defined anew, meanwhile)
 	local old = def.cur
 	if old and not old.final then M.End(old, "cancelled", "replaced", nil, nil, "restart") end
-	def.cur, M.now, m.start = m, m, e
+	def.cur, M.now, m.start, m.fresh = m, m, e, true
 	local map, sub = M.Pend(m), def.sub
 	map[sub.run] = m.run                                -- the run's first batch: what the run before left goes
 	map[sub["end"]], map[sub.waiting], map[sub.state], map[sub.beat] = S.NONE, S.NONE, S.NONE, S.NONE
@@ -855,7 +868,8 @@ function M.Begin(m, by, cause)
 	M.Enter(m, top, e)
 	local inner = top.initial
 	if inner then M.Enter(m, inner, e) end
-	local map, sub = M.Pend(m), def.sub
+	if m.final then return end                          -- (a hook ended the run by defining its machine anew: its end
+	local map, sub = M.Pend(m), def.sub                 -- was its last batch)
 	map[sub.phase], map[sub.state], map[sub.waiting] = "running", m.state, S.NONE
 	if def.beat then
 		m.beats = 0
@@ -1731,7 +1745,7 @@ function M.Caps(base)
 		{ kind = "See", name = "wait", spec = { title = W"WAIT",
 			args = { machine = "string", run = "number?", timeout = "number?" },
 			doc = ("waits for a machine's run to end (run not given: its current run). Ended already: answers {ended = "
-				.. "true, machine, run, phase, reason, detail?, result?} at once. Else {wait, seq}: when the run ends, or "
+				.. "true, machine, run, phase, reason, detail?, result?} at once. Else {wait, seq, epoch}: when the run ends, or "
 				.. "timeout seconds passed (%d when not given, at most %d), the event kit.state.waited tells {wait, ok, seq, "
 				.. "epoch, timeout?, machine, run, phase?, reason?, detail?, result?} (ok false: the timeout, or another run took "
 				.. "its place). A hint as every event: %sstatus reads how it is. %s"):format(S.WAIT_DEFAULT, S.WAIT_MOST, base,
@@ -1766,7 +1780,7 @@ function M.Caps(base)
 					info.ended = r.ok
 					return info
 				end
-				return { wait = id, seq = S:Told() }
+				return { wait = id, seq = S:Told(), epoch = S.epoch }
 			end } },
 		{ kind = "Keep", name = "post", spec = { title = W"POST",
 			args = { machine = "string", run = "number", event = "string", data = "any?" },

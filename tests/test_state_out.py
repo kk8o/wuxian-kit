@@ -225,7 +225,7 @@ class StateOut(unittest.TestCase):
         self.do(s, "p:Set('n', 1, 'x')")
         idle = self.get(s, "{ Clock:Count(), #S.subs, #S.wants }")
         w = self.get(s, "call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 3 }, who = 'me' }, { source = 'agent' })")
-        self.assertEqual(w, {"wait": w["wait"], "seq": self.get(s, "S.seq")})
+        self.assertEqual(w, {"wait": w["wait"], "seq": self.get(s, "S.seq"), "epoch": self.get(s, "S.epoch")})
         waits = self.get(s, "S:Waits()")
         self.assertEqual((waits[0]["id"], waits[0]["who"], waits[0]["timeout"]), (w["wait"], "out:agent:me", 10))
         self.assertTrue(self.get(s, "p:Cell('n'):Wanted()"))                         # recorded while it waits

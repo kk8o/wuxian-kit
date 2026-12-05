@@ -695,6 +695,105 @@ class S6Kept(Base):
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class Promised(Base):
+    """what 无限工坊 is promised of a machine's cells (its executors tell by it which run a pub cell is of): the batch
+    that starts a run writes run and leaves end with no value; the batch that ends it, another one, writes end with
+    the final phase. And the answers { wait, seq, epoch } of the two wait capabilities"""
+    lab = ("state", "sm")
+
+    RECORD = """
+        batches = {}                                     -- each batch as told: { by, more (as told with its records), cells }
+        S:On("sm.demo", function(rec, from, more)
+            local b = batches[#batches]
+            if not (b and rec.batch and b.batch == rec.batch) then
+                b = { batch = rec.batch or false, by = rec.by, more = "", cells = {} }
+                batches[#batches + 1] = b
+            end
+            b.more = b.more .. (more and "+" or ".")
+            b.cells[rec.path:gsub("^sm%.demo%.", "")] = rec.gone and "gone" or (type(rec.to) == "table" and (rec.to.reason or "table") or rec.to)
+        end)
+        function took()
+            local out = {}
+            for i, b in ipairs(batches) do out[i] = { by = b.by, more = b.more, cells = b.cells } end
+            batches = {}
+            return out
+        end
+    """
+
+    def cells(self, s):
+        return [b["cells"] for b in self.get(s, "took()")]
+
+    def test_the_batch_that_starts_a_run_and_the_batch_that_ends_it(self):
+        s = self.start()
+        self.do(s, self.RECORD + """
+            D = demo:Machine("d", { beat = 1, initial = "a", states = {
+                a = { enter = function(m) m:Publish("keys", { W = true }) end, exit = function(m) m:Publish("keys", {}) end,
+                    on = { fin = { done = "arrived" }, bad = { fail = "timeout" } } } } })
+            run = D:Start()
+        """)
+        got = self.get(s, "took()")
+        self.assertEqual([b["cells"] for b in got], [{"d.run": 1, "d.phase": "running", "d.state": "a", "d.beat": 0, "d.pub.keys": "table"}])
+        self.assertEqual(got[0]["more"], "++++.")                                    # one batch: more until its last record
+        self.do(s, "D:Post(run, 'fin')")
+        self.assertEqual(self.cells(s), [{"d.phase": "done", "d.end": "done", "d.pub.keys": "table"}])
+        # the next run: run written, end gone, with what the run before left, in one batch; its end another batch
+        self.do(s, "run = D:Start() D:Post(run, 'bad')")
+        self.assertEqual(self.cells(s), [
+            {"d.run": 2, "d.end": "gone", "d.phase": "running", "d.pub.keys": "table"},
+            {"d.phase": "failed", "d.end": "timeout", "d.pub.keys": "table"}])
+        # replaced by a restart: the old run's end batch, then the new run's start batch
+        self.do(s, "run = D:Start() took() run = D:Start(nil, nil, true)")
+        self.assertEqual(self.cells(s), [
+            {"d.phase": "cancelled", "d.end": "replaced", "d.pub.keys": "table"},
+            {"d.run": 4, "d.end": "gone", "d.phase": "running", "d.pub.keys": "table"}])
+        self.do(s, "D:Cancel(run) took()")
+
+    def test_a_run_that_ends_as_it_starts_has_both_batches(self):
+        s = self.start()
+        self.do(s, self.RECORD + """
+            B = demo:Machine("b", { initial = "x", states = { x = { when = { boom = { "nowhere.at.all", eq = 1 } },
+                on = { boom = { done = true } } } } })       -- its condition does not compile: each start fails
+            B:Start()
+        """)
+        self.assertEqual(self.cells(s), [{"b.run": 1}, {"b.phase": "failed", "b.end": "error"}])
+        self.do(s, "B:Start()")                              # the same end again: still written, in a batch of its own
+        self.assertEqual(self.cells(s), [{"b.run": 2, "b.end": "gone", "b.phase": "gone"}, {"b.phase": "failed", "b.end": "error"}])
+        # a hook of its first state defines the machine anew: the run ends replaced before its first batch was written
+        self.do(s, """
+            spec = { initial = "x", states = { x = { enter = function(m)
+                if not again then again = true demo:Machine("r", spec) end
+            end } } }
+            R = demo:Machine("r", spec)
+            R:Start()
+        """)
+        self.assertEqual(self.cells(s), [{"r.run": 1}, {"r.phase": "cancelled", "r.end": "replaced"}])
+        # needs not met: the start batch has run and waiting; the end (blocked) is its own batch
+        self.do(s, """
+            N = demo:Machine("n", { needs = { when = { "demo.b", eq = true }, timeout = 1 }, initial = "x", states = { x = {} } })
+            N:Start()
+        """)
+        s.run(1.2)
+        self.assertEqual(self.cells(s), [{"n.run": 1, "n.phase": "waiting", "n.waiting": "table"},
+                                         {"n.phase": "failed", "n.end": "blocked", "n.waiting": "gone"}])
+
+    def test_the_wait_capabilities_answer_the_epoch(self):
+        s = self.start()
+        self.do(s, """
+            W = demo:Machine("w", { initial = "a", states = { a = { on = { fin = { done = true } } } } })
+            W:Start()
+            a = WuxianKit:Call("lab.state.wait", { ["until"] = { path = "demo.n", eq = 77 }, timeout = 5 })
+            b = WuxianKit:Call("lab.sm.wait", { machine = "demo.w", timeout = 5 })
+            heard = {}
+            WuxianKit:On("kit.state.waited", function(_, d) heard[#heard + 1] = { d.wait, d.epoch } end)
+            p:Set("n", 77, "x") W:Post(1, "fin")
+        """)
+        epoch = self.get(s, "S.epoch")
+        self.assertEqual(self.get(s, "{ a, b }"), [{"wait": 1, "seq": self.get(s, "a.seq"), "epoch": epoch},
+                                                   {"wait": 2, "seq": self.get(s, "b.seq"), "epoch": epoch}])
+        self.assertEqual(self.get(s, "heard"), [[1, epoch], [2, epoch]])            # the event's wait and epoch are the answer's
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Smaller(Base):
     """the review's optional items"""
 

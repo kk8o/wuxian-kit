@@ -1524,6 +1524,12 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 
 一次 run 的格留到下一次开始；下一次开始的那一批里，上次的 `end`、`waiting`、`beat` 和所有 `pub.*` 一起清掉。界面重载后 `sm` 是空的，什么都不恢复。
 
+**每次 run 的首尾两批是对外的约定**（无限工坊的执行器靠它分辨 `pub.*` 是哪一次 run 的，改 `Machine.lua` 的写法要知会工坊）：
+
+- **开始那一批**必定写 `run`，并且这一批之后 `end` 没有值（上次有就是一条 `gone`）；这次 run 起始的 `phase`、`state` 和进入时发布的 `pub.*` 也在这一批里。
+- **结束那一批**必定写 `end`，连同终态的 `phase`；它和开始那一批不是同一批。刚开始就结束的 run（条件编译不过等）也是两批：先一批写 `run`、清 `end`（这时 `phase` 没有值），再一批写 `phase` 与 `end`。
+- 一批的记录带同一个 `batch`，订阅者按批收到（`more`），等待与监视按整批判断，所以外面看到的始终是「一批一次变化」。
+
 | 接口 | 作用 |
 |---|---|
 | `Machine:Start(args, by?, restart?)` → run | 正在跑且 `restart` 不为真：`nil, "running"`；`restart = true` 先以 `replaced` 取消旧的。从 Lua 开始不经提案，`by` 默认 `player` |
@@ -1568,7 +1574,7 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 | `lab.state.get` | 读取 | `{ path }` → `{ value, seq }`，格没有值时 `{ none = true, seq }`；`{ prefix, depth? }` → `{ tree, seq }`（`prefix = ""` 是整棵树）。值是拷贝 |
 | `lab.state.changes` | 读取 | `{ since?, prefixes?, epoch? }` → `{ seq, epoch, items, lost?, reset? }`。`epoch` 给了且不是现在的，从 0 读并带 `reset`。它自己不续租 |
 | `lab.state.watch` | 读取 | `{ prefixes, seconds?, who? }` → `{ seq, epoch }`：给调用者取或续外部租约（默认 120 秒，最多 600，0 是退租）。租约期间这一枝在录，记录进事件 `kit.state`。经 WoWBridge 来的调用分不出是谁，几个读者同时在读时各自给一个固定的 `who`，租约就各是各的 |
-| `lab.state.wait` | 读取 | `{ until, timeout?, since?, fail?, who? }`：当场结束答 `{ ok, seq, rec?, timeout?, lost? }`；否则答 `{ wait, seq }`，结束时发事件 `kit.state.waited`。`timeout` 默认 10 秒，最多 120。条件不合格是这个能力的报错，文字即条件校验的原话 |
+| `lab.state.wait` | 读取 | `{ until, timeout?, since?, fail?, who? }`：当场结束答 `{ ok, seq, rec?, timeout?, lost? }`；否则答 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited`（`wait` 与 `epoch` 都对得上才是这一次的：等待编号重载后重数）。`timeout` 默认 10 秒，最多 120。条件不合格是这个能力的报错，文字即条件校验的原话 |
 
 | 能力（模块 `sm`） | 类 | 参数 → 答 |
 |---|---|---|
@@ -1576,7 +1582,7 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 | `lab.sm.status` | 读取 | `{ machine }` → `{ machine, seq, run?, phase?, state?, end?, waiting?, parent?, beat?, pub? }` |
 | `lab.sm.pause`、`lab.sm.cancel` | 存储 | `{ machine, run? }` → `{ run, phase }`，立即生效 |
 | `lab.sm.resume` | 更改 | `{ machine, run? }`，经提案；那一步答 `{ run, phase }` |
-| `lab.sm.wait` | 读取 | `{ machine, run?, timeout? }`：已结束答 `{ ended = true, machine, run, phase, reason, detail?, result? }`；否则 `{ wait, seq }`，结束时发事件 `kit.state.waited` |
+| `lab.sm.wait` | 读取 | `{ machine, run?, timeout? }`：已结束答 `{ ended = true, machine, run, phase, reason, detail?, result? }`；否则 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited` |
 | `lab.sm.post` | 存储 | `{ machine, run, event, data? }` → `{ run, phase }`：本机扩展的程序回报用，只收 `halted` 和机器 `accepts` 里的事件 |
 
 | 事件、来源 | 内容 |

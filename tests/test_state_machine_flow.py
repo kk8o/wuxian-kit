@@ -537,7 +537,8 @@ class Gate(Machines):
         self.assertEqual(self.take(s), [])
         # wait: told when the run ends
         w = self.get(s, "call('wait', { machine = 'demo.drive', timeout = 5 })")
-        self.assertEqual((sorted(w), w["seq"], self.get(s, "waited")), (["seq", "wait"], self.get(s, "S.seq"), None))
+        self.assertEqual((sorted(w), w["seq"], w["epoch"], self.get(s, "waited")),
+                         (["epoch", "seq", "wait"], self.get(s, "S.seq"), self.get(s, "S.epoch"), None))
         self.do(s, "call('post', { machine = 'demo.drive', run = 1, event = 'arrived' })")
         self.assertEqual(self.get(s, "waited"), {"wait": w["wait"], "ok": True, "seq": self.get(s, "S.seq"),
                                                  "machine": "demo.drive", "run": 1, "phase": "done", "reason": "done",
