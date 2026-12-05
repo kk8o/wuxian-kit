@@ -468,8 +468,8 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- cells
 
--- the cell's subscriptions and whether it is recorded, as things are wanted now (S.ver); a new list each time: the
--- queue holds the one a record was written under
+-- the cell's subscriptions and whether it is recorded, as things are wanted now (cell.ver is S.ver while they are: S.Unmatch);
+-- a new list each time: the queue holds the one a record was written under
 function S.Match(cell)
 	local path, dot, subs, n, rec = cell.path, cell.dot, nil, 0, false
 	local all = S.subs
@@ -1054,9 +1054,17 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- what is wanted
 
--- w (a subscription, a tick, a lease, a hold: { prefix, dot, rec }) starts or stops wanting its prefix: the cells'
--- lists are stale (S.ver), the providers it concerns hear of a prefix wanted by its first and no longer by its last,
--- and the stale cells it covers are read
+-- the lists of the cells that prefix covers are stale (cell.subs, cell.rec: S.Match makes them anew at the cell's next
+-- write): the cell it names alone when it names one (nothing lies inside a cell and a cell lies in none: a wait's or
+-- a watch's subscription, made and ended often, leaves every other cell's list as it is), else all of them (S.ver)
+function S.Unmatch(prefix)
+	local cell = S.cells[prefix]
+	if cell then cell.ver = -1 else S.ver = S.ver + 1 end
+end
+
+-- w (a subscription, a tick, a lease, a hold: { prefix, dot, rec }) starts or stops wanting its prefix: the lists of
+-- the cells it covers are stale (S.Unmatch), the providers it concerns hear of a prefix wanted by its first and no
+-- longer by its last, and the stale cells it covers are read
 function S.Want(w, on)
 	local wants = S.wants
 	if on then
@@ -1069,7 +1077,7 @@ function S.Want(w, on)
 			end
 		end
 	end
-	S.ver = S.ver + 1
+	S.Unmatch(w.prefix)
 	for _, prefix in ipairs(S.providerOrder) do
 		local p = S.providers[prefix]
 		local sub = S.Sub(p, w)
@@ -1109,16 +1117,17 @@ function S.Token(x)
 	return S.token
 end
 
-function S:On(prefix, fn, opts)
+-- (who: a word for whoever debugs, as S:Hold's: a wait's or a watch's subscription says whose it is)
+function S:On(prefix, fn, opts, who)
 	local segs, err = S.Segs(prefix)
 	if not segs or type(fn) ~= "function" then
 		error(("S:On(prefix, fn, opts): %s"):format(err or "fn is a function"), 2)
 	end
-	local s = { kind = "on", prefix = prefix, dot = prefix .. ".", fn = fn }
+	local s = { kind = "on", prefix = prefix, dot = prefix .. ".", fn = fn, who = who }
 	if type(opts) == "table" and opts.passive then s.passive = true else s.rec = true end
 	local token = S.Token(s)
 	S.subs[#S.subs + 1] = s
-	S.ver = S.ver + 1
+	S.Unmatch(prefix)
 	if s.rec then S.Want(s, true) end
 	return token
 end
@@ -1189,12 +1198,19 @@ function S:Off(token)
 				break
 			end
 		end
-		S.ver = S.ver + 1
+		S.Unmatch(x.prefix)
 		if x.rec then S.Want(x, false) end
 		return
 	end
 	if x.kind == "lease" then S.leases[x.key] = nil end
 	S.Want(x, false)
+end
+
+-- a tick's sampling stands still (on = false) or goes on; it stays subscribed all the while
+function S:Sample(token, on)
+	local x = S.tokens[token]
+	if not (x and x.kind == "tick") then return end
+	if on then x.timer:Resume() else x.timer:Pause() end
 end
 
 ------------------------------------------------------------------------------------------------------------------------

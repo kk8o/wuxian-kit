@@ -24,6 +24,11 @@
 --       for it). An edge test (changed, note) holds only at its record: fn(true, rec) for each such record, and no
 --       fn(false) after it. S:Off(token) or S:Unwatch(token) ends it. cond may be compiled (Cond.Compile): a machine
 --       compiles its when and needs once and watches them run after run
+--   S:Idle(token, idle) -> holds
+--       a watch stands still (idle = true: nothing is judged, fn is not called, its signals are not sampled; it stays
+--       subscribed, so its cells stay recorded) or goes on (false) as if it had begun now: holds is the truth then,
+--       and fn is not called for it. Nothing is made anew either way: a machine keeps the watches of a state's when
+--       for the run and lets them stand still while the run is in another state. nil: no such watch
 --
 -- While a wait or a watch is under way the cells of its conditions are recorded (it subscribes to them: no S:Hold is
 -- needed beside that) and their signals are sampled every 0.1 s (S.BEAT, S:Tick): a signal's condition is judged at its
@@ -54,10 +59,11 @@ S.W = W
 -- cell path -> the value as of the last record told (S.NONE: none), signal path -> the last sample.
 -- judge(w, rec, from) is called for each record of those cells, and with no record after a sample or a new lookup
 
-function W.Open(conds, who, judge)
+-- view: a table to use for the view (a wait's, read already)
+function W.Open(conds, who, judge, view)
 	S.watchn = S.watchn + 1
-	local w = { n = S.watchn, conds = conds, who = who, judge = judge, view = {}, ons = {}, ticks = {}, seq = S.seq,
-		gen = S.gen, k = 0 }
+	local w = { n = S.watchn, conds = conds, who = who, judge = judge, view = view or {}, ons = {}, ticks = {},
+		seq = S.seq, gen = S.gen, k = 0 }
 	w.hear = function(rec, from, more) W.Heard(w, rec, from, more) end
 	S.watchers[w] = true
 	W.Sync(w)
@@ -77,43 +83,75 @@ function W.Sync(w)
 	w.opening = nil
 end
 
--- the subscriptions and ticks as the conditions ask now: new ones made, those no longer asked for ended
-function W.Bind(w)
-	local paths, signals, list = {}, {}, {}
-	for _, c in ipairs(w.conds) do
-		for _, path in ipairs(c:Paths()) do
-			if not paths[path] then
-				paths[path] = true
-				if not w.ons[path] then list[#list + 1] = path end
+-- whether one of the conditions asks for path (signal: among its signals; else among its cells)
+function W.Asks(conds, path, signal)
+	for i = 1, #conds do
+		local list = signal and conds[i]:Signals() or conds[i]:Paths()
+		for j = 1, #list do
+			if list[j] == path then return true end
+		end
+	end
+	return false
+end
+
+-- the items of a and b that have is without, each once, sorted: nil when there are none, the item itself when it is
+-- one (the usual: a condition on one cell makes no list), else a list
+function W.Lacking(a, b, have)
+	local one, list
+	for _ = 1, 2 do
+		for i = 1, #a do
+			local path = a[i]
+			if not have[path] and path ~= one then
+				if not one then
+					one = path
+				else
+					list = list or { one }
+					local known = false
+					for j = 1, #list do
+						if list[j] == path then known = true end
+					end
+					if not known then list[#list + 1] = path end
+				end
 			end
 		end
-		for _, path in ipairs(c:Signals()) do signals[path] = true end
+		a = b
 	end
-	for path, token in pairs(w.ons) do
-		if not paths[path] then
-			w.ons[path] = nil
-			S:Off(token)
+	if not list then return one end
+	table.sort(list)
+	return list
+end
+
+-- the subscriptions and ticks as the conditions ask now: new ones made (in the order of their paths), those no longer
+-- asked for ended. (A follower has one condition or two: a watch's, a wait's and its fail.)
+function W.Bind(w)
+	local conds, ons, ticks = w.conds, w.ons, w.ticks
+	local c, f = conds[1], conds[2]
+	if w.bound then                                     -- bound before: the conditions were looked up again since
+		for path, token in pairs(ons) do
+			if not W.Asks(conds, path, false) then
+				ons[path] = nil
+				S:Off(token)
+			end
+		end
+		for path, token in pairs(ticks) do
+			if not W.Asks(conds, path, true) then
+				ticks[path] = nil
+				S:Off(token)
+			end
 		end
 	end
-	for path, token in pairs(w.ticks) do
-		if not signals[path] then
-			w.ticks[path] = nil
-			S:Off(token)
-		end
+	w.bound = true
+	local new = W.Lacking(c:Paths(), f and f:Paths() or S.EMPTY, ons)
+	if type(new) == "string" then
+		ons[new] = S:On(new, w.hear, nil, w.who)
+	elseif new then
+		for i = 1, #new do ons[new[i]] = S:On(new[i], w.hear, nil, w.who) end
 	end
-	table.sort(list)
-	for _, path in ipairs(list) do
-		local token = S:On(path, w.hear)
-		S.tokens[token].who = w.who
-		w.ons[path] = token
-	end
-	list = {}
-	for path in pairs(signals) do
-		if not w.ticks[path] and S.signals[path] then list[#list + 1] = path end
-	end
-	table.sort(list)
-	for _, path in ipairs(list) do
-		w.ticks[path] = S:Tick(path, S.BEAT, function(value) W.Ticked(w, path, value) end)
+	new = W.Lacking(c:Signals(), f and f:Signals() or S.EMPTY, ticks)
+	if type(new) == "string" then new = { new } end
+	for i = 1, new and #new or 0 do
+		local path = new[i]
+		if S.signals[path] then ticks[path] = S:Tick(path, S.BEAT, function(value) W.Ticked(w, path, value) end) end
 	end
 end
 
@@ -136,7 +174,7 @@ end
 -- judge(w, rec, from, k): a record was told (k nil), or a batch to its last record (k of its records came to this
 -- follower: w.recs[1 .. k], w.froms[1 .. k]; rec, from: the last of them), or a sample came (no rec)
 function W.Heard(w, rec, from, more)
-	if w.closed or rec.seq <= w.seq then return end      -- (one record may come by two subscriptions)
+	if w.closed or w.idle or rec.seq <= w.seq then return end     -- (one record may come by two subscriptions)
 	w.seq = rec.seq
 	if rec.note == nil then
 		local v = rec.to
@@ -177,7 +215,7 @@ function S.Batched()
 end
 
 function W.Ticked(w, path, value)
-	if w.closed then return end
+	if w.closed or w.idle then return end
 	if value == nil then value = S.NONE end
 	w.view[path] = value
 	w.judge(w, nil, nil)
@@ -185,15 +223,38 @@ end
 
 -- a provider or a signal came, went or was replaced: looked up again, read again, judged again
 function W.Rebind(w)
-	if w.closed or w.opening then return end
+	if w.closed or w.opening or w.idle then return end
 	W.Sync(w)
 	w.judge(w, nil, nil)
+end
+
+-- the follower stands still (on: it hears and judges nothing, its signals are not sampled; its subscriptions stay,
+-- so its cells stay recorded and nothing is made anew when it goes on), or goes on as if it had begun now: looked up
+-- again when a provider changed meanwhile, the view read from the tree; what was written before is no event to it
+function W.Rest(w, on)
+	if w.closed or (w.idle or false) == on then return end
+	for _, token in pairs(w.ticks) do S:Sample(token, not on) end
+	if on then
+		w.idle = true
+		for j = w.k, 1, -1 do w.recs[j], w.froms[j] = nil, nil end
+		w.k = 0
+		return
+	end
+	w.idle = nil
+	if w.gen ~= S.gen then
+		W.Sync(w)
+	else
+		w.opening = true                                -- (reading may read stale cells: their records are no events)
+		W.Seed(w)
+		w.opening = nil
+	end
+	w.seq = S.seq
 end
 
 function W.Regen()
 	local list
 	for w in pairs(S.watchers) do
-		if w.gen ~= S.gen and not w.opening then
+		if w.gen ~= S.gen and not w.opening and not w.idle then
 			list = list or {}
 			list[#list + 1] = w
 		end
@@ -211,9 +272,15 @@ function W.Close(w)
 	if not w or w.closed then return end
 	w.closed, w.k = true, 0
 	S.watchers[w] = nil
-	for _, token in pairs(w.ons) do S:Off(token) end
-	for _, token in pairs(w.ticks) do S:Off(token) end
-	w.ons, w.ticks = {}, {}
+	local ons, ticks = w.ons, w.ticks
+	for path, token in pairs(ons) do
+		ons[path] = nil
+		S:Off(token)
+	end
+	for path, token in pairs(ticks) do
+		ticks[path] = nil
+		S:Off(token)
+	end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -251,28 +318,50 @@ function W.End(x, ok, rec, timeout)
 	return r
 end
 
--- the cells of the wait's conditions (by path), and a view with their signals as they are now. Each cell is read
--- once: one that was stale is read here, not in the middle of a replay
+-- a view with the signals of the wait's conditions as they are now (the wait's follower takes it for its own). Each
+-- cell is read once: one that was stale is read here, not in the middle of a replay
 function W.Ground(x)
-	local paths, seen, view = {}, {}, {}
-	for _, c in ipairs({ x.c, x.f }) do
+	local view, c = {}, x.c
+	for _ = 1, x.f and 2 or 1 do
 		c:Paths()                                       -- (looked up again when a provider changed)
-		for _, leaf in ipairs(c.leaves) do
+		local leaves = c.leaves
+		for i = 1, #leaves do
+			local leaf = leaves[i]
 			local key = leaf.cell
-			if key and not seen[key] then
-				seen[key] = true
+			if key and view[key] == nil then
 				if leaf.kind == "signal" then
 					local v = S.Read(leaf.node, nil, "signal")
 					if v == nil then v = S.NONE end
 					view[key] = v
-				else
-					paths[#paths + 1] = key
-					if not leaf.node.dead then S.Read(leaf.node, nil, "cell") end
+				elseif not leaf.node.dead then
+					S.Read(leaf.node, nil, "cell")
 				end
 			end
 		end
+		c = x.f
 	end
-	return paths, view
+	return view
+end
+
+-- the cells of the wait's conditions, by path (a new list: for S:Lost and a replay)
+function W.Cells(x)
+	local paths, seen, c = {}, {}, x.c
+	for _ = 1, x.f and 2 or 1 do
+		local list = c:Paths()
+		for i = 1, #list do
+			local path = list[i]
+			if not seen[path] then
+				seen[path] = true
+				if S.cells[path] then paths[#paths + 1] = path end
+			end
+		end
+		c = x.f
+	end
+	return paths
+end
+
+function W.Timeout(timer)
+	W.End(timer.x, false, nil, true)
 end
 
 -- the records after since judged as if the wait had begun then: true / false and the record that ended it (none: it
@@ -337,29 +426,46 @@ function S:Wait(cond, seconds, fn, opts)
 	if since and (since < 0 or since > S.seq) then since = nil end     -- (a seq of another session: none)
 	S.waitn = S.waitn + 1
 	local x = { id = S.waitn, c = c, f = f, fn = fn, since = since, seconds = seconds, who = opts.who }
-	local paths, view = W.Ground(x)
+	local view = W.Ground(x)
+	local paths = since and since < S.seq and W.Cells(x)
 	local ok, rec
-	if since and since < S.seq and #paths > 0 then
+	if paths and #paths > 0 then
 		if S:Lost(since, paths) > 0 then
 			x.lost = true
 			ok = W.Check(x, view)
 		else
-			ok, rec = W.Replay(x, since, paths, view)
+			ok, rec = W.Replay(x, since, paths, view)   -- (ended: view is of that moment; not ended: the state as it is)
 		end
 	else
 		ok = W.Check(x, view)
 	end
 	if ok ~= nil then return x.id, true, W.End(x, ok, rec) end
-	x.watch = W.Open({ c, f }, "wait " .. x.id, function(w, r, from, k)
-		local ended, by = W.Check(x, w.view, r, from, w.recs, w.froms, k)
-		if ended ~= nil then W.End(x, ended, by) end
-	end)
-	ok = W.Check(x, x.watch.view)                       -- (subscribing read what was stale)
+	x.watch = W.Open({ c, f }, "wait " .. x.id, W.Waited, view)
+	x.watch.x = x
+	ok = W.Check(x, view)                               -- (subscribing read what was stale)
 	if ok ~= nil then return x.id, true, W.End(x, ok) end
 	S.waits[x.id] = x
 	x.started = Clock:Now()
-	if seconds < math.huge then x.timer = Clock:After(seconds, function() W.End(x, false, nil, true) end) end
+	if seconds < math.huge then
+		x.timer = Clock:After(seconds, W.Timeout)
+		x.timer.x = x
+	end
 	return x.id, false
+end
+
+-- a wait's follower judges (a record, a batch, a sample: W.Heard)
+function W.Waited(w, rec, from, k)
+	local x = w.x
+	if not x then return end                            -- (told while it was being made: S:Wait looks once it is)
+	local ended, by = W.Check(x, w.view, rec, from, w.recs, w.froms, k)
+	if ended ~= nil then W.End(x, ended, by) end
+end
+
+-- a wait's timeout stands still (on) or goes on (a machine's run is paused)
+function S:PauseWait(id, on)
+	local x = S.waits[id]
+	if not (x and x.timer) then return end
+	if on then x.timer:Pause() else x.timer:Resume() end
 end
 
 function S:Unwait(id)
@@ -425,4 +531,14 @@ end
 function S:Unwatch(token)
 	local x = S.tokens[token]
 	if x and x.kind == "watch" then S:Off(token) end
+end
+
+function S:Idle(token, idle)
+	local x = S.tokens[token]
+	if not x or x.kind ~= "watch" then return nil end
+	local w = x.watch
+	W.Rest(w, idle and true or false)
+	if idle then return false end
+	x.holds = x.c:Holds(w.view)
+	return x.holds
 end

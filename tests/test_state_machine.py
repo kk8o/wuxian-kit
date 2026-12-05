@@ -377,7 +377,9 @@ class Events(Machines):
                 b = { when = { stuck = { "demo.moving", eq = false } },
                     on = { stuck = { to = "a", action = function(m, ev) note("b stuck " .. tostring(ev.cause)) end } } },
             } })
-            watching = function() local n = 0 for _ in pairs(S.watchers) do n = n + 1 end return n end
+            -- the watches that judge now; kept(): all there are (those of the states the run is not in stand still)
+            watching = function() local n = 0 for w in pairs(S.watchers) do if not w.idle then n = n + 1 end end return n end
+            kept = function() local n = 0 for _ in pairs(S.watchers) do n = n + 1 end return n end
             p:Set("moving", true, "x")
             T:Start()
             record()
@@ -390,8 +392,8 @@ class Events(Machines):
         self.assertEqual(self.take(s), [f"stuck {seq + 2}", f"said {seq + 3}"])
         # true as the state is entered: posted at once (no record: no cause), and the transition's batch has the cause
         self.do(s, "T:Post(1, 'go')")
-        self.assertEqual((self.take(s), self.get(s, "cells('t').state"), self.get(s, "watching()")),
-                         (["b stuck nil", "stuck nil"], "a", 2))
+        self.assertEqual((self.take(s), self.get(s, "cells('t').state"), self.get(s, "watching()"), self.get(s, "kept()")),
+                         (["b stuck nil", "stuck nil"], "a", 2, 3))                 # b's is kept for the run, standing still
         self.assertEqual(self.take(s, "batches"), ["go: t.state=b", "stuck: t.state=a"])
         self.do(s, "p:Set('moving', true, 'x') T:Post(1, 'go') p:Set('moving', false, 'MOVE')")
         seq = self.get(s, "S.seq")
@@ -399,7 +401,7 @@ class Events(Machines):
         self.assertEqual((self.take(s, "batches"), self.get(s, "causes[#causes]")),
                          (["go: t.state=b", "stuck: t.state=a"], seq - 1))
         self.do(s, "T:Cancel() p:Set('moving', true, 'x') p:Set('moving', false, 'x')")
-        self.assertEqual((self.take(s), self.get(s, "watching()")), ([], 0))        # ended: nothing is watched
+        self.assertEqual((self.take(s), self.get(s, "kept()")), ([], 0))            # ended: nothing is watched
 
     def test_the_mailbox_handles_one_event_at_a_time(self):
         s = self.start()

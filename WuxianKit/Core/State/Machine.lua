@@ -385,6 +385,7 @@ function M.End(m, phase, reason, detail, result, by, cause, e, action)
 	e = e or { name = by, run = m.run }
 	if m.sub then M.Leave(m, m.sub, e) end
 	if m.top then M.Leave(m, m.top, e) end
+	M.Unwatch(def)
 	if action then M.Hook(m, action, e) end
 	if phase == "cancelled" and def.spec.cancel then M.Hook(m, def.spec.cancel, e) end
 	M.Unneed(m)
@@ -423,7 +424,7 @@ function M.ChildEnded(parent, m, info)
 	for _, sc in ipairs({ parent.scSub or false, parent.scTop or false }) do
 		if sc and sc.live and sc.co and entry and sc.await == entry then
 			sc.await = nil
-			M.Push({ def = parent.def, run = parent.run, int = "wake", sc = sc, co = sc.co, tick = sc.tick, value = info })
+			M.Push(M.Waking(parent, sc, sc.co, sc.tick, info))
 		end
 	end
 end
@@ -486,9 +487,14 @@ function M.Arm(m, st, e)
 		end
 		timer.mrun = m.run
 	end
-	for i, w in ipairs(st.when) do
-		local token, holds = S:Watch(w.c, w.fn, sc.who)
-		sc.watches[i] = token
+	local watches = sc.watches                          -- (kept for the run: made the first time the state is entered,
+	for i, w in ipairs(st.when) do                      -- standing still while the run is in another state)
+		local token = watches[i]
+		local holds = token and S:Idle(token, false)
+		if holds == nil then
+			token, holds = S:Watch(w.c, w.fn, sc.who)
+			watches[i] = token
+		end
 		if holds then                                    -- true as the state is entered
 			M.Push({ def = def, run = m.run, name = w.name, sc = sc, n = sc.n })
 		end
@@ -505,10 +511,7 @@ function M.Disarm(sc)
 	for _, t in ipairs(sc.st.timers) do
 		if t.timer then t.timer:Cancel() end
 	end
-	for i = #sc.watches, 1, -1 do
-		S:Off(sc.watches[i])
-		sc.watches[i] = nil
-	end
+	for i = 1, #sc.watches do S:Idle(sc.watches[i], true) end     -- (ended with the run: M.Unwatch)
 	sc.co, sc.await = nil, nil                          -- the activity is dropped where it waits
 	if sc.wait then sc.wait:Cancel() end
 	if sc.waitid then
@@ -520,6 +523,19 @@ function M.Disarm(sc)
 	if pid then                                         -- the proposal nobody answered is taken back
 		sc.proposal, M.confirms[pid] = nil, nil
 		pcall(ns.Act, "decline", pid)
+	end
+end
+
+-- the run is over: the watches its states kept for it end
+function M.Unwatch(def)
+	local list = def.list
+	for i = 1, #list do
+		local sc = list[i].sc
+		local watches = sc and sc.watches
+		for j = watches and #watches or 0, 1, -1 do
+			S:Off(watches[j])
+			watches[j] = nil
+		end
 	end
 end
 
@@ -615,12 +631,22 @@ function M.Acting(m, what)
 	return sc
 end
 
+-- the event that wakes a scope's activity: one table for the scope, used again each time (an activity waits for one
+-- thing at a time; one posted twice is handled once: the second finds another tick)
+function M.Waking(m, sc, co, tick, value, cause)
+	local e = sc.wev
+	if not e then
+		e = { int = "wake", sc = sc }
+		sc.wev = e
+	end
+	e.def, e.run, e.co, e.tick, e.value, e.cause = m.def, m.run, co, tick, value, cause
+	return e
+end
+
 function M.Woke(timer)
 	local sc = timer.msc
 	local m = sc.m
-	if sc.live and sc.co and m then
-		M.Push({ def = m.def, run = m.run, int = "wake", sc = sc, co = sc.co, tick = sc.tick })
-	end
+	if sc.live and sc.co and m then M.Push(M.Waking(m, sc, sc.co, sc.tick)) end
 end
 
 function Run:Wait(seconds)
@@ -646,8 +672,7 @@ function Run:WaitFor(cond, seconds)
 	local id, ended, result = S:Wait(c, seconds or math.huge, function(r)
 		if not waiting then return end                  -- (ended at once: the result is returned)
 		if sc.waitid == r.id then sc.waitid = nil end
-		M.Push({ def = m.def, run = m.run, int = "wake", sc = sc, co = co, tick = tick, value = r,
-			cause = r.rec and r.rec.seq or nil })
+		M.Push(M.Waking(m, sc, co, tick, r, r.rec and r.rec.seq or nil))
 	end, sc.who)
 	if ended then return result end
 	waiting, sc.waitid = true, id
@@ -937,8 +962,7 @@ function M.Freeze(m, on)
 				if t.timer then t.timer[how](t.timer) end
 			end
 			if sc.wait then sc.wait[how](sc.wait) end
-			local wait = sc.waitid and S.waits[sc.waitid]
-			if wait and wait.timer then wait.timer[how](wait.timer) end
+			if sc.waitid then S:PauseWait(sc.waitid, on) end
 		end
 	end
 	local def = m.def

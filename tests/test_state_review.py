@@ -458,6 +458,72 @@ class S2Owned(Base):
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class S6Kept(Base):
+    """a machine keeps the watches of its states' when for the run: entering a state again makes nothing anew"""
+
+    def test_the_watches_of_a_state_are_kept_for_the_run(self):
+        s = self.start()
+        self.do(s, """
+            reads = 0
+            p:Signal("facing", { read = function() reads = reads + 1 return 1 end })
+            Mx = demo:Machine("mx", { initial = "a", states = {
+                a = { when = { odd = { "demo.b", eq = true }, turned = { "demo.facing", gt = 2 } },
+                    on = { odd = function(m, ev) say("odd", ev.cause ~= nil) end, turned = function() end, go = "b" } },
+                b = { when = { big = { "demo.n", gt = 10 } }, on = { big = function() say("big") end, go = "a" } } } })
+            run = Mx:Start()
+            Mx:Post(run, "go") Mx:Post(run, "go")            -- each state entered once
+            made, tokens, ver = S.watchn, S.token, S.ver
+            for i = 1, 50 do Mx:Post(run, "go") Mx:Post(run, "go") end
+        """)
+        self.assertEqual(self.get(s, "{ S.watchn - made, S.token - tokens, S.ver - ver }"), [0, 0, 0])
+        # the state the run is not in: its when stands still (no event, its signal not sampled), its cells stay recorded
+        self.do(s, "Mx:Post(run, 'go') reads = 0 p:Set('b', true, 'x')")
+        s.run(1)
+        self.assertEqual((self.said(s), self.get(s, "reads"), self.get(s, "p:Cell('b'):Wanted()")), ([], 0, True))
+        self.do(s, "p:Set('n', 11, 'x')")
+        self.assertEqual(self.said(s), ["big"])
+        # entered again: true as it is entered (no record: no cause), then by each record
+        self.do(s, "Mx:Post(run, 'go')")
+        self.assertEqual(self.said(s), ["odd false"])
+        s.run(0.5)
+        self.assertGreaterEqual(self.get(s, "reads"), 4)                            # its signal is sampled again
+        self.do(s, "p:Set('n', 12, 'x') p:Set('b', false, 'x') p:Set('b', true, 'x')")
+        self.assertEqual(self.said(s), ["odd true"])
+        # what was written while it stood still is no event to it
+        self.do(s, "p:Set('n', 1, 'x') Mx:Post(run, 'go') p:Set('b', false, 'x') p:Set('b', true, 'x') p:Set('b', false, 'x') "
+                   "Mx:Post(run, 'go') p:Set('n', 20, 'x')")
+        self.assertEqual(self.said(s), [])
+        # the run ends: nothing is watched, nothing wanted for it
+        self.do(s, "Mx:Cancel(run) reads = 0")
+        s.run(0.5)
+        self.assertEqual(self.get(s, "{ next(S.watchers) == nil, #S.subs, #S.wants, p:Wanted(), reads }"), [True, 0, 0, False, 0])
+        self.do(s, "run = Mx:Start() p:Set('b', true, 'x')")                        # the next run makes its own
+        self.assertEqual(self.said(s), ["odd true"])
+
+    def test_a_subscription_to_one_cell_leaves_the_other_cells_lists(self):
+        s = self.start()
+        self.do(s, """
+            S:On("demo.s", function() end)
+            p:Set("s", "a", "x") p:Set("n", 1, "x")
+            list, ver = p:Cell("s").subs, S.ver
+            for i = 1, 20 do
+                local id = S:Wait({ "demo.n", eq = -1 }, 5)
+                p:Set("n", i + 1, "x") p:Set("s", "b" .. i, "x")
+                S:Unwait(id)
+            end
+            heard = 0
+            local t = S:On("demo.n", function() heard = heard + 1 end)
+            p:Set("n", 100, "x")
+            S:Off(t)
+            p:Set("n", 101, "x")
+        """)
+        self.assertEqual(self.get(s, "{ S.ver == ver, p:Cell('s').subs == list, heard, p:Cell('n'):Wanted() }"),
+                         [True, True, 1, False])
+        self.do(s, "h = S:Hold('demo', 'x')")                                       # a branch: every cell's list is made anew
+        self.assertEqual(self.get(s, "{ S.ver > ver, p:Cell('n'):Wanted() }"), [True, True])
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Smaller(Base):
     """the review's optional items"""
 
