@@ -232,6 +232,25 @@ class Proposed(Machines):
         s.g("__combat")(False)
         self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('drive').phase")), ("done", "running"))
 
+    def test_in_combat_a_confirmation_runs_at_once(self):
+        """the start waits for the end of combat; a running machine's confirmation does not (it changes nothing in the
+        game)"""
+        s = self.start()
+        self.do(s, """
+            B = demo:Machine("buy", { title = "Buying", initial = "look", states = {
+                look = { on = { found = "ask" } },
+                ask = { confirm = { title = "Buy it" }, on = { confirmed = "pay" } },
+                pay = { on = { fin = { done = true } } },
+            } })
+            function last() local list = WuxianKit:Proposals() return list[#list] end
+            function state(id) return WuxianKit:Proposal(id).state end
+            B:Start() B:Post(1, "found")
+        """)
+        s.g("__combat")(True)
+        self.do(s, "id = last().id NS.Act('run', id)")
+        self.assertEqual((self.get(s, "state(id)"), self.get(s, "cells('buy').state")), ("done", "pay"))
+        s.g("__combat")(False)
+
     def test_a_state_that_asks_the_player(self):
         s = self.start()
         self.assertEqual(self.get(s, "WuxianKit:Capability('kit.sm.confirm')"), None)    # none until a machine asks

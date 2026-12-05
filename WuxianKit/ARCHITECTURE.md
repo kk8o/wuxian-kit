@@ -1559,7 +1559,7 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 确认：
 
 - **开始**：写了 `confirm` 或 `args` 的机器有能力 `<扩展>.<名字>.start`（更改类，经提案；参数是机器的 `args` 加 `restart`）。提案「已执行」只表示机器开始了，那一步答 `{ run }`，跑没跑完看树。撤销这个提案等于取消那次 run；它已结束或已换成下一次时撤销失败，提示「这次运行已结束，无法撤销」。战斗中照提案的规矩排队。这些能力只在实验室模块 `sm` 开着时存在。
-- **运行中**：状态写 `confirm = { title, category?, ttl? }`，进入时核心提一步 `kit.sm.confirm { machine, run, state }`，机器在原状态等；结果作为事件 `confirmed`、`declined`、`expired` 回来，没写后两个的 `on` 时分别以同名原因失败。离开这个状态时没回答的提案收回。
+- **运行中**：状态写 `confirm = { title, category?, ttl? }`，进入时核心提一步 `kit.sm.confirm { machine, run, state }`，机器在原状态等；结果作为事件 `confirmed`、`declined`、`expired` 回来，没写后两个的 `on` 时分别以同名原因失败。离开这个状态时没回答的提案收回。它在战斗中也立即生效（开始能力照旧等脱战）：确认本身不改游戏，战斗中要不要继续由机器自己判断。
 - **类别**：两处的 `category` 都是机器所属扩展自己的免确认类别（`<扩展>.<类别>`，`ext:Scope` 声明的那个），所以玩家勾了它，开始和途中都不再问。运行中的确认不写 `category` 时类别是 `kit.sm.<扩展>.<名字>`，窗口里没有这一项，每次都要点。
 - `kit.sm.confirm` 不在实验室的门后面：它只由核心提，而且只有定义了带 `confirm` 状态的机器才登记。
 

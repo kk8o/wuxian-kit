@@ -1557,7 +1557,9 @@ function M.ConfirmCap()
 		args = { machine = "string", run = "number", state = "string" },
 		doc = "the core proposes this by itself, not an agent: a machine reached a state that asks the player before it "
 			.. "goes on ({machine, run, state}). When the proposal runs the machine gets the event confirmed; declined or "
-			.. "expired, those events. Refused unless that run waits in that state",
+			.. "expired, those events. Refused unless that run waits in that state. It runs in combat too (it changes "
+			.. "nothing in the game: whether to go on in a fight is the machine's own rule)",
+		combat = true,                                  -- (the start waits for the end of combat, as any Do)
 		-- the machine's extension's own category, <ext>.<category>, as its start capability's (ns.ScopeOf takes the
 		-- extension as a second answer from the core's capabilities); with none: kit.sm.<ext>.<name>
 		scope = function(_, a)
