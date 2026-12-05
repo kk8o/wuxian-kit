@@ -27,14 +27,21 @@
 --           hover = { type = "table", settle = 0.15 },  -- written once it has stayed 0.15 s
 --           message = "note",                           -- takes notes only
 --       },
---       on = function(ext, sub, path) end,              -- a prefix of the branch is wanted, by the first who wants it
---       off = function(ext, sub, path) end,             -- and no longer, by the last (sub "": the whole branch)
+--       on = function(ext, sub, path, p) end,           -- a prefix of the branch is wanted, by the first who wants it
+--       off = function(ext, sub, path, p, why) end,     -- and no longer (sub "": the whole branch; p: the provider)
+--       read = function(ext, cell, p) end,              -- optional: a reader named a cell that was not there yet
 --       same = function(a, b, sub) end,                 -- optional: whether two tables are the same value
 --   })
+--   off's why: "unwanted" (the last who wanted it is gone), or the branch itself goes while it is still wanted: "off"
+--   (its extension went off), "reload" (provided again: this is the old spec's off), "gone" (taken back): the words
+--   that are the by of the records the values go with.
+--   read: S:Get, a condition, a snapshot of one cell or anything else that looks a path up (S.Resolve) made a cell
+--   the shape declares and the provider never touched. The tree asks nobody for a value: a provider whose cells are
+--   read on demand marks the new one stale here (cell:Stale), or writes it.
 --   Types: string, number, boolean, table, any, note. No cell may lie inside another. One provider for a prefix: an
 --   extension that provides a prefix again replaces its own (as a hot reload does): the old spec's off, every value of
 --   the branch gone, the cells the new shape no longer has dead, then the new spec's on; the provider and the cells it
---   still has are the same objects. Another extension's prefix, or one above or below a prefix provided, is an error.
+--   still has are the same objects. A prefix above or below one provided is an error.
 --   Whose a branch is goes by its first segment: kit, sm and lab are the core's (the extension kit), ui is the guide's
 --   (the extension guide), any other is the extension's of that id; a branch that is not the extension's own to
 --   provide is an error.
@@ -91,7 +98,8 @@
 --
 -- For the parts built on it (conditions, waits, machines):
 --   S.Resolve(path) -> node, rest, kind    kind "cell" or "signal"; rest: the segments inside the value, or nil. A
---                               cell declared and not written yet is made. nil, why when the path names neither
+--                               cell declared and not written yet is made (the provider's read hears of it). nil,
+--                               why when the path names neither
 --   S.Read(node, rest, kind)    the value there now
 --   S:Shape(path) -> { kind, type, settle?, cell, rest?, branch }   what the shape says of it; nil, why
 --   S:Count(), S:At(i) -> rec, from    the ring, 1 the oldest; S:Place(since): the place of the first record after
@@ -834,7 +842,7 @@ function S.Sub(p, w)
 	if prefix:find(p.dot, 1, true) == 1 then return prefix:sub(#p.dot + 1) end
 end
 
--- the spec's on for what is wanted of p's branch, once its extension is on; S.Unhook: its off
+-- the spec's on for what is wanted of p's branch, once its extension is on; S.Unhook: its off (the branch goes)
 function S.Hook(p)
 	if p.hooked or p.gone or not p.ext.active then return end
 	p.hooked = true
@@ -843,10 +851,11 @@ function S.Hook(p)
 	local subs = {}
 	for sub in pairs(p.wanted) do subs[#subs + 1] = sub end
 	table.sort(subs)
-	for _, sub in ipairs(subs) do ns.Safe(on, p.ext, sub, sub == "" and p.prefix or p.dot .. sub) end
+	for _, sub in ipairs(subs) do ns.Safe(on, p.ext, sub, sub == "" and p.prefix or p.dot .. sub, p) end
 end
 
-function S.Unhook(p)
+-- why: "off", "reload" or "gone" (the branch goes while these are still wanted)
+function S.Unhook(p, why)
 	if not p.hooked then return end
 	p.hooked = false
 	local off = p.spec.off
@@ -854,7 +863,7 @@ function S.Unhook(p)
 	local subs = {}
 	for sub in pairs(p.wanted) do subs[#subs + 1] = sub end
 	table.sort(subs)
-	for _, sub in ipairs(subs) do ns.Safe(off, p.ext, sub, sub == "" and p.prefix or p.dot .. sub) end
+	for _, sub in ipairs(subs) do ns.Safe(off, p.ext, sub, sub == "" and p.prefix or p.dot .. sub, p, why) end
 end
 
 -- every value of p's branch gone (recorded as one batch where it is recorded), nothing waiting to settle, nothing
@@ -901,7 +910,7 @@ function S.Bury(cell)
 end
 
 function S.Withdraw(p)
-	S.Unhook(p)
+	S.Unhook(p, "gone")
 	S.Clear(p, "gone")
 	for _, cell in pairs(p.cells) do S.Bury(cell) end
 	for _, sig in pairs(p.signals) do S.signals[sig.path] = nil end
@@ -930,10 +939,7 @@ function ns.Extension:Provide(prefix, spec)
 			and ("%s is extension %s's (kit, sm and lab are the core's, ui the guide's)"):format(root, S.ROOTS[root])
 			or ("%s is the root of the extension of that id"):format(root), self.id, self.id), 2)
 	end
-	local p = S.providers[prefix]
-	if p and p.ext ~= self then
-		error(("%s: the state branch %s is extension %s's"):format(self.id, prefix, p.ext.id), 2)
-	end
+	local p = S.providers[prefix]                        -- (its own, by the check above: one extension for an id)
 	if not p then
 		local dot = prefix .. "."
 		for other, q in pairs(S.providers) do
@@ -948,7 +954,7 @@ function ns.Extension:Provide(prefix, spec)
 		return
 	end
 	if type(spec) ~= "table" then error(("%s: ext:Provide(prefix, spec): spec is a table"):format(self.id), 2) end
-	for _, k in ipairs({ "on", "off", "same" }) do
+	for _, k in ipairs({ "on", "off", "read", "same" }) do
 		if spec[k] ~= nil and type(spec[k]) ~= "function" then
 			error(("%s: the state branch %s's %s is a function"):format(self.id, prefix, k), 2)
 		end
@@ -957,7 +963,7 @@ function ns.Extension:Provide(prefix, spec)
 	decls, err = S.Decls(spec.shape, #segs)
 	if not decls then error(("%s: the state branch %s's %s"):format(self.id, prefix, err), 2) end
 	if p then                                           -- again (a hot reload): the same provider, empty, the new spec
-		S.Unhook(p)
+		S.Unhook(p, "reload")
 		S.Clear(p, "reload")
 		p.spec, p.decls = spec, decls
 		for sub, cell in pairs(p.cells) do
@@ -993,7 +999,7 @@ function ns.StateLive(ext)
 			if ext.active then
 				S.Hook(p)
 			else
-				S.Unhook(p)
+				S.Unhook(p, "off")
 				S.Clear(p, "off")
 				any = true
 			end
@@ -1028,11 +1034,13 @@ function S.Want(w, on)
 			local n = p.wanted[sub]
 			if on then
 				p.wanted[sub] = (n or 0) + 1
-				if not n and p.hooked and p.spec.on then ns.Safe(p.spec.on, p.ext, sub, sub == "" and prefix or p.dot .. sub) end
+				if not n and p.hooked and p.spec.on then
+					ns.Safe(p.spec.on, p.ext, sub, sub == "" and prefix or p.dot .. sub, p)
+				end
 			elseif n then
 				p.wanted[sub] = n > 1 and n - 1 or nil
 				if n == 1 and p.hooked and p.spec.off then
-					ns.Safe(p.spec.off, p.ext, sub, sub == "" and prefix or p.dot .. sub)
+					ns.Safe(p.spec.off, p.ext, sub, sub == "" and prefix or p.dot .. sub, p, "unwanted")
 				end
 			end
 		end
@@ -1183,8 +1191,13 @@ function S.Resolve(path)
 	end
 	local d = S.Decl(p.decls, segs, at + 1, false)
 	if not d then return nil, ("%s is not in the shape of the state branch %s"):format(path, p.prefix) end
-	cell, err = S.CellOf(p, table.concat(segs, ".", at + 1, at + d.n))
-	if not cell then return nil, err end
+	sub = table.concat(segs, ".", at + 1, at + d.n)
+	cell = p.cells[sub]
+	if not cell then                                    -- made by this reader: the provider hears of it (its read)
+		cell, err = S.CellOf(p, sub)
+		if not cell then return nil, err end
+		if p.spec.read and p.ext.active then ns.Safe(p.spec.read, p.ext, cell, p) end
+	end
 	return cell, S.Rest(segs, at + d.n + 1), "cell"
 end
 

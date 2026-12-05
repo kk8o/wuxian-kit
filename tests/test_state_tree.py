@@ -492,6 +492,70 @@ class StateTree(unittest.TestCase):
                    "x:Provide('x.late', { shape = { n = 'number' }, on = function(_, sub) late[#late + 1] = sub end })")
         self.assertEqual(self.get(s, "late"), ["n"])
 
+    def test_the_hooks_get_the_provider_and_off_says_why(self):
+        """on and off get the provider itself (on may run before Provide has answered), and off the reason: the last
+        who wanted it is gone (unwanted), or the branch goes while it is wanted (off, reload, gone)"""
+        s = self.start()
+        self.do(s, """
+            calls = {}
+            function spec(tag)
+                return { shape = { n = "number", ["w.*.open"] = "boolean" },
+                    on = function(ext, sub, path, prov)
+                        calls[#calls + 1] = tag .. " on " .. sub .. " " .. tostring(prov == S.providers["x.h"]) .. " " .. ext.id
+                        prov:Set("n", 1, "seed")                               -- usable at once, also inside Provide
+                    end,
+                    off = function(ext, sub, path, prov, why)
+                        calls[#calls + 1] = tag .. " off " .. sub .. " " .. tostring(why) .. " " .. tostring(prov == S.providers["x.h"] or prov.gone == true)
+                    end }
+            end
+            a = hear("x.h")                                                    -- wanted before it is provided
+            q = x:Provide("x.h", spec("one"))
+        """)
+        self.assertEqual(self.take(s, "calls"), ["one on  true x"])                 # in Provide, with the provider
+        self.assertEqual(self.get(s, "S:Get('x.h.n')"), 1)
+        self.do(s, "b = hear('x.h.w') S:Off(b)")
+        self.assertEqual(self.take(s, "calls"), ["one on w true x", "one off w unwanted true"])
+        self.do(s, "x:Provide('x.h', spec('two'))")                                 # a hot reload: the old spec's off
+        self.assertEqual(self.take(s, "calls"), ["one off  reload true", "two on  true x"])
+        self.do(s, "NS.Switch('x', false)")
+        self.assertEqual(self.take(s, "calls"), ["two off  off true"])
+        self.do(s, "NS.Switch('x', true)")
+        self.assertEqual(self.take(s, "calls"), ["two on  true x"])
+        self.do(s, "x:Provide('x.h', nil)")                                         # taken back
+        self.assertEqual(self.take(s, "calls"), ["two off  gone true"])
+        self.do(s, "S:Off(a)")
+        self.assertEqual(self.take(s, "calls"), [])
+
+    def test_a_cell_a_reader_made_is_told_to_the_provider(self):
+        """the spec's read: a reader named a cell the shape declares and the provider never touched; the provider may
+        mark it stale, and the read then asks it"""
+        s = self.start()
+        self.do(s, """
+            made, world = {}, { Mail = true }
+            q = x:Provide("x.r", { shape = { ["w.*.open"] = "boolean", n = "number" },
+                read = function(ext, cell, prov)
+                    made[#made + 1] = cell.sub .. " " .. tostring(prov == q) .. " " .. ext.id
+                    local name = cell.sub:match("^w%.(.+)%.open$")
+                    if name then cell:Stale(function() return world[name] end, "read") end
+                end })
+            own = q:Cell("w.Own.open")                                         -- the provider's own: not told
+        """)
+        self.assertEqual(self.take(s, "made"), [])
+        self.assertIs(self.get(s, "S:Get('x.r.w.Mail.open')"), True)                # made by the read, and read
+        self.assertEqual(self.take(s, "made"), ["w.Mail.open true x"])
+        self.do(s, "world.Mail = nil")
+        self.assertIs(self.get(s, "S:Get('x.r.w.Mail.open')"), True)                # there now: asked no more (not stale)
+        self.assertEqual(self.take(s, "made"), [])
+        self.assertIsNone(self.get(s, "S:Get('x.r.w.Bank.open')"))
+        self.assertTrue(self.get(s, "S:Shape('x.r.n') ~= nil and S:Cell('x.r.w.Shop.open') ~= nil"))
+        self.assertEqual(self.take(s, "made"), ["w.Bank.open true x", "n true x", "w.Shop.open true x"])
+        self.assertIsNone(self.get(s, "S:Get('x.r.zzz')"))                          # not in the shape: nothing made
+        self.assertEqual(self.take(s, "made"), [])
+        self.do(s, "NS.Switch('x', false) S:Get('x.r.w.Off.open')")                 # its extension off: not asked
+        self.assertEqual(self.take(s, "made"), [])
+        self.do(s, "NS.Switch('x', true)")
+        self.assertIn("read is a function", self.get(s, "fails(x.Provide, x, 'x.bad', { shape = {}, read = 1 })"))
+
     # ------------------------------------------------------------------------------------------------ telling
 
     def test_a_write_is_at_once_and_the_telling_queued(self):

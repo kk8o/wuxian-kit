@@ -275,11 +275,13 @@ class StateFeed(unittest.TestCase):
         # a window's own choice has no event: read with the rest (once a frame), as guide.state reads it
         self.do(s, "T:Window('LooseFrame', {}) T:Panel('LooseFrame', function() return { page = __page } end) "
                    "__page = 1 LooseFrame:Show() SpecialFrame:Show()")
-        # (the limit of reading at rest: a window the bridge has no cell of yet, asked by its own path, has no value
-        # until the branch is read or wanted; who must be sure wants the path first)
-        self.assertIsNone(self.get(s, "S:Get('ui.window.SpecialFrame.open')"))
-        self.assertEqual(self.ui(s, "ui.window")["LooseFrame"]["state"], {"page": 1})
+        # a window the bridge has no cell of yet, asked by its own path: the tree tells the provider of the cell the
+        # reader made (the spec's read), and it is read as the others
+        self.assertFalse(self.get(s, "S.cells['ui.window.SpecialFrame.open'] ~= nil"))
         self.assertIs(self.get(s, "S:Get('ui.window.SpecialFrame.open')"), True)
+        self.assertIs(self.get(s, "S:Get('ui.window.SpecialFrame.esc')"), True)
+        self.assertIsNone(self.get(s, "S:Get('ui.window.NoSuchFrame.open')"))
+        self.assertEqual(self.ui(s, "ui.window")["LooseFrame"]["state"], {"page": 1})
         self.do(s, "__page = 2")
         s.run(0.05)
         self.assertEqual(self.get(s, "S:Get('ui.window.LooseFrame.state.page')"), 2)

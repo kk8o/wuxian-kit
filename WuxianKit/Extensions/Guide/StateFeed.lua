@@ -42,11 +42,9 @@
 -- The last to go (off) ends that. Unwanted, nothing is heard and the guide is as without this file. The cells are
 -- stale then (cell:Stale): one that is read reads the guide's state into the whole branch first (by "read"; the
 -- windows' choices too, as guide.state does; once per frame and number of the guide's stream), and all are stale
--- again. So at rest S:Get of a state cell and S:Snapshot of ui or of ui.window are right. A window's cell is right
--- when the cell is there: of a window this file has written before, or the open of one the guide's panels or T:Window
--- name. One that is not there yet (a window first opened at rest), read by its own path, has no value: the tree makes
--- a cell on reading it and asks its provider nothing. Who must be sure wants the path first (S:Hold, a wait, a
--- condition do).
+-- again. So at rest S:Get of a cell and S:Snapshot of ui or of ui.window are right, also of a cell that was never
+-- there (a window first opened at rest, read by its own path): the tree tells the provider of a cell a reader made
+-- (the spec's read), and at rest that one is stale as the others.
 --
 -- The guide's slots are read anew without a record at PLAYER_ENTERING_WORLD and when the guide is turned on again:
 -- the branch is seeded again then (at once after a loading screen; a frame after the guide went on, once its own
@@ -80,7 +78,7 @@ local NOT_DATA = { seq = true, t = true, slot = true, by = true }   -- of a guid
 -- read (not from the guide going on until its own handler has read them); wins: frame name -> its cells' sub-paths
 -- (false: left out); open: name -> true for the windows the branch has open; count: the last order given
 local F = { fresh = guide.active and true or false, wins = {}, open = {}, count = 0, cell = {}, read = {} }
-local p, spec
+local p, spec                                         -- (p: from the first of the spec's on, or from Provide's answer)
 
 -- this run's spec is no longer the provider's (the file ran again, or the branch was taken back): it does nothing more
 local function Dead() return p == nil or p.gone or p.spec ~= spec end
@@ -232,12 +230,6 @@ end
 
 function F.Rest()
 	if not Resting() then return end
-	for _, names in ipairs({ T.panels or {}, T.registry or {} }) do    -- the windows known by name: their open at least
-		for name in pairs(names) do
-			local w = Win(name)
-			if w then p:Cell(w.open) end
-		end
-	end
 	for _, cell in pairs(p.cells) do
 		if cell.decl.type ~= "note" then Mark(cell) end
 	end
@@ -308,19 +300,23 @@ spec = {
 		["window.*.interaction"] = "string", ["window.*.area"] = "string", ["window.*.esc"] = "boolean",
 		["window.*.state.*"] = "any",
 	},
-	on = function() F.Start() end,
-	off = function(_, sub)
-		-- the last who wanted anything is gone; or this part is still wanted and the branch itself goes (the guide
-		-- turned off, the provider replaced by a hot reload or taken back)
-		if p.wanted[sub] or not p:Wanted() then F.Stop() end
+	on = function(_, _, _, provider)
+		p = provider                                      -- (wanted already when it is provided: Provide has not answered yet)
+		F.Start()
+	end,
+	off = function(_, _, _, _, why)
+		-- the last who wanted anything is gone; or the branch itself goes (the guide turned off, the provider replaced
+		-- by a hot reload or taken back)
+		if why ~= "unwanted" or not p:Wanted() then F.Stop() end
+	end,
+	read = function(_, cell)                              -- a reader made a cell: at rest it is read as the others are
+		if cell.decl.type ~= "note" and Resting() then Mark(cell) end
 	end,
 }
-p = guide:Provide("ui", spec)                         -- (its on, called in here for what is wanted already, finds no p yet)
+p = guide:Provide("ui", spec)
 for _, slot in ipairs(STATE) do F.cell[slot] = p:Cell(slot) end
 for _, slot in ipairs(NOTES) do F.cell[slot] = p:Cell(slot) end
-if guide.active then
-	if p:Wanted() then F.Start() else F.Rest() end
-end
+if guide.active then F.Rest() end                     -- (wanted: its on has started it; else at rest)
 
 Kit:On("kit.extension", function(_, d)
 	if Dead() or type(d) ~= "table" or d.id ~= "guide" then return end
