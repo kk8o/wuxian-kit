@@ -339,12 +339,32 @@ function S.Push(rec, from, cell)
 end
 
 -- tells the queued records, in order. One at a time: called while it runs (a subscriber wrote) it returns, and the
--- round under way tells the new record after the ones before it
+-- round under way tells the new record after the ones before it. An error that gets past the subscribers' own
+-- protection (the client's "script ran too long" does) leaves nothing shut: the latch is open again, the records not
+-- told yet are told at the next frame, and the error goes on to whoever wrote
 function S.Flush()
 	if S.delivering then return end
 	local q = S.queue
 	if q.done == q.n then return end
 	S.delivering = true
+	local ok, err = pcall(S.Tell, q)
+	S.delivering = false
+	local rest = q.done < q.n
+	if rest then
+		if S.later then S.later:Restart(0) else S.later = Clock:After(0, S.Flush) end
+	else
+		q.n, q.done = 0, 0
+	end
+	if not ok then error(err, 0) end
+	if rest then
+		-- subscribers that answer each record with a write never end: the rest at the next frame, and it is said
+		ns.Safe(error, ("WuxianKit state: more than %d records told in one round (subscribers that write in answer to "
+			.. "each other?); the rest at the next frame"):format(S.BUDGET), 0)
+	end
+end
+
+-- one round of the telling: at most BUDGET records
+function S.Tell(q)
 	local budget = S.BUDGET
 	while q.done < q.n and budget > 0 do
 		budget = budget - 1
@@ -362,15 +382,6 @@ function S.Flush()
 		end
 		if not more and S.held[1] then S.Batched() end      -- (the waits and watches that kept a batch judge it: Wait.lua)
 	end
-	S.delivering = false
-	if q.done == q.n then
-		q.n, q.done = 0, 0
-		return
-	end
-	-- subscribers that answer each record with a write never end: the rest at the next frame, and it is said
-	ns.Safe(error, ("WuxianKit state: more than %d records told in one round (subscribers that write in answer to "
-		.. "each other?); the rest at the next frame"):format(S.BUDGET), 0)
-	if S.later then S.later:Restart(0) else S.later = Clock:After(0, S.Flush) end
 end
 
 function S:Count() return S.ring.count end
@@ -776,8 +787,18 @@ function Provider:Patch(map, by, cause)
 		end
 		cells[i], vals[i] = cell, v
 	end
+	local ok, changed = pcall(S.Batch, cells, vals, n, by, cause)
+	S.batch = nil                                       -- (whatever happened: no later record is of this batch)
+	S.Unscratch(n)
+	if not ok then error(changed, 0) end
+	S.Flush()
+	return changed
+end
+
+-- the cells of a p:Patch written: those not recorded and those that settle; then the batch. -> how many changed
+function S.Batch(cells, vals, n, by, cause)
 	local changed = 0
-	for pass = 1, 2 do                                  -- the cells not recorded and those that settle; then the batch
+	for pass = 1, 2 do
 		if pass == 2 then S.batch = 0 end
 		for i = 1, n do
 			local cell = cells[i]
@@ -793,9 +814,6 @@ function Provider:Patch(map, by, cause)
 			end
 		end
 	end
-	S.batch = nil
-	S.Unscratch(n)
-	S.Flush()
 	return changed
 end
 
@@ -890,6 +908,13 @@ function S.Clear(p, by)
 	end
 	if n == 0 then return end
 	table.sort(subs)
+	local ok, err = pcall(S.Empty, p, subs, n, by)
+	S.batch = nil
+	S.Unscratch(n)
+	if not ok then error(err, 0) end
+end
+
+function S.Empty(p, subs, n, by)
 	for pass = 1, 2 do
 		if pass == 2 then S.batch = 0 end
 		for i = 1, n do
@@ -898,8 +923,6 @@ function S.Clear(p, by)
 			if cell.rec == (pass == 2) then S.Commit(cell, nil, by) end
 		end
 	end
-	S.batch = nil
-	S.Unscratch(n)
 end
 
 -- a cell that is no more: its handle writes nothing, what was lost of it is anyone's

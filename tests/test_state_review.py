@@ -174,5 +174,118 @@ class M1Batch(Base):
         self.assertEqual(self.said(s), ["watch true sm.demo.a.state"])
 
 
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class S1Latches(Base):
+    """an error that gets past the protected calls (the client's "script ran too long") leaves no latch set"""
+
+    CUT = """
+        local safe = NS.Safe
+        NS.Safe = function() error("script ran too long", 0) end
+        cut = fails(%s)
+        NS.Safe = safe
+    """
+
+    def test_the_telling_goes_on_after_a_round_that_was_cut(self):
+        s = self.start()
+        self.do(s, """
+            told = {}
+            S:On("demo.n", function(rec) told[#told + 1] = rec.to end)
+            c = p:Cell("n")
+            c:Set(1, "x")
+        """)
+        self.do(s, self.CUT % "c.Set, c, 2, 'x'")
+        self.assertEqual(self.get(s, "{ cut, S.delivering, S.queue.n - S.queue.done }"), ["script ran too long", False, 0])
+        self.do(s, "for i = 3, 12 do c:Set(i, 'x') end")
+        self.assertEqual(self.get(s, "told"), [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])      # (the record that was cut is lost)
+        # cut in the middle of a batch: the records not told yet are told at the next frame, with nothing written
+        self.do(s, "S:On('demo.s', function(rec) told[#told + 1] = rec.to end) for i = #told, 1, -1 do told[i] = nil end")
+        self.do(s, self.CUT % "p.Patch, p, { n = 20, s = 'q' }, 'x'")
+        self.assertEqual(self.get(s, "{ cut, S.delivering, S.queue.n - S.queue.done, #told }"), ["script ran too long", False, 1, 0])
+        s.run(0.1)
+        self.assertEqual(self.get(s, "{ told, S.queue.n }"), [["q"], 0])
+        self.do(s, "p:Set('n', 21, 'x')")                                           # and no later record is of that batch
+        self.assertEqual(self.get(s, "S:Changes(S.seq - 1).items[1].batch == nil"), True)
+
+    def test_a_batch_that_was_cut_leaves_no_batch_open(self):
+        s = self.start()
+        self.do(s, """
+            S:Hold("demo", "test")
+            local commit = S.Commit
+            S.Commit = function(...) S.Commit = commit commit(...) error("script ran too long", 0) end
+            cut = fails(p.Patch, p, { n = 1, s = "a" }, "x")
+            p:Set("z", "later", "x")
+        """)
+        self.assertEqual(self.get(s, "{ cut, S.batch == nil, S:Changes(S.seq - 1).items[1].batch == nil }"),
+                         ["script ran too long", True, True])
+
+    def test_the_mailbox_goes_on_after_an_event_that_was_cut(self):
+        s = self.start()
+        self.do(s, """
+            handled = 0
+            Mx = demo:Machine("mx", { initial = "a", states = { a = { on = { e = function() handled = handled + 1 end } } } })
+            run = Mx:Start()
+            Mx:Post(run, "e")
+        """)
+        self.do(s, self.CUT % "Mx.Post, Mx, run, 'e'")
+        self.assertEqual(self.get(s, "{ cut, M.draining, M.queue.n - M.queue.at, handled }"), ["script ran too long", False, 0, 1])
+        self.do(s, "for i = 1, 5 do Mx:Post(run, 'e') end")
+        self.assertEqual(self.get(s, "handled"), 6)
+        # cut with events still waiting: they are handled at the next frame
+        self.do(s, """
+            My = demo:Machine("my", { initial = "a", states = { a = { on = {
+                two = function(m) m:Post("e") m:Post("e") end, e = function() handled = handled + 1 end } } } })
+            run = My:Start()
+            handled = 0
+            local safe, n = NS.Safe, 0
+            NS.Safe = function(...) n = n + 1 if n == 2 then error("script ran too long", 0) end return safe(...) end
+            cut = fails(My.Post, My, run, "two")
+            NS.Safe = safe
+        """)
+        self.assertEqual(self.get(s, "{ cut, M.draining, M.queue.n - M.queue.at, handled }"), ["script ran too long", False, 1, 0])
+        s.run(0.1)
+        self.assertEqual(self.get(s, "{ M.queue.n, handled }"), [0, 1])
+
+    def test_a_frame_of_the_clock_that_was_cut_loses_no_timer(self):
+        s = self.start()
+        self.do(s, """
+            fired = {}
+            for i = 1, 3 do Clock:After(0.08, function() fired[#fired + 1] = i end) end
+            every = Clock:Every(0.08, function() fired[#fired + 1] = "every" end)
+        """)
+        s.run(0.05)
+        self.do(s, "safe = NS.Safe NS.Safe = function() error('script ran too long', 0) end")
+        with self.assertRaises(lupa.LuaError):
+            s.run(0.05)
+        self.do(s, "NS.Safe = safe")
+        self.assertEqual(self.get(s, "{ #fired, Clock.k > 0, Clock.awake }"), [0, True, True])
+        s.run(0.05)
+        self.assertEqual(self.get(s, "fired"), [2, 3, "every"])                     # (the one that was cut is lost)
+        self.assertEqual(self.get(s, "{ Clock.k, Clock:Count() }"), [0, 1])
+        s.run(0.05)
+        self.assertEqual(self.get(s, "fired"), [2, 3, "every", "every"])            # the periodic one is set once, not twice
+        self.do(s, "every:Cancel()")
+        self.assertEqual(self.get(s, "{ Clock:Count(), Clock.awake }"), [0, False])
+
+    def test_the_heartbeat_goes_through_the_mailbox(self):
+        s = self.start()
+        self.do(s, """
+            S:Hold("sm", "test")
+            Mb = demo:Machine("mb", { beat = 1, initial = "a", states = { a = { on = { fin = { done = true } } } } })
+            run = Mb:Start()
+        """)
+        s.run(2.5)
+        self.assertEqual(self.get(s, "S:Get('sm.demo.mb.beat')"), 2)
+        self.do(s, "M.draining = true")                                             # a mailbox that does not move
+        s.run(3)
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.mb.beat'), M.queue.n - M.queue.at }"), [2, 3])
+        self.do(s, "M.draining = false M.Drain()")
+        self.assertEqual(self.get(s, "S:Get('sm.demo.mb.beat')"), 5)
+        s.run(5)
+        self.assertEqual(self.get(s, "S:Get('sm.demo.mb.beat')"), 10)
+        self.do(s, "Mb:Post(run, 'fin')")
+        s.run(3)
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.mb.beat'), M.queue.n }"), [10, 0])
+
+
 if __name__ == "__main__":
     unittest.main()

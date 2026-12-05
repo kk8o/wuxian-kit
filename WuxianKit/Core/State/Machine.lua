@@ -8,7 +8,8 @@
 --   sm.<ext>.<name>.end       { reason, detail?, result? }     once it ended; reason is one of M.REASONS' words
 --   sm.<ext>.<name>.waiting   { when?, machines? }    while phase is waiting: what of its needs is not met
 --   sm.<ext>.<name>.parent    { machine, run }        the run that started it with m:Start
---   sm.<ext>.<name>.beat      17                      the heartbeat's count (a machine with beat = seconds)
+--   sm.<ext>.<name>.beat      17                      the heartbeat's count (a machine with beat = seconds): counted
+--                                                     by the mailbox, so it stops when the mailbox does
 --   sm.<ext>.<name>.pub.<key> ...                     what m:Publish wrote
 -- What one event changes is written as one batch (p:Patch): by is the event's name, cause the seq of the record the
 -- event came from (a when, a needs, a WaitFor). The cells of a run stay after it ended, until the next start.
@@ -186,10 +187,29 @@ function M.Push(e)
 	return true
 end
 
+-- An error that gets past ns.Safe (the client's "script ran too long" does) leaves the mailbox open: the events
+-- not handled yet are handled at the next frame, and the error goes on to whoever posted
 function M.Drain()
 	if M.draining then return end
 	local q = M.queue
 	M.draining, M.over = true, nil
+	local ok, err = pcall(M.Round, q)
+	M.draining, M.now = false, nil
+	if q.at == q.n then
+		q.at, q.n = 0, 0
+	else
+		M.over = true                                   -- (until the next frame nothing more is handled)
+		if M.later then M.later:Restart(0) else M.later = Clock:After(0, M.Drain) end
+	end
+	if not ok then error(err, 0) end
+	if M.over then
+		M.Debug("budget", nil, nil, ("more than %d events in one go (machines that post to each other?): %d wait for "
+			.. "the next frame"):format(M.BUDGET, q.n - q.at))
+	end
+end
+
+-- one go of the mailbox: at most BUDGET events
+function M.Round(q)
 	local budget = M.BUDGET
 	while q.at < q.n and budget > 0 do
 		budget = budget - 1
@@ -199,15 +219,6 @@ function M.Drain()
 		ns.Safe(M.Handle, e)
 		M.now = nil
 	end
-	M.draining = false
-	if q.at == q.n then
-		q.at, q.n = 0, 0
-		return
-	end
-	M.over = true                                       -- (until the next frame nothing more is handled)
-	M.Debug("budget", nil, nil, ("more than %d events in one go (machines that post to each other?): %d wait for "
-		.. "the next frame"):format(M.BUDGET, q.n - q.at))
-	if M.later then M.later:Restart(0) else M.later = Clock:After(0, function() M.Drain() end) end
 end
 
 function M.Handle(e)
@@ -219,6 +230,14 @@ function M.Handle(e)
 		if e.name then
 			M.Debug("dropped", def, e.run, ("the event %s: %s"):format(ns.Text(e.name),
 				m and m.run == e.run and "the run has ended" or ("the current run is %s"):format(m and m.run or "none")))
+		end
+		return
+	end
+	if int == "beat" then                               -- the heartbeat: the cell is written from here, so a mailbox that
+		if m.phase == "running" then                    -- does not move shows as a beat that stopped
+			m.beats = m.beats + 1
+			def.beatCell = def.beatCell or M.p:Cell(def.sub.beat)
+			def.beatCell:Set(m.beats, "beat")
 		end
 		return
 	end
@@ -772,13 +791,18 @@ function M.Begin(m, by, cause)
 	end
 end
 
+-- the heartbeat's timer came due: an event of the runtime's (int "beat"; one table for the timer and the run, as a
+-- state's timers'), handled by the mailbox as any
 function M.Beat(timer)
 	local def = timer.mdef
 	local m = def.cur
 	if not m or m.final or m.phase ~= "running" then return end
-	m.beats = m.beats + 1
-	def.beatCell = def.beatCell or M.p:Cell(def.sub.beat)
-	def.beatCell:Set(m.beats, "beat")
+	local e = timer.mev
+	if not e or e.run ~= m.run then
+		e = { def = def, run = m.run, int = "beat" }
+		timer.mev = e
+	end
+	M.Push(e)
 end
 
 -- the conditions of the machine, compiled once: nil, or why one is none (said to the developer)

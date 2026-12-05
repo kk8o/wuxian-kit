@@ -21,11 +21,13 @@
 --   * between PLAYER_LEAVING_WORLD and PLAYER_ENTERING_WORLD (a loading screen) the clock stands still: no timer is
 --     called, and none has lost time when the world is back. (At login the files load before the first
 --     PLAYER_ENTERING_WORLD with no PLAYER_LEAVING_WORLD before it: the clock runs from the start.)
---   * each callback runs through ns.Safe: one that fails is reported and the others still run.
+--   * each callback runs through ns.Safe: one that fails is reported and the others still run. A frame that is cut
+--     short all the same (an error that gets past ns.Safe, as the client's "script ran too long") loses no timer:
+--     those taken out and not called yet are called at the next frame.
 -- Everything hangs on the table (no pile of file-level locals: Lua 5.1 lets a function have 200 locals and 60 upvalues).
 local _, ns = ...
 
-local Clock = { heap = {}, n = 0, offset = 0, order = 0, due = {} }
+local Clock = { heap = {}, n = 0, offset = 0, order = 0, due = {}, k = 0 }
 ns.Clock = Clock
 
 local Timer = {}
@@ -94,9 +96,10 @@ function Clock:Take(t)
 	end
 end
 
--- the frame shows (its OnUpdate runs) only while a timer is set and no loading screen is up
+-- the frame shows (its OnUpdate runs) only while a timer is set (or taken out and not called yet: self.k) and no
+-- loading screen is up
 function Clock:Wake()
-	local want = self.n > 0 and not self.frozen
+	local want = (self.n > 0 or self.k > 0) and not self.frozen
 	if want == (self.awake == true) then return end
 	self.awake = want
 	if want then self.frame:Show() else self.frame:Hide() end
@@ -107,6 +110,7 @@ end
 
 function Clock:Run()
 	if self.frozen then return end
+	if self.k > 0 then self:Recover() end
 	local heap, now = self.heap, self:Now()
 	if self.n == 0 or heap[1].at > now then return end
 	local due, k = self.due, 0
@@ -115,7 +119,7 @@ function Clock:Run()
 		self:Take(t)
 		t.hot = true
 		k = k + 1
-		due[k] = t
+		due[k], self.k = t, k
 	end
 	for j = 1, k do
 		local t = due[j]
@@ -133,7 +137,23 @@ function Clock:Run()
 			ns.Safe(t.fn, t)
 		end
 	end
+	self.k = 0
 	self:Wake()
+end
+
+-- the frame before was cut short (an error got past ns.Safe: the client's "script ran too long" does): the timers
+-- it had taken out and not called are set again for the moment they were due, in the order they were due
+function Clock:Recover()
+	local due = self.due
+	for j = 1, self.k do
+		local t = due[j]
+		due[j] = nil
+		if t and t.hot then
+			t.hot = nil
+			self:Push(t, t.at)
+		end
+	end
+	self.k = 0
 end
 
 function Clock:Freeze()
