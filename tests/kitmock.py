@@ -1,5 +1,5 @@
 """A mock WoW client for WuxianKit under Lua 5.1 (lupa): BASE is the client itself (time and timers, frames and their
-events, the chat frame, the error handler), KIT what the core and its extensions use of the WoW API (settings, chat,
+events and OnUpdate (one frame drawn at the end of each __run(dt)), the chat frame, the error handler), KIT what the core and its extensions use of the WoW API (settings, chat,
 addon messages, addon management over a list of installed addons, combat, items and spells, secret values; key
 bindings, macros, Edit Mode, talents, gear, bags, C_EncodingUtil and what Sense reads, each as the client behaves: a
 macro, a layout put in use, a talent loadout, gear show a moment later). Session is
@@ -22,7 +22,7 @@ FIXTURES = REPO / "tests" / "fixtures"
 BASE = r"""
 local py = ...
 local clock = py.t0
-local timers, frames = {}, {}
+local timers, frames, updaters = {}, {}, {}
 function GetTime() return clock end
 function time(t) if t then return os.time(t) end return math.floor(clock) end
 date = os.date
@@ -46,6 +46,12 @@ function __run(dt)
 		best.fn()
 	end
 	clock = target
+	-- a frame was drawn: the OnUpdate of each frame that shows, with the seconds since the one before
+	for i = 1, #updaters do
+		local f = updaters[i]
+		local fn = f.scripts.OnUpdate
+		if fn and f:IsVisible() then fn(f, dt) end
+	end
 end
 function __load(src, name) local f, err = loadstring(src, name) return f, err end
 function __dump(v)
@@ -105,7 +111,13 @@ function Region:IsShown() return self.shown end
 function Region:RegisterEvent(e) self.events[e] = true end
 function Region:UnregisterEvent(e) self.events[e] = nil end
 function Region:UnregisterAllEvents() self.events = {} end
-function Region:SetScript(k, fn) self.scripts[k] = fn end
+function Region:SetScript(k, fn)
+	self.scripts[k] = fn
+	if k == "OnUpdate" and fn and not self.__updates then
+		self.__updates = true
+		updaters[#updaters + 1] = self
+	end
+end
 function Region:GetScript(k) return self.scripts[k] end
 function Region:CreateTexture() return new("Texture", self) end
 function Region:SetColorTexture(r, g, b, a) self.rgb = { r, g, b, a } end
@@ -997,6 +1009,65 @@ __installed[#__installed + 1] = { name = "RXPGuides", title = "RestedXP Guides",
 """
 
 
+# what the state tree (Core/State/Tree.lua) is held to under test and not in the game, where it would cost at every
+# write: a value is plain data (no function or userdata, no list with a hole), one cell's value comes to at most 2,000
+# bytes as text, and a table handed to the tree is not changed afterwards (its text is kept and compared when the cell
+# is written again, and by __state_audit() for every cell). Run with the core's private table once its files have run
+STATE_AUDIT = r"""
+local ns = ...
+local S = ns.State
+if not S then return end
+local MOST = 2000
+local function Text(v, depth)
+	local t = type(v)
+	if t == "string" then return ("%q"):format(v) end
+	if t == "number" or t == "boolean" then return tostring(v) end
+	if t ~= "table" then error(("a state value is plain data, not a %s"):format(t), 0) end
+	if depth > 16 then error("a state value nested deeper than 16 tables", 0) end
+	local keys, n, numbers = {}, 0, 0
+	for k in pairs(v) do
+		if type(k) ~= "string" and type(k) ~= "number" then error("a state value's keys are strings and numbers", 0) end
+		n = n + 1
+		keys[n] = k
+		if type(k) == "number" then numbers = numbers + 1 end
+	end
+	if numbers > 0 and numbers == n and #v ~= n then error("a list in a state value has a hole", 0) end
+	table.sort(keys, function(a, b)
+		if type(a) ~= type(b) then return type(a) == "number" end
+		return a < b
+	end)
+	local parts = {}
+	for i, k in ipairs(keys) do parts[i] = "[" .. Text(k, depth) .. "]=" .. Text(v[k], depth + 1) end
+	return "{" .. table.concat(parts, ",") .. "}"
+end
+local sums = setmetatable({}, { __mode = "k" })      -- a table the tree took -> its text then
+local function Kept(cell)
+	local v = cell.v
+	if type(v) == "table" and sums[v] and sums[v] ~= Text(v, 1) then
+		error(("state: the value of %s was changed after it was written (a table handed to the tree is the tree's)")
+			:format(cell.path), 0)
+	end
+end
+S.audit = function(cell, value)
+	Kept(cell)
+	local ok, text = pcall(Text, value, 1)
+	if not ok then error(("state: %s: %s"):format(cell.path, text), 0) end
+	if #text > MOST then
+		error(("state: the value of %s comes to %d bytes, more than %d: make its cells finer"):format(cell.path, #text, MOST), 0)
+	end
+	if type(value) == "table" then
+		if sums[value] and sums[value] ~= text then
+			error(("state: the table written to %s was changed after it was handed to the tree"):format(cell.path), 0)
+		end
+		sums[value] = text
+	end
+end
+function __state_audit()
+	for _, cell in pairs(S.cells) do Kept(cell) end
+end
+"""
+
+
 def toc(folder):
     """(the ## fields of an addon's .toc, the Lua files it loads in order as paths)"""
     meta, files = {}, []
@@ -1058,6 +1129,7 @@ class Session:
         folders = [KIT_DIR] + [addon_dir(f) for f in self.fixtures]
         install(lua, folders, loaded=("WuxianKit",), disabled=self.disabled)
         self.ns = run_files(test, lua, KIT_DIR)        # the core's private table, for tests of its insides
+        lua.execute(STATE_AUDIT.encode(), self.ns)     # the state tree's values are checked as they are written
         self.loaded.append("WuxianKit")
 
     def load_addon(self, name):
@@ -1134,6 +1206,6 @@ def py(v):
     return v.decode() if isinstance(v, bytes) else v
 
 
-__all__ = ["BASE", "KIT", "ROUTE", "RXP", "RXP_INSTALLED", "addon_dir", "Session", "toc", "install", "run_files", "texts", "click", "type_into", "py", "lupa", "KIT_DIR",
+__all__ = ["BASE", "KIT", "ROUTE", "RXP", "RXP_INSTALLED", "STATE_AUDIT", "addon_dir", "Session", "toc", "install", "run_files", "texts", "click", "type_into", "py", "lupa", "KIT_DIR",
            "FIXTURES",
            "shutil", "tempfile"]

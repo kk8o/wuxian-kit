@@ -39,6 +39,9 @@ WuxianKit/
     Kit.lua                公共表 WuxianKit：文字与语言、总线、载入 / 登录 / 退出钩子
     Schema.lua             参数声明与校验
     Extension.lua          扩展对象与生命周期、存储、游戏事件、定时器、选项、命令、来源、状态面
+    State/                 状态层（内核自己用；公开接口等实验室预览）：
+      Clock.lua            共用计时驱动（一个 OnUpdate 加小顶堆；加载画面期间冻结）
+      Tree.lua             状态树：格、提供者（ext:Provide）、变化记录、订阅、信号
     Kinds.lua              五类能力与 Setting；Call / Propose；清单与修订号
     Digest.lua             摘要：条目攒成唤醒、紧急条目、租期、回看
     Proposals.lua          提案管线：预览、执行、战斗排队、等待生效、快照撤销、执行前取消、免确认

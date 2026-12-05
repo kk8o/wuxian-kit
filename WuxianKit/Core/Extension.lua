@@ -46,6 +46,8 @@
 --   ext.loads                              how many times its file has run (1, then 1 more for each hot reload)
 --   ext:Source(name, spec) -> source       what apps hear: the hear entries <name>:<what> (see "sources" below)
 --   ext:Facet(name, spec) -> facet         what apps see: a state each of their wakes carries (see "facets" below)
+--   ext:Provide(prefix, spec) -> provider  a branch of the state tree it owns and writes (State/Tree.lua; the core's own
+--                                          parts and the built-in extensions for now)
 -- A hot reload (无限工坊's load runs its addon's files again). Files run in a window: any WuxianKit:Extension(id[, info])
 -- opens one for that extension (its files call it first), and it closes when the frame ends (C_Timer.After(0)).
 -- WuxianKit:Extension(id, info) while its window is closed starts a new run (ext.loads + 1); with info again in the
@@ -165,6 +167,7 @@ function ns.Enable(ext)
 		ext.inSetup = nil
 	end
 	ns.FacetsLive(ext)                                -- (its facets that apps look at: on)
+	if ns.StateLive then ns.StateLive(ext) end        -- (its state branches hear what is wanted: State/Tree.lua)
 	ns.Changed("extension", ext)
 	ns.EmitCore("kit.extension", { id = ext.id, on = true })
 end
@@ -190,6 +193,7 @@ function ns.Disable(ext)
 	end
 	ListenAll(ext)
 	ns.FacetsLive(ext)                                -- (its facets' off, before its teardown)
+	if ns.StateLive then ns.StateLive(ext) end        -- (its state branches empty, their off, before its teardown)
 	if ext.teardown then ns.Safe(ext.teardown, ext) end
 	ns.Changed("extension", ext)
 	ns.EmitCore("kit.extension", { id = ext.id, on = false })

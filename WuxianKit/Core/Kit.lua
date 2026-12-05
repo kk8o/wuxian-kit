@@ -7,6 +7,7 @@
 --   Kit.lua        the public table WuxianKit: words, the bus, the load / login / logout hooks, small helpers
 --   Schema.lua     argument specs
 --   Extension.lua  the extension object and its life (defined, on, off), storage, game events, timers
+--   State/         the state layer: Clock.lua (one timer driver), Tree.lua (the state tree and its record: ns.State)
 --   Kinds.lua      the five kinds of capability and the pattern built on them, Setting; Call / Propose; the manifest
 --   Digest.lua     the digest: items gathered into wakes, for apps
 --   Proposals.lua  the proposal pipeline: preview, the player's Run, combat, undo, what goes without asking

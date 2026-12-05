@@ -19,6 +19,8 @@ Core\Locale.lua
 Core\Kit.lua
 Core\Schema.lua
 Core\Extension.lua
+Core\State\Clock.lua
+Core\State\Tree.lua
 Core\Kinds.lua
 Core\Digest.lua
 Core\Proposals.lua

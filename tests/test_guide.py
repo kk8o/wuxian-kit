@@ -229,7 +229,7 @@ class Guide(unittest.TestCase):
         self.assertEqual(sorted(e[b"h"] or e[b"w"] for e in edges), [4, 4, 4, 4])
         self.assertEqual(list(edges[0][b"rgb"].values())[:3], [1, 0.86, 0.25])
         self.assertEqual(list(lines[0][b"rgb"].values())[:3], [0, 0, 0])
-        pulse = m[b"scripts"][b"OnUpdate"]                   # the mock runs no OnUpdate: called here
+        pulse = m[b"scripts"][b"OnUpdate"]                   # (the mock runs it at each frame; called here too)
         s.run(0.3)
         pulse(m)
         alphas = {round(g[b"alpha"], 3) for g in glows}
