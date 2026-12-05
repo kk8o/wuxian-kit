@@ -12,6 +12,7 @@ SETUP = rb"""
 local ns = ...
 S, Clock, NS = ns.State, ns.Clock, ns
 demo = WuxianKit:Extension("demo", { title = "Demo" })
+x = WuxianKit:Extension("x", { title = "X" })             -- another, for the branches the tests make and take back
 hooks, log = {}, {}
 SHAPE = {
 	n = "number", s = "string", b = "boolean", t = "table", any = "any", msg = "note",
@@ -52,6 +53,10 @@ class StateTree(unittest.TestCase):
     def do(self, s, code):
         s.lua.execute(code.encode())
 
+    def own(self, s):
+        """the branches the tests' two extensions provide, as registered"""
+        return [p for p in self.get(s, "S.providerOrder") or [] if p.split(".")[0] in ("demo", "x")]
+
     def get(self, s, expr):
         return py(s.lua.eval(expr.encode()))
 
@@ -85,20 +90,53 @@ class StateTree(unittest.TestCase):
 
     def test_one_provider_for_a_prefix(self):
         s = self.start()
-        self.do(s, "other = WuxianKit:Extension('other', { title = 'Other' })")
-        for call, word in (("other:Provide('demo', { shape = {} })", "is extension demo's"),
-                           ("other:Provide('demo.w', { shape = {} })", "lies over extension demo's demo"),
-                           ("demo:Provide('demo.w', { shape = {} })", "lies over"),      # nor its own, above or below
-                           ("other:Provide('sm', { shape = {} })", None)):
+        for call, word in (("demo:Provide('demo.w', { shape = {} })", "lies over extension demo's demo"),   # above or below
+                           ("x:Provide('x.a.b', { shape = {} })", None),
+                           ("x:Provide('x.a', { shape = {} })", "lies over extension x's x.a.b"),
+                           ("x:Provide('x', { shape = {} })", "lies over extension x's x.a.b"),
+                           ("x:Provide('x.a.b.c', { shape = {} })", "lies over extension x's x.a.b"),
+                           ("x:Provide('x.a.c', { shape = {} })", None)):                # beside it
             err = self.get(s, f"fails(function() {call} end)")
             if word:
                 self.assertIn(word, err, call)
             else:
                 self.assertFalse(err, call)
-        self.assertIn("lies over extension other's sm", self.get(s, "fails(function() demo:Provide('sm.demo.x', { shape = {} }) end)"))
-        self.assertEqual(self.get(s, "S.providerOrder"), ["demo", "sm"])
-        self.do(s, "other:Provide('sm', nil)")                                      # taken back: free again
-        self.assertFalse(self.get(s, "fails(function() demo:Provide('sm.demo', { shape = {} }) end)"))
+        self.assertEqual(self.own(s), ["demo", "x.a.b", "x.a.c"])
+        self.do(s, "x:Provide('x.a.b', nil) x:Provide('x.a.c', nil)")               # taken back: free again
+        self.assertFalse(self.get(s, "fails(function() x:Provide('x', { shape = {} }) end)"))
+
+    def test_whose_a_branch_is(self):
+        s = self.start()
+        self.do(s, "kit, guide = NS.extensions.kit, NS.extensions.guide")
+        # by the first segment: an extension's own id; kit, sm and lab are the core's, ui the guide's
+        for call, word in (
+                ("x:Provide('demo', { shape = {} })", "x: the state branch demo is not this extension's to provide: demo is "
+                                                      "the root of the extension of that id; an extension provides x and what "
+                                                      "is under it (x.name)"),
+                ("x:Provide('demo.other', { shape = {} })", "is not this extension's to provide"),
+                ("x:Provide('y', { shape = {} })", "y is the root of the extension of that id"),
+                ("x:Provide('sm', { shape = {} })", "sm is extension kit's (kit, sm and lab are the core's, ui the guide's)"),
+                ("x:Provide('sm.x.drive', { shape = {} })", "sm is extension kit's"),
+                ("x:Provide('kit.x', { shape = {} })", "kit is extension kit's"),
+                ("x:Provide('lab', { shape = {} })", "lab is extension kit's"),
+                ("x:Provide('ui', { shape = {} })", "ui is extension guide's"),
+                ("demo:Provide('ui.window', { shape = {} })", "ui is extension guide's"),
+                ("kit:Provide('ui', { shape = {} })", "ui is extension guide's"),
+                ("guide:Provide('sm', { shape = {} })", "sm is extension kit's"),
+                ("kit:Provide('demo.more', { shape = {} })", "demo is the root of the extension of that id"),
+                ("x:Provide('demo', nil)", "is not this extension's to provide")):      # nor taken back by another
+            err = self.get(s, f"fails(function() {call} end)")
+            self.assertTrue(err and word in err, f"{call}: {err}")
+        self.assertEqual(self.own(s), ["demo"])                                     # nothing of them was registered
+        self.assertIsNone(self.get(s, "S.providers.y or S.providers['sm.x.drive'] or S.providers['kit.x'] or S.providers['demo.more']"))
+        # the owners' own: not refused for whose it is (the core and the guide may hold some of these already, or a
+        # branch over them: that is another error)
+        for call in ("kit:Provide('sm.k2test', { shape = { phase = 'string' } })", "kit:Provide('kit.k2test', { shape = {} })",
+                     "kit:Provide('lab.k2test', { shape = {} })", "guide:Provide('ui.k2test', { shape = { popup = 'string' } })",
+                     "guide:Provide('guide.k2test', { shape = {} })", "x:Provide('x', { shape = {} })"):
+            err = self.get(s, f"fails(function() {call} end)")
+            self.assertTrue(not err or "lies over" in err, f"{call}: {err}")
+        self.assertEqual(self.own(s), ["demo", "x"])
 
     def test_paths_shapes_and_values_that_are_refused(self):
         s = self.start()
@@ -109,15 +147,15 @@ class StateTree(unittest.TestCase):
                 ("demo:Provide('a.b-c', { shape = {} })", "is no path"),
                 ("demo:Provide('a.b.c.d.e.f.g.h.i', { shape = {} })", "at most 8 segments"),
                 (f"demo:Provide('{long}', {{ shape = {{}} }})", "at most 120 bytes"),
-                ("demo:Provide('x', {})", "shape is a table"),
-                ("demo:Provide('x', { shape = { a = 'text' } })", "is of type"),
-                ("demo:Provide('x', { shape = { ['a b'] = 'string' } })", "is no path"),
-                ("demo:Provide('x', { shape = { a = 'table', ['a.b'] = 'string' } })", "lies inside"),
-                ("demo:Provide('x', { shape = { ['a.*'] = 'table', ['a.b.c'] = 'string' } })", "lies inside"),
-                ("demo:Provide('a.b.c.d', { shape = { ['e.f.g.h.i'] = 'string' } })", "deeper than 8"),
-                ("demo:Provide('x', { shape = { a = { type = 'table', settle = 0 } } })", "settle"),
-                ("demo:Provide('x', { shape = { a = { type = 'note', settle = 1 } } })", "do not settle"),
-                ("demo:Provide('x', { shape = {}, on = 1 })", "on is a function"),
+                ("x:Provide('x', {})", "shape is a table"),
+                ("x:Provide('x', { shape = { a = 'text' } })", "is of type"),
+                ("x:Provide('x', { shape = { ['a b'] = 'string' } })", "is no path"),
+                ("x:Provide('x', { shape = { a = 'table', ['a.b'] = 'string' } })", "lies inside"),
+                ("x:Provide('x', { shape = { ['a.*'] = 'table', ['a.b.c'] = 'string' } })", "lies inside"),
+                ("x:Provide('x.b.c.d', { shape = { ['e.f.g.h.i'] = 'string' } })", "deeper than 8"),
+                ("x:Provide('x', { shape = { a = { type = 'table', settle = 0 } } })", "settle"),
+                ("x:Provide('x', { shape = { a = { type = 'note', settle = 1 } } })", "do not settle"),
+                ("x:Provide('x', { shape = {}, on = 1 })", "on is a function"),
                 ("p:Cell('nope')", "is not a cell of the state branch demo"),
                 ("p:Cell('w.Mail')", "is not a cell"),
                 ("p:Cell('w.Mail.open.more')", "is not a cell"),
@@ -158,15 +196,15 @@ class StateTree(unittest.TestCase):
     def test_a_provider_says_what_is_the_same(self):
         s = self.start()
         self.do(s, """
-            q = demo:Provide("q", {
+            q = x:Provide("x.q", {
                 shape = { row = "table", own = { type = "table", same = function(a, b) return #a == #b end } },
                 same = function(a, b, sub) seen = sub return a.id == b.id end,
             })
-            hear("q")
+            hear("x.q")
         """)
         self.assertTrue(self.get(s, "q:Set('row', { id = 1, at = 10 }, 'a')"))
         self.assertFalse(self.get(s, "q:Set('row', { id = 1, at = 20 }, 'a')"))    # the provider's same: by id
-        self.assertEqual(self.get(s, "S:Get('q.row.at')"), 10)                      # the value there stays
+        self.assertEqual(self.get(s, "S:Get('x.q.row.at')"), 10)                      # the value there stays
         self.assertEqual(self.get(s, "seen"), "row")
         self.assertTrue(self.get(s, "q:Set('row', { id = 2 }, 'a')"))
         self.assertTrue(self.get(s, "q:Set('own', { 1, 2 }, 'a')"))
@@ -450,9 +488,9 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.take(s, "hooks"), ["off:hover.path:demo.hover.path"])
         self.assertFalse(self.get(s, "p:Wanted()"))
         # a provider that comes while its branch is wanted hears of it at once
-        self.do(s, "hear('late.x') hear('late.x') late = {} "
-                   "demo:Provide('late', { shape = { x = 'number' }, on = function(_, sub) late[#late + 1] = sub end })")
-        self.assertEqual(self.get(s, "late"), ["x"])
+        self.do(s, "hear('x.late.n') hear('x.late.n') late = {} "
+                   "x:Provide('x.late', { shape = { n = 'number' }, on = function(_, sub) late[#late + 1] = sub end })")
+        self.assertEqual(self.get(s, "late"), ["n"])
 
     # ------------------------------------------------------------------------------------------------ telling
 

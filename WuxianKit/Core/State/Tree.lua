@@ -35,6 +35,9 @@
 --   extension that provides a prefix again replaces its own (as a hot reload does): the old spec's off, every value of
 --   the branch gone, the cells the new shape no longer has dead, then the new spec's on; the provider and the cells it
 --   still has are the same objects. Another extension's prefix, or one above or below a prefix provided, is an error.
+--   Whose a branch is goes by its first segment: kit, sm and lab are the core's (the extension kit), ui is the guide's
+--   (the extension guide), any other is the extension's of that id; a branch that is not the extension's own to
+--   provide is an error.
 --   ext:Provide(prefix, nil) takes it back. While its extension is off the branch is empty (the values go when it
 --   goes off, off is called for what was wanted) and writes are not taken; on again, on is called for what is wanted
 --   and the provider writes its branch anew.
@@ -72,8 +75,9 @@
 --   S:Tick(path, seconds, fn(value)) -> token     a signal, read every seconds while subscribed
 --   S:Lease(prefix, seconds, who) -> seq, token   no callback: the branch is recorded for that long (again: longer;
 --                               0: no longer), for a reader outside
---   S:Hold(prefix, who) -> token                  the same without an end, for a wait under way
---   S:Off(token)
+--   S:Hold(prefix, who) -> token                  the same without an end (a wait or a watch under way, Wait.lua,
+--                               needs none: it subscribes to the cells of its condition)
+--   S:Off(token)                                  (a watch's token too: S:Watch, Wait.lua)
 --
 -- Recorded on demand: a cell is recorded only while a subscription (not passive), a lease or a hold wants a prefix
 -- that covers it. Unrecorded, its value still follows, no record is made and nobody is told; a stretch of such
@@ -96,6 +100,8 @@
 --                               that an unrecorded change after it takes a new number
 --   S.gen                       goes up when a provider or a signal is registered, replaced or taken back: a kept node
 --                               is looked up again (node.dead says a cell is no more); ns.OnChange hears "provider", p
+--                               each time
+--   S.ROOTS                     first segment -> the id of the extension that provides under it (the others: their own)
 --   S.audit                     nil in the game; a test harness sets audit(cell, value) to check every value taken
 -- Everything hangs on tables (no pile of file-level locals: Lua 5.1 lets a function have 200 locals and 60 upvalues).
 local _, ns = ...
@@ -111,6 +117,7 @@ local S = {
 	PATH_SEGS = 8, PATH_BYTES = 120,
 	BUDGET = 5000,               -- records told in one round; more wait for the next frame
 	TYPES = { string = true, number = true, boolean = true, table = true, any = true, note = true },
+	ROOTS = { kit = "kit", sm = "kit", lab = "kit", ui = "guide" },
 	seq = 0, told = 0, epoch = time and time() or 0, gen = 0, ver = 0, token = 0, dmax = 0, gmax = 0,
 	providers = {}, providerOrder = {},      -- prefix -> provider; the prefixes as registered
 	cells = {}, signals = {}, readers = {},  -- path -> cell, signal, reader
@@ -786,6 +793,7 @@ function Provider:Signal(sub, spec)
 		if not old then return end
 		self.signals[sub], S.signals[path] = nil, nil
 		S.gen = S.gen + 1
+		ns.Changed("provider", self)
 		return
 	end
 	if type(spec) ~= "table" or type(spec.read) ~= "function" then
@@ -806,6 +814,7 @@ function Provider:Signal(sub, spec)
 	local sig = { signal = true, path = path, dot = path .. ".", sub = sub, p = self, read = spec.read, spec = spec }
 	self.signals[sub], S.signals[path] = sig, sig
 	S.gen = S.gen + 1
+	ns.Changed("provider", self)
 	return sig
 end
 
@@ -913,6 +922,13 @@ function ns.Extension:Provide(prefix, spec)
 	local segs, err = S.Segs(prefix)
 	if not segs or #segs == 0 then
 		error(("%s: ext:Provide(prefix, spec): %s"):format(self.id, err or "prefix is a path of one segment or more"), 2)
+	end
+	local root = segs[1]
+	if (S.ROOTS[root] or root) ~= self.id then           -- whose the branch is goes by its first segment
+		error(("%s: the state branch %s is not this extension's to provide: %s; an extension provides %s and what is "
+			.. "under it (%s.name)"):format(self.id, prefix, S.ROOTS[root]
+			and ("%s is extension %s's (kit, sm and lab are the core's, ui the guide's)"):format(root, S.ROOTS[root])
+			or ("%s is the root of the extension of that id"):format(root), self.id, self.id), 2)
 	end
 	local p = S.providers[prefix]
 	if p and p.ext ~= self then
@@ -1113,6 +1129,7 @@ function S:Off(token)
 	S.tokens[token] = nil
 	x.dead = true
 	if x.timer then x.timer:Cancel() end
+	if x.off then return x.off(x) end                   -- (a token of another part's: a watch)
 	if x.kind == "on" then
 		local subs = S.subs
 		for i = 1, #subs do
