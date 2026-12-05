@@ -563,7 +563,8 @@ class StateGolden(unittest.TestCase):
         path = GOLDEN / f"{name}.json"
         if UPDATE:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(got, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:     # LF, as .gitattributes keeps them
+                f.write(json.dumps(got, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
             return
         if not path.exists():
             self.fail(f"no recording {path.name}: run with GOLDEN_UPDATE=1")
