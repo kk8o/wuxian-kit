@@ -59,10 +59,9 @@ Extensions\Gate\Gate.lua
 Extensions\Data\Data.lua
 Extensions\Guide\Guide.lua
 Extensions\Guide\Tree.lua
-Extensions\Guide\Changes.lua
 Extensions\Guide\State.lua
+Extensions\Guide\Changes.lua
 Extensions\Guide\Adapters.lua
-Extensions\Guide\StateFeed.lua
 Extensions\Guide\Debug.lua
 Extensions\Guide\Dom.lua
 Extensions\Guide\Debugger.lua

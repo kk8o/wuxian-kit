@@ -224,10 +224,13 @@ class Tree(unittest.TestCase):
                       b"icon = 'Cursor Cursor_UnablePickup_32' }")
         s.fire("PLAYER_SOFT_INTERACT_CHANGED")
         s.fire("PLAYER_SOFT_INTERACT_CHANGED")
+        s.frame()                                                                   # (K4b: read at the frame's end)
         s.lua.execute(b"__near.icon = 'Cursor Cursor_Pickup_32'")
         s.fire("PLAYER_SOFT_INTERACT_CHANGED")
+        s.frame()
         s.lua.execute(b"__near = nil")
         s.fire("PLAYER_SOFT_INTERACT_CHANGED")
+        s.frame()
         near = {"kind": "interact", "op": 0, "name": "Innkeeper Gryshka", "id": 6929, "cursor": "Pickup"}
         self.assertEqual([e for e in self.ui(s) if e["kind"] == "interact"], [
             dict(near, ready=False), dict(near, ready=True), {"kind": "interact", "op": 0}])

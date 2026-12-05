@@ -48,6 +48,9 @@ class StateTree(unittest.TestCase):
         s.lua.execute(SETUP, s.ns)
         s.run(0.1)                                         # (an extension defined after the login goes on a frame later)
         self.addCleanup(lambda: self.assertEqual(len(s.errors()), errors, s.errors()))
+        # the guide's view hears the ui branch from the login (passive: it makes nothing recorded), so the tree has a
+        # subscriber before the tests' own: their tokens are not 1, and S.subs is not empty without them
+        self.base_subs = self.get(s, "#S.subs")
         return s
 
     def do(self, s, code):
@@ -294,7 +297,7 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.get(s, "reads"), 1)
         self.do(s, "focus = 'Price' cell:Stale()")
         self.assertEqual(self.get(s, "reads"), 1)
-        self.do(s, "hear('demo.s')")                                                # someone starts to want it: read
+        self.do(s, "h = hear('demo.s')")                                            # someone starts to want it: read
         self.assertEqual(self.get(s, "reads"), 2)
         self.assertEqual([(r["to"], r["by"]) for r in self.take(s)], [("Price", "focus")])
         self.do(s, "focus = 'Name' cell:Stale()")                                   # wanted: read at once
@@ -302,7 +305,7 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.paths(s), [("demo.s", "Name")])
         self.do(s, "cell:Stale() cell:Stale()")                                     # as it was: read, no record
         self.assertEqual((self.get(s, "reads"), self.take(s)), (5, []))
-        self.do(s, "S:Off(1) focus = nil cell:Stale()")
+        self.do(s, "S:Off(h) focus = nil cell:Stale()")
         self.assertEqual(self.get(s, "(S:Snapshot('demo'))"), {})                     # a snapshot reads it too (none now)
         self.assertEqual(self.get(s, "reads"), 6)
         self.do(s, "cell:Stale() cell:Set('written', 'x')")                         # a write: no longer stale
@@ -427,7 +430,8 @@ class StateTree(unittest.TestCase):
         self.do(s, "p:Set('n', 4, 'a')")                                            # after it was handed out: a new number
         self.assertEqual((self.get(s, "S.seq"), self.get(s, "S:Changes(2).lost"), self.get(s, "S:Changes(0).lost")), (3, 1, 5))
         # a lease: recorded for that long
-        self.assertEqual(self.get(s, "{ S:Lease('demo.n', 2, 'reader') }"), [3, 1])   # the seq to read from, its token
+        token = self.get(s, "S.token") + 1                                          # (the next token: the guide's view has one)
+        self.assertEqual(self.get(s, "{ S:Lease('demo.n', 2, 'reader') }"), [3, token])   # the seq to read from, its token
         self.assertTrue(self.get(s, "p:Cell('n'):Wanted()"))
         self.assertFalse(self.get(s, "p:Cell('s'):Wanted()"))
         self.do(s, "p:Set('n', 5, 'a') p:Set('s', 'y', 'a')")
@@ -622,7 +626,7 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.paths(s, "other"), [("demo.n", 3), ("demo.n", 4)])
         self.do(s, "S:Off(b) n:Set(5, 'a')")
         self.assertEqual((self.take(s), self.take(s, "other")), ([], []))
-        self.assertEqual(self.get(s, "#S.subs"), 0)
+        self.assertEqual(self.get(s, "#S.subs"), self.base_subs)                    # (the guide's view: start())
         # in a callback: one who subscribes there starts with the next write, one taken away there hears no more
         self.do(s, """
             late, gone = {}, {}
@@ -643,7 +647,7 @@ class StateTree(unittest.TestCase):
 
     def test_the_extension_goes_off_and_on(self):
         s = self.start()
-        self.do(s, "hear('demo') n = p:Cell('n') p:Patch({ n = 1, s = 'x' }, 'a') p:Set('hover', { path = 'A' }, 'a') "
+        self.do(s, "h = hear('demo') n = p:Cell('n') p:Patch({ n = 1, s = 'x' }, 'a') p:Set('hover', { path = 'A' }, 'a') "
                    "p:Signal('facing', { read = function() return 1 end })")
         self.take(s)
         self.take(s, "hooks")
@@ -669,7 +673,7 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.paths(s), [("demo.n", 2)])
         self.assertEqual(self.get(s, "S:Get('demo.facing')"), 1)
         # with nobody recording: gone all the same, and lost to a reader from before
-        self.do(s, "S:Off(1) seq = S:Told() NS.Switch('demo', false)")
+        self.do(s, "S:Off(h) seq = S:Told() NS.Switch('demo', false)")
         self.assertEqual((self.get(s, "S:Get('demo.n')"), self.get(s, "S:Changes(seq).lost")), (None, 1))
 
     def test_a_hot_reload_replaces_the_provider(self):

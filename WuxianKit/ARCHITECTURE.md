@@ -61,7 +61,7 @@ WuxianKit/
       Api.lua              kit.app.*、kit.apps、状态、事件 kit.app
       Report.lua           上报：kit.app.report、存下的上报、ext:OnReport
   Extensions/<名称>/        零件：<名称>.lua 等代码、AGENT.md、可选 skills/
-  Extensions/Guide/        界面指引；其中 Tree.lua、Changes.lua、State.lua、Adapters.lua 是界面树，Dom.lua、Debugger.lua 是它的调试面板（第 17 节）；StateFeed.lua 把状态槽喂进状态树的 ui 这一枝（第 18 节，过渡）
+  Extensions/Guide/        界面指引；其中 Tree.lua、Changes.lua、State.lua、Adapters.lua 是界面树，Dom.lua、Debugger.lua 是它的调试面板（第 17 节）；State.lua 在内核的探针上声明状态树的 ui 这一枝，Changes.lua 是这一枝上的视图（第 18 节）
   Extensions/Route/        系统扩展「任务指引」（第 13 节）
     Route.lua              接口 Route:Provide、来源 route、状态面 route、选择提供者
     Native.lua             内置提供者「游戏自带」
@@ -1045,7 +1045,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 |---|---|
 | `Tree.lua` | 遍历、节点、窗口的认定、遮挡、快照与查找、跟踪；能力 `guide.tree`、`guide.find`，事件 `guide.ui`，选项 `watch`、`poll` |
 | `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱、商人 |
-| `StateFeed.lua` | 过渡用的桥接：把状态槽与转换记录喂进状态树的 `ui` 这一枝（第 18 节）。界面指引别的文件不知道它；界面指引改建到状态树上之后删掉 |
+| `State.lua`、`Changes.lua` | 状态槽与转换记录：`State.lua` 在内核的探针上声明状态树的 `ui` 这一枝，`Changes.lua` 是这一枝上的视图（`guide.state`、`guide.changes`、等待；见下「第二版接口」、第 18 节「`ui` 这一枝」） |
 | `Debug.lua` | 两个调试面板共用的部件：JSON 区、屏幕框、列表行、底衬 |
 | `Dom.lua` | 界面树面板与界面镜像（可视化 UI DOM）；选项 `inspector`、`mirror`，命令 `/wk tree`、`/wk mirror` |
 | `Debugger.lua` | 状态机；选项 `smdebug`、命令 `/wk sm` |
@@ -1172,13 +1172,14 @@ end)
 | 文件 | 负责 |
 |---|---|
 | `Tree.lua` | 遍历、节点（路径、像素、`hit`、`clip`、全部事实）、窗口里节点的对比、快照与查找、命中测试；能力 `guide.tree`、`guide.find`、`guide.node`、`guide.at` |
-| `Changes.lua` | 带序号的转换记录、订阅、等待；红字报错、玩家按鼠标；能力 `guide.changes`、`guide.wait`、`guide.waits`、`guide.reviews`；事件 `guide.change`、`guide.waited`；来源 `ui`、状态面 `ui` |
-| `State.lua` | 九个状态槽、挂钩、加载时算现状、窗口登记与对照表；能力 `guide.state` |
+| `State.lua` | 状态树 `ui` 这一枝：九个状态槽与两种一次性的事在探针上的声明（`p:Probe`、`p:Notes`，第 18 节「探针」）、各槽的读法、挂钩、窗口登记与对照表；能力 `guide.state` |
+| `Changes.lua` | `ui` 这一枝上的视图：带序号的转换记录（自己的 500 条环形缓冲与序号）、订阅、等待（`S:Wait`）、九个槽的镜像（`T.state`）；能力 `guide.changes`、`guide.wait`、`guide.waits`、`guide.reviews`；事件 `guide.change`、`guide.waited`；来源 `ui`、状态面 `ui` |
 | `Adapters.lua` | 面板适配：图标背后的游戏编号与原始值；常驻界面的登记 |
-| `StateFeed.lua` | 把九个状态槽和四种一次性的事喂进状态树的 `ui` 这一枝（第 18 节「`ui` 这一枝」）；只听 `T:On`、读 `T:State()`，不改上面几个文件 |
 | `Guide.lua` | 指给玩家看：高亮、提示、导览、地图标记，回执 |
 
-载入顺序：`Guide.lua`、`Tree.lua`、`Changes.lua`、`State.lua`、`Adapters.lua`、`StateFeed.lua`、`Debug.lua`、`Dom.lua`、`Debugger.lua`。
+载入顺序：`Guide.lua`、`Tree.lua`、`State.lua`、`Changes.lua`、`Adapters.lua`、`Debug.lua`、`Dom.lua`、`Debugger.lua`。
+
+状态树是唯一的真相：`State.lua` 把各槽写进 `ui` 这一枝的格，`Changes.lua` 订阅这一枝（`passive`），把树的记录译成转换记录的条目、维护槽的镜像；条目的序号、环形缓冲、`lost` 都是它自己的（树的序号与环是各枝共用的：一台机器跑起来就会把界面的历史挤出去）。
 
 #### 约定
 
@@ -1192,11 +1193,11 @@ end)
 
 | 槽 | 值（没有时 `false`） | 驱动 |
 |---|---|---|
-| `soft` | `{ name?, kind, id?, cursor?, ready?, secret? }`，即 `T:Interact()` | `PLAYER_SOFT_INTERACT_CHANGED` |
-| `interaction` | `{ type, code, unit = { guid?, name?, kind?, id? } }`：`type` 是 `Enum.PlayerInteractionType` 里的名字（`Merchant`），`code` 是数字 | `PLAYER_INTERACTION_MANAGER_FRAME_SHOW / HIDE`（参数是类型）；对方读 `npc` 单位 |
-| `windows` | 开着的已登记窗口，先开的在前：`{ { name, interaction?, area?, esc, tab?, state? } }`；没有窗口是空表。`state` 是窗口自己的选择，即它的 `T:Panel` 读到的（拍卖行：`category`、`categoryNames`、`search`、`filters`、等级、`display`，以及搜索摘要 `results`、`auctions`，购买 `buy`、寄售 `sell`；信箱：`inbox`、`total`、`page`、`open`、`take`；商人：`buyback`、`deal`），和 `guide.tree` 窗口的 `state` 是同一份 | 已登记窗口的 `OnShow` / `OnHide`（`HookScript`）；`PanelTemplates_SetTab` 挂钩（页签）；选择没有事件，有 `T:Panel` 的窗口在这些时候重读：鼠标键松开后的下一帧（`GLOBAL_MOUSE_UP`）、输入栏失去焦点、开着时每秒一次（`poll`）、问 `guide.state` 时；拍卖行另在发出搜索后的下一帧（`SendBrowseQuery` 等挂钩）、结果到达时当场（`AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` 等事件；同一帧来两个事件时，各自记下自己改的那一项）重读，`by` 是那个函数或事件；挂钩等下一帧重读，这之间若有 `guide.state`（界面指引自己的面板重画时会问）或 `poll` 先读到，`by` 仍记那个挂钩（`T.Pending`），事件的当场重读不受影响。玩家在这个窗口的输入栏里打字时不读（每个字都会是一条），失去焦点时再读 |
+| `soft` | `{ name?, kind, id?, cursor?, ready?, secret? }`，即 `T:Interact()` | `PLAYER_SOFT_INTERACT_CHANGED`；录的时候另每 0.2 秒看一次（交互对象没变、光标从灰变亮时游戏没有事件） |
+| `interaction` | `{ type, code, unit = { guid?, name?, kind?, id? } }`：`type` 是 `Enum.PlayerInteractionType` 里的名字（`Merchant`），`code` 是数字 | `PLAYER_INTERACTION_MANAGER_FRAME_SHOW / HIDE` 时重读：逐类问 `C_PlayerInteractionManager.IsInteractingWithNpcOfType`（不用事件的参数）；对方读 `npc` 单位 |
+| `windows` | 开着的已登记窗口，先开的在前：`{ { name, interaction?, area?, esc, tab?, state? } }`；没有窗口是空表。`state` 是窗口自己的选择，即它的 `T:Panel` 读到的（拍卖行：`category`、`categoryNames`、`search`、`filters`、等级、`display`，以及搜索摘要 `results`、`auctions`，购买 `buy`、寄售 `sell`；信箱：`inbox`、`total`、`page`、`open`、`take`；商人：`buyback`、`deal`），和 `guide.tree` 窗口的 `state` 是同一份 | 已登记窗口的 `OnShow` / `OnHide`（`HookScript`）；`PanelTemplates_SetTab` 挂钩（页签）；选择没有事件，有 `T:Panel` 的窗口在这些时候重读：鼠标键松开后的下一帧（`GLOBAL_MOUSE_UP`）、输入栏失去焦点、开着且转换记录在录时每秒一次（`by = "every"`；不录时不读）、问 `guide.state` 时；拍卖行另在发出搜索后的下一帧（`SendBrowseQuery` 等挂钩）、结果到达时当场（`AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` 等事件；同一帧来两个事件时，各自记下自己改的那一项）重读，`by` 是那个函数或事件；挂钩等下一帧重读，这之间若有 `guide.state`（界面指引自己的面板重画时会问）或 `poll` 先读到，`by` 仍记那个挂钩（`T.Pending`），事件的当场重读不受影响。玩家在这个窗口的输入栏里打字时不读（每个字都会是一条），失去焦点时再读 |
 | `menu` | `{ open = true }` 或 `false` | 菜单管理器的 `OpenMenu`、`OpenContextMenu`、`CloseMenu`、`CloseMenus` 挂钩，再问 `GetOpenMenu` |
-| `popup` | `{ which, text? }`：`StaticPopup1–4` 里最上面显示着的那个（`which` 是它的种类名） | `StaticPopup<n>` 的 `OnShow` / `OnHide` |
+| `popup` | `{ which, text? }`：`StaticPopup1–4` 里最上面显示着的那个（`which` 是它的种类名） | `StaticPopup<n>` 的 `OnShow` / `OnHide`（`by` 是 `StaticPopup1:OnShow` 这样带框体名的）、`StaticPopup_Show` |
 | `focus` | `{ path }`：有键盘焦点的输入栏 | 已登记窗口里输入栏的 `OnEditFocusGained / Lost`（窗口第一次显示时挂上） |
 | `cursor` | `{ type, id? }`：鼠标上拿着的东西（`GetCursorInfo` 的头两个值） | `CURSOR_CHANGED` |
 | `hover` | 鼠标停在界面上：`{ path, ref?, window? }`（`ref` 是 `ui:<id>`，`window` 是它所在的窗口）；停在世界里：`{ world = true, unit }`（`mouseover` 单位，没有单位就是 `false`） | 只在跟踪开着时读：每 0.1 秒问 `GetMouseFoci`，同一个框体停满 0.15 秒才记（划过去的不记）；跟踪关了记一条 `false`（`by` 是 `watch off`） |
@@ -1204,10 +1205,11 @@ end)
 
 - 「已登记窗口」：`UIPanelWindows`、`UISpecialFrames` 里的框体名，`ContainerFrame1–13`，`T:Window` 登记的；按需载入的界面（拍卖行等）在 `ADDON_LOADED` 时补挂。
 - 内置对照表（框体 → 交互类型）：`MerchantFrame` Merchant、`MailFrame` / `OpenMailFrame` MailInfo、`AuctionHouseFrame` Auctioneer、`BankFrame` Banker、`GuildBankFrame` GuildBanker、`ClassTrainerFrame` Trainer、`TaxiFrame` / `FlightMapFrame` TaxiNode、`GossipFrame` Gossip、`QuestFrame` QuestGiver、`TradeFrame` TradePartner、`StableFrame` StableMaster。
-- 加载与 `PLAYER_ENTERING_WORLD` 时按现状算出各槽（交互逐类问 `C_PlayerInteractionManager.IsInteractingWithNpcOfType`），这一次不记转换。
-- 每次变化调 `T:Push(slot, from, to, extra)`；窗口槽每个窗口一条：`T:Push("windows", 旧值或 false, 新值或 false, { name = 名字 })`，页签变了也是一条。
-- 扩展重新启用时按现状重算（不记转换）；关着时各槽停在关前的值，能力不答。
-- 已知的限制：新式页签（`TabSystem`，如专业面板）不走 `PanelTemplates_SetTab`，换页签听不到；`focus` 只挂已登记窗口第一次显示时就有的输入栏（每帧看 250 个框体、一个窗口至多 3000 个，大窗口分几帧挂完；挂上之前获得焦点的问到时照样读得到）；`popup` 取最后显示、仍开着的那个；`tooltip` 只读 `GameTooltip`（物品比较用的 `ShoppingTooltip`、别的插件自己的提示框不读）；窗口的选择只有带 `T:Panel` 的窗口有（现在只有拍卖行），别的插件改了它要等下一次重读（至多 1 秒）才记。
+- 每个槽是一个探针（窗口是一族：每个已登记窗口一员）：事件、挂钩、计时只是「再看一眼」，值总是读出来的；同一帧里叫醒几次只在帧末读一次，`by` 是这一帧第一个叫醒它的（事件名、`框体:脚本`、`函数名`、`every`）。所以槽比旧版晚一帧变，同一帧里开了又关的不记。
+- 加载、`PLAYER_ENTERING_WORLD` 与扩展重新启用时，在跑的探针按现状重读（`by = "seed"`），这一次不记转换（视图跟上现状，不出条目）。扩展关着时整枝是空的，能力不答。
+- 每次变化是树上的一条记录（窗口：那个窗口的格的一批），视图把它译成一条条目：`{ slot, from, to, by }`；窗口槽每个窗口一条 `{ slot = "windows", name, from, to }`，页签变了也是一条。`T:Push` 只在视图里用。
+- 窗口名或选择里的字段不是路径段（`[A-Za-z0-9_]+`）的不进树，所以也不进 `guide.state`；`T:Window` 的 `interaction` 不是字符串的不算。
+- 已知的限制：新式页签（`TabSystem`，如专业面板）不走 `PanelTemplates_SetTab`，换页签听不到；`focus` 只挂已登记窗口第一次显示时就有的输入栏（每帧看 250 个框体、一个窗口至多 3000 个，大窗口分几帧挂完；挂上之前获得焦点的问到时照样读得到，挂上时已有焦点的当场记一条）；`popup` 取最后显示、仍开着的那个；`tooltip` 只读 `GameTooltip`（物品比较用的 `ShoppingTooltip`、别的插件自己的提示框不读）；窗口的选择只有带 `T:Panel` 的窗口有（现在只有拍卖行），别的插件改了它要等下一次重读（在录时至多 1 秒；不录时等下一次点击或适配器的挂钩）才记。
 
 | 接口 | 作用 |
 |---|---|
@@ -1223,13 +1225,13 @@ end)
 | 接口 | 作用 |
 |---|---|
 | `T.seq` | 最后一条的序号 |
-| `T:Push(slot, from, to, extra)` | 槽变了：`{ seq, t, slot, from, to, ... }` |
-| `T:Note(slot, data)` | 发生了一件事：`{ seq, t, slot, ... }`。`message`：`{ level = "error" / "info" / "system", text, code? }`（`UI_ERROR_MESSAGE`、`UI_INFO_MESSAGE`；不经事件直接写到屏幕上的红字也算，挂 `UIErrorsFrame:AddExternalErrorMessage`，没有 `code`：拍卖行的 `AUCTION_HOUSE_SHOW_ERROR` 就是这样显示的；`level = "system"`：游戏直接写进聊天框、不走 `CHAT_MSG_SYSTEM` 的拍卖行行，如「已开始拍卖。」「你赢得了对…的竞标（1）」，挂各聊天框的 `AddMessage`，只收与 `ERR_AUCTION_*` 字符串之一整行相同的（`%s`、`%d` 当任意），`code` 是那个字符串的名字，几个聊天页同一时刻的同一行只记一次，其余聊天一概不读；另有从别处放进背包的物品，如从信里收取的附件：`CHAT_MSG_LOOT` 里与 `LOOT_ITEM_PUSHED_SELF` / `_MULTIPLE` 整行相同的，`code` 是它的名字，带 `itemID`、`count`，拾取到的与别人拿到的不读）；`input`：`{ button, path?, x, y }`（`GLOBAL_MOUSE_DOWN` + `GetMouseFoci`，坐标是像素）；`nodes`：`{ window, added, removed, changed }`（跟踪时窗口里的节点变化，半秒一攒）；`wait`：等待结束 |
+| 条目 | 槽变了：`{ seq, t, slot, from, to, by }`（视图从树的记录译出；`T:Push` 是视图内部的） |
+| `T:Note(slot, data)` | 发生了一件事：`{ seq, t, slot, ... }`（`message`、`input` 来自树上的 `ui.message`、`ui.input`；`T:Note` 本身给 `nodes`、`wait`，同时记一条树的 note）。`message`：`{ level = "error" / "info" / "system", text, code? }`（`UI_ERROR_MESSAGE`、`UI_INFO_MESSAGE`；不经事件直接写到屏幕上的红字也算，挂 `UIErrorsFrame:AddExternalErrorMessage`，没有 `code`：拍卖行的 `AUCTION_HOUSE_SHOW_ERROR` 就是这样显示的；`level = "system"`：游戏直接写进聊天框、不走 `CHAT_MSG_SYSTEM` 的拍卖行行，如「已开始拍卖。」「你赢得了对…的竞标（1）」，挂各聊天框的 `AddMessage`，只收与 `ERR_AUCTION_*` 字符串之一整行相同的（`%s`、`%d` 当任意），`code` 是那个字符串的名字，几个聊天页同一时刻的同一行只记一次，其余聊天一概不读；另有从别处放进背包的物品，如从信里收取的附件：`CHAT_MSG_LOOT` 里与 `LOOT_ITEM_PUSHED_SELF` / `_MULTIPLE` 整行相同的，`code` 是它的名字，带 `itemID`、`count`，拾取到的与别人拿到的不读）；`input`：`{ button, path?, x, y }`（`GLOBAL_MOUSE_DOWN` + `GetMouseFoci`，坐标是像素）；`nodes`：`{ window, added, removed, changed }`（跟踪时窗口里的节点变化，半秒一攒）；`wait`：等待结束 |
 | `T:Changes(since, slots)` | `{ seq, epoch, items, lost?, reset? }`：`since` 之后的，只要这些槽；留最近 500 条（环形缓冲，满了覆盖最旧的），`lost` 是被挤掉的与没在录时漏记的条数；`since` 比 `seq` 大（另一次界面会话的序号）就从 0 读，`reset = true` |
 | `T.epoch` | 界面会话的标识（加载时的 `time()`）：重载后序号从 1 重新数，读者见 epoch 变了就从 0 读 |
 | `T:Recording()` | 转换记录此刻在不在录，见下「在录」 |
 | `T:On(slot 或 "*", fn(item), passive?)` → 记号、`T:Off(记号)` | 订阅，按订阅先后通知；订阅者让转换记录在录，`passive` 的不算（适配器听红字、面板开着时重画：只对别人让它录下的作反应） |
-| `T:Wait(cond, seconds, fn, since?)` → 编号、当场结束否、结果 | 等到条件成立（或超时）调 `fn({ ok, id, seq, item?, timeout? })`；现在就成立的立刻调。出现红字报错时提前结束（`ok = false`，`item` 是那条报错），`cond.errors = false` 不这样。`since`：这个序号之后已经来的也算（先点、后等时，报错可能已经到了；每一条按它当时留下的状态判断：现状把这些变化倒着撤回，再一条条放回去） |
+| `T:Wait(cond, seconds, fn, since?)` → 编号、当场结束否、结果 | 把条件译成树的条件，交给 `S:Wait`（第 18 节）；等到条件成立（或超时）调 `fn({ ok, id, seq, item?, timeout? })`；现在就成立的立刻调。出现红字报错时提前结束（`ok = false`，`item` 是那条报错），`cond.errors = false` 不这样。`since`：这个序号之后已经来的也算（先点、后等时，报错可能已经到了；每一条按它当时留下的状态判断：现状把这些变化倒着撤回，再一条条放回去） |
 | 事件 `guide.change` | 录下的每一条，`input` 与 `nodes` 只在跟踪时发；有 `Kit:Wants` 时先问有没有人要（总线上点名的监听者，听全部的 `"*"` 不算；forward；WoWBridge 的 `Listening`），没人要就不复制、不发；旧核心问不了总线，照旧都发。条目里没有 `from`（I6：它就是同一槽上一条的 `to`，窗口槽是同名窗口的上一条；提示框、窗口的条目因此少一半，不会超过链路 8000 字节被截），总线与链路拿的是同一张表，总线上也没有；游戏里要 `from` 用 `T:On` 或来源 `ui`。每条带 `epoch`。交给 Agent 只在有人听时（`T:Heard()`、`Listening`）：跟踪租约内、选项 `watch` 开着、状态机调试台开着；WoWBridge 说不出谁在听时（`Kit:Carries()` 为假）还加读者租约（调 `guide.changes`、`guide.wait` 或带 `watch` 的 `guide.tree` 后 120 秒内）。外部程序先拿 `since` 读 `guide.changes`，再 `Client.events("guide.change", since, wait)` 等，120 秒内再读一次续上（读者租约让转换记录一直在录）。没人听时游戏里出去的事件只会让无限工坊白开会话。扩展事件每秒最多 6 条，多的丢掉（不进 `kit.dropped`）：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
 | 事件 `guide.waited` | 一次等待的结果；同 `guide.change`，有人听时才交给 Agent（`guide.wait` 续的租约盖过它的超时） |
 | 能力 `guide.changes`（读取） | `{ since?, slots?, epoch? }` → `T:Changes`；`epoch` 给了且不是现在的，按另一次会话从 0 读（`reset`） |
@@ -1241,8 +1243,10 @@ end)
 
 0.10.2 实测：没有 Agent 时玩家只是在玩，扩展框架每秒分配约 1.7 KB，62 小时记下 20,106 条 `guide.change`（54% 是提示框出现与消失）。所以转换记录只在有人要时录（`T:Recording()`）：
 
-- 在录：读者租约（`T:Listen`、`T:Keep`）、有进行中的等待、跟踪开着（选项 `watch`、调试面板显示着、`T:Lease`）、有不是 `passive` 的 `T:On` 订阅者（应用的来源 `ui`）、核心有 `Kit:Wants` 且有人要 `guide.change` 或 `guide.ui`。扩展关着时都不算。
-- 不在录时：状态槽照样跟事件走、比较，但不进转换记录（每一段这样的变化占一个没有条目的序号，`T:Changes` 把它们算进 `lost`；读过 `guide.state` 或 `guide.changes` 之后的变化另占一个新序号，读者不会被误报）。一直在动的四个槽不读：`tooltip`（不挂计时、不读行）、`soft`（不探光标贴图）、`focus`、`hover`（它的 0.1 秒计时只在跟踪时跑）；它们记为过期，`T:State()`、`T:Soft()`、`guide.state`、状态面 `ui` 问到时现读，开始录时（`T.Fresh`）也先读一次。鼠标按下不看（转镜头也是按下）。红字、黄字、聊天框里的拍卖行行与信件附件行只在在录或带 `T:Panel` 的窗口开着（拍卖行、信箱、商人：适配器靠红字结束一次寄售、收取、买卖）时读；聊天行先用字符串里最长的一段原文做不建对象的查找，命中了才清洗、比对。
+- 在录：读者租约（`T:Listen`、`T:Keep`）、有进行中的等待、跟踪开着（选项 `watch`、调试面板显示着、`T:Lease`）、有不是 `passive` 的 `T:On` 订阅者（应用的来源 `ui`）、核心有 `Kit:Wants` 且有人要 `guide.change` 或 `guide.ui`、别人要状态树 `ui` 下的东西（订阅、租约、等待、机器）。扩展关着时都不算。
+- 在录时视图占住整枝（`S:Hold("ui")`）：探针都在跑，读一遍现状（`seed`），树录下每个变化，视图把它们译成条目。不再有人要之后，视图每秒看一次，下一次看时放手（连着的几次等待不会让它反复启停）。
+- 不在录时什么都不占：探针不注册事件、不计时（挂钩留着，进去先问在不在跑），格记为过期，有人读（`S:Get`、`guide.state`、状态面 `ui`）时现读（一族在一帧里只读一次）。开始录时（或不录时有人问 `guide.state`）视图拿树的现状和镜像比，每个不一样的槽（每个窗口）算一个漏记的变化：占一个没有条目的序号，`T:Changes` 把它们算进 `lost`；读过 `guide.state` 或 `guide.changes` 之后的变化另占一个新序号，读者不会被误报。鼠标按下不看（转镜头也是按下）。
+- 带 `T:Panel` 的窗口开着时（拍卖行、信箱、商人：适配器靠窗口的格与红字结束一次寄售、收取、买卖），视图不录也占住那个窗口的格和 `ui.message`：树录下它们，红字、黄字、聊天框里的拍卖行行与信件附件行照样进转换记录；聊天行先用字符串里最长的一段原文做不建对象的查找，命中了才清洗、比对。窗口的选择这时只在点击、挂钩、`guide.state` 时重读，不每秒读。
 - `guide.state` 续 `T:Keep`：它答的 `seq` 是读者 `guide.changes` 的起点，这之后的变化要录下来，但不因此向外发事件。
 
 条件 `cond`（几项同时给就都要成立）：`interaction = "Merchant" / true / false`；`soft = true / false / "名字"`；`window = "框体名"`（开着），可另带 `tab = n`、`state = { 字段 = 值 }`（选择里给出的字段都相同；表只比给出的那几项，列表就是前几项：`{ categoryNames = { "武器" } }` 在「武器」下的任何一类都成立）；`closed = "框体名"`；`menu = true / false`；`popup = true / false / "种类名"`；`focus = "路径" / true / false`；`cursor = true / false / "类型"`；`hover = "路径" / true / false`（跟踪开着时）；`tooltip = true / false / "种类名" / 编号`；`message = "error" / "info" / "system" / true`（之后出现一条）；`any = { 条件, ... }`（其一成立）。
@@ -1343,6 +1347,7 @@ Agent 不向游戏发鼠标键盘，操作都由玩家来做；它看不看得�
 | `Tree.lua` | 状态树 `ns.State`（下面写作 `S`）：路径、格、提供者（`ext:Provide`）、变化记录、读、订阅、在录、信号 |
 | `Cond.lua` | 条件 `ns.Cond`：写法、建立时解析与校验、判断 |
 | `Wait.lua` | 等待 `S:Wait` 与监视 `S:Watch` |
+| `Probe.lua` | 探针 `ns.Probe`：提供者的 `p:Probe`、`p:Notes`、`p:Poke`、`p:Sync`、`p:Probing`；按需注册事件、挂钩、计时，一帧读一次，没人要时格记为过期（见「探针」） |
 | `Machine.lua` | 机器 `ns.Machines`、`ext:Machine`；`sm` 这一枝；给外面的七个能力的定义 |
 | `Out.lua` | 外送 `ns.StateOut`：能力 `lab.state.*`、事件 `kit.state` 与 `kit.state.waited`、来源 `state`；模块 `sm` 打开时登记 `lab.sm.*` |
 
@@ -1399,6 +1404,23 @@ local p = ext:Provide("demo", {
 - 按需钩子：某个前缀从没人要变成有人要调 `on`，反过来调 `off`。`sub` 是相对本枝的路径（`""` 是整枝），`p` 是提供者自己（`on` 可能在 `ext:Provide` 返回之前就被调）。`off` 的 `why`：`unwanted`（最后一个人走了），或还有人要时整枝要没了：`off`（扩展停用）、`reload`（重新登记，调的是旧 spec 的）、`gone`（收回），和那一批 `gone` 记录的 `by` 是同一个词。
 - `read`：读者按路径读到一个 `shape` 里有、提供者还没碰过的格时，树建出这一格并告诉提供者；树不替它要值，按需读取的提供者在这里把它标成过期（`cell:Stale`）或直接写。
 - 扩展停用期间整枝是空的，写入不收；再启用时调 `on`，提供者重写现状。扩展还没启用时的写入同样不收（别的插件的扩展要到文件跑完的下一帧才启用）：第一次丢弃时核心日志记一行（`part = "state"`），初值写在 `setup` 或 `on` 里。
+
+### 探针
+
+按需读取的提供者不必自己管事件：`Probe.lua` 把一格（或一组格）声明成一个读函数和几样「它可能变了」的信号。事件、挂钩、计时只是叫醒，值总是 `read()` 读出来的。现在只有界面指引用（`ui` 这一枝），不在实验室的门面里。
+
+| 接口 | 作用 |
+|---|---|
+| `p:Probe(sub, { read, wake?, list?, diff? })` | `sub` 是一格（`cursor`）、下面有几格的子路径（`read` 给扁平的 `{ 子路径 = 值 }`，一次 `Patch`）、或带一个 `*` 的一族（`window.*`，`list()` 给成员名，`read(name, old)`）。`wake`：游戏事件名、`hook = { "框体:脚本" }`（一族里 `$` 是成员名）、`func = { "函数" 或 "表.方法" }`、`every = 秒`。`read` 答 `S.NONE` 是没有值，`S.KEEP` 是这次不算（玩家正在那个窗口里打字）。`diff(old, new)`：值太大放不进一格时记成 note。`nil` 收回 |
+| `p:Notes(sub, wake, make)` | 一次性的事（红字、点击）：每次叫醒调 `make(by, ...)`，给的数据记一条 note |
+| `p:Poke(sub, by, ...)` | 提供者自己的挂钩叫醒（菜单管理器、输入栏、提示框的回调）：一个探针、一族的一员（`window.MailFrame`）或一个 Notes；答现在有没有人要 |
+| `p:Sync(sub, by)` | 现在就读，不等帧末（要当场答读者的：`guide.state`）；这一帧已有叫醒在等就借它的 `by`。不在跑答 false |
+| `p:Probing(sub)` | 这个探针现在在不在跑 |
+
+- 按需：路径有人要（订阅、租约、等待；提供者的 `on` / `off` 被串上，它自己的先调）且扩展开着时才跑：注册事件、开计时、装挂钩（第一次装；挂钩撤不掉，进去先问在不在跑）。第一次要时当场读一次（`by = "seed"`）。没人要时什么都不注册，格记为过期：读者读到时现读（`by = "read"`；一族一帧只读一次，一帧里新开的窗口要到下一帧才读得到）。
+- 一帧一读：叫醒只做标记，记下第一个叫醒的来源；帧末（共用计时驱动；读条画面时冻住，之后补读）每个被叫醒的探针读一次。两个探针不会是一批，一族的每个成员各是一批。
+- 还没有的框体或函数（按需载入的面板）在 `ADDON_LOADED` 和每次开始跑时补挂；`ADDON_LOADED` 时一族重读成员名；`PLAYER_ENTERING_WORLD` 时在跑的探针全部重读（`seed`）。
+- 扩展停用：探针停下，树清空整枝；再启用：重读。重新登记（热载）或收回：旧 spec 的探针悄悄死掉（挂钩留着、什么都不做），新的一轮声明自己的。
 
 ### 变化记录
 
@@ -1597,7 +1619,7 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 
 ### `ui` 这一枝
 
-界面指引的状态槽（第 17 节）现在由 `Extensions/Guide/StateFeed.lua` 喂进状态树，条件、等待和机器因此可以直接写在界面上。这是过渡用的桥接：界面指引自己改建到状态树上之后，这个文件删掉，格与值不变。
+界面指引的状态槽（第 17 节）就是状态树 `ui` 这一枝上的格：`Extensions/Guide/State.lua` 在探针上声明它们（上面「探针」），`Changes.lua` 是这一枝上的视图，`guide.state`、`guide.changes`、等待、事件都从树来。条件、等待和机器因此可以直接写在界面上。
 
 | 格 | 类型 | 值（没有值即槽是 `false`） |
 |---|---|---|
@@ -1608,9 +1630,23 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 | `ui.window.<框体名>.state.<字段>` | any | 窗口自己的选择，每个顶层字段一格（拍卖行的 `results`、`buy`、`sell`，信箱的 `take`，商人的 `deal`…） |
 | `ui.message`、`ui.input`、`ui.nodes`、`ui.wait` | note | 红字与系统行、鼠标按下、节点变化、界面指引的等待结束 |
 
-- 窗口的一条转换记录是那个窗口的格的一次 `Patch`（一批，只含变了的格）；关窗口时它的格一批 `gone`。记录的 `by` 照抄界面指引的。
-- 只在有人要时才喂：第一个要 `ui` 下任何东西的人让它读一遍现状（一批，`by = "seed"`）并订阅界面指引；最后一个人走了，再喂 5 秒才退订，这期间又有人要就接着喂、不重读（连着的几次等待、机器在状态间来回，不会让它反复启停）。退订之后不订阅、不计时，界面指引和没有这个文件时一样；这时读格是现读（各格标成过期，读到任何一个就把现状整枝读一遍，`by = "read"`）。
-- 写之前先比：窗口的选择里没变的字段（拍卖行没变的结果列表）不复制、不写。
+| 探针 | 叫醒 |
+|---|---|
+| `soft` | `PLAYER_SOFT_INTERACT_CHANGED`、`every = 0.2` |
+| `interaction` | `PLAYER_INTERACTION_MANAGER_FRAME_SHOW / HIDE` |
+| `cursor` | `CURSOR_CHANGED` |
+| `menu` | 菜单管理器的方法挂钩（`p:Poke`） |
+| `popup` | `StaticPopup1–4` 的 `OnShow` / `OnHide`、`StaticPopup_Show` |
+| `focus` | 已登记窗口里输入栏的 `OnEditFocusGained / Lost`（`p:Poke`） |
+| `hover` | 跟踪时的 0.1 秒计时（`p:Poke`） |
+| `tooltip` | `GameTooltip:OnHide`；`Show` 挂钩与 `TooltipDataProcessor` 停满 0.15 秒后 `p:Poke` |
+| `window.*` | `GLOBAL_MOUSE_UP`、`$:OnShow` / `$:OnHide`、`PanelTemplates_SetTab`；适配器的挂钩与 `guide.state` 用 `p:Poke` / `p:Sync`；带 `T:Panel` 的窗口开着且在录时每秒 `p:Poke`（`every`） |
+| `message`、`input`（`p:Notes`） | `UI_ERROR_MESSAGE`、`UI_INFO_MESSAGE`、`CHAT_MSG_LOOT`、`UIErrorsFrame.AddExternalErrorMessage`、各聊天框的 `AddMessage`；`GLOBAL_MOUSE_DOWN` |
+
+- 窗口的一次变化是那个窗口的格的一次 `Patch`（一批，只含变了的格）；关窗口时它的格一批 `gone`。
+- 有人要 `ui` 下任何东西时，界面指引的转换记录就在录，视图占住整枝（`S:Hold("ui")`）：所有探针都跑。最后一个人走了，视图在下一次每秒的检查时放手。带 `T:Panel` 的窗口开着时视图另占住那个窗口的格和 `ui.message`（适配器要用），不在录也占。
+- 不在录、什么都没占时：不注册事件、不计时，读格是现读（`by = "read"`）。
+- 写之前先比：窗口的选择里没变的字段（拍卖行没变的结果列表）不复制、不写。视图的槽就是树里的那张表（不另拷一份，不得改）。
 
 ### 日志
 

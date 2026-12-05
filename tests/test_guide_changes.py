@@ -4,8 +4,8 @@ frame pressed as a path, the place in game window pixels), what goes out as the 
 UI is watched, nothing with the guide off), waiting (holding now, holding later, a timeout, a red error first, any), the
 capabilities guide.changes and guide.wait, and the source and the facet ui that apps hear and see.
 
-State.lua is filled by another work package: here the state is faked by setting T.state's fields, and the slots' changes
-are pushed by hand (T:Push)."""
+The stream's own parts (the ring, subscribing, what goes out) are fed by hand (T:Push, T:Note). A wait is judged on the
+tree (K4b: T:Wait is S:Wait): there the state is written as the probes would write it, into the ui branch (Put, Win)."""
 import unittest
 
 from kitmock import Session, lupa, py
@@ -31,6 +31,20 @@ WuxianKit:On('*', function(topic, data) if topic ~= 'guide.change' then keep(top
 WuxianKit:On('guide.change', keep)  -- an addon on the bus listens ('*' wants nothing in particular: Kit:Wants)
 __ended = {}
 function Ended(r) __ended[#__ended + 1] = r end
+-- the ui branch written as State.lua's probes write it: one batch (false: none); a window's cells (nil: closed)
+function Put(map, by)
+	for k, v in pairs(map) do if v == false then map[k] = __ns.State.NONE end end
+	return T.ui:Patch(map, by or "test")
+end
+function Win(name, t)
+	local m = {}
+	for _, k in ipairs({ "open", "order", "tab", "esc", "interaction", "area" }) do
+		m["window." .. name .. "." .. k] = t and t[k] or false
+	end
+	if t then m["window." .. name .. ".open"], m["window." .. name .. ".order"] = true, t.order or 1 end
+	return Put(m)
+end
+function Last(slot) local items = T:Changes(0, { slot }).items return items[#items] end
 """
 
 
@@ -210,7 +224,7 @@ class Changes(unittest.TestCase):
     def test_waiting_for_a_state(self):
         s = self.start()
         # holds now: fn at once, no item, nothing in the stream
-        s.lua.execute(b"T.state.interaction = { type = 'Merchant', code = 5, unit = { name = 'Tharynn' } }")
+        s.lua.execute(b"Put({ interaction = { type = 'Merchant', code = 5, unit = { name = 'Tharynn' } } })")
         seq = self.lua(s, "T.seq")
         s.lua.execute(b"__id, __now = T:Wait({ interaction = 'Merchant' }, 5, Ended)")
         self.assertEqual((self.lua(s, "__now"), self.ended(s)), (True, [{"ok": True, "id": self.lua(s, "__id"), "seq": seq}]))
@@ -225,11 +239,10 @@ class Changes(unittest.TestCase):
         s.run(0.1)
         # holds later: by the change that made it (State.lua may set the slot after it pushes: the push is enough)
         s.lua.execute(b"__ended = {} __id = T:Wait({ window = 'MailFrame', tab = 2 }, 5, Ended)")
-        s.lua.execute(b"T:Push('windows', false, { name = 'MailFrame', esc = true, tab = 1 }, { name = 'MailFrame' })")
+        s.lua.execute(b"Win('MailFrame', { esc = true, tab = 1 })")
         self.assertEqual(self.ended(s), [])
-        s.lua.execute(b"T:Push('menu', false, { open = true })")                    # another slot: still not
-        s.lua.execute(b"T.state.windows = { { name = 'MailFrame', esc = true, tab = 1 } } "
-                      b"__item = T:Push('windows', { name = 'MailFrame', esc = true, tab = 1 }, { name = 'MailFrame', esc = true, tab = 2 }, { name = 'MailFrame' })")
+        s.lua.execute(b"Put({ menu = { open = true } })")                           # another slot: still not
+        s.lua.execute(b"Win('MailFrame', { esc = true, tab = 2 }) __item = Last('windows')")
         r = self.ended(s)
         self.assertEqual(len(r), 1)
         self.assertEqual((r[0]["ok"], r[0]["id"], r[0]["item"]["seq"], r[0]["seq"]),
@@ -240,16 +253,15 @@ class Changes(unittest.TestCase):
                          ("wait", self.lua(s, "__id"), True, "windows", self.lua(s, "__item.seq") + 1))
         self.assertEqual(self.events(s, "guide.waited")[-1]["id"], self.lua(s, "__id"))
         # closed, and a slot in the state already set before the push
-        s.lua.execute(b"__ended = {} T:Wait({ closed = 'MailFrame' }, 5, Ended) T.state.windows = {} "
-                      b"T:Push('windows', { name = 'MailFrame' }, false, { name = 'MailFrame' })")
+        s.lua.execute(b"__ended = {} T:Wait({ closed = 'MailFrame' }, 5, Ended) Win('MailFrame')")
         self.assertEqual(self.ended(s)[0]["ok"], True)
         # popup by its kind, any, a cursor type, the soft target by name
         s.lua.execute(b"__ended = {} "
                       b"T:Wait({ any = { { interaction = 'Banker' }, { popup = 'DELETE_ITEM' } } }, 5, Ended) "
                       b"T:Wait({ cursor = 'item' }, 5, Ended) T:Wait({ soft = 'Mailbox' }, 5, Ended) "
-                      b"T:Push('popup', false, { which = 'CONFIRM_BINDER' }) T:Push('popup', false, { which = 'DELETE_ITEM' }) "
-                      b"T:Push('cursor', false, { type = 'spell', id = 1 }) T:Push('cursor', false, { type = 'item', id = 2 }) "
-                      b"T:Push('soft', false, { name = 'Mailbox', kind = 'object' })")
+                      b"Put({ popup = { which = 'CONFIRM_BINDER' } }) Put({ popup = { which = 'DELETE_ITEM' } }) "
+                      b"Put({ cursor = { type = 'spell', id = 1 } }) Put({ cursor = { type = 'item', id = 2 } }) "
+                      b"Put({ soft = { name = 'Mailbox', kind = 'object' } })")
         self.assertEqual([(r["ok"], r["item"]["slot"], r["item"]["to"].get("which") or r["item"]["to"].get("type")
                            or r["item"]["to"]["name"]) for r in self.ended(s)],
                          [(True, "popup", "DELETE_ITEM"), (True, "cursor", "item"), (True, "soft", "Mailbox")])
@@ -276,12 +288,12 @@ class Changes(unittest.TestCase):
         self.assertEqual((r[self.lua(s, "__id")]["ok"], r[self.lua(s, "__id")]["item"]["text"]), (False, "You are too far away."))
         self.assertEqual((r[self.lua(s, "__want")]["ok"], r[self.lua(s, "__want")]["item"]["level"]), (True, "error"))
         self.assertNotIn(self.lua(s, "__calm"), r)                                  # errors = false: it goes on
-        s.lua.execute(b"T:Push('interaction', false, { type = 'Merchant', code = 5 })")
+        s.lua.execute(b"Put({ interaction = { type = 'Merchant', code = 5 } })")
         self.assertEqual(self.ended(s)[-1]["id"], self.lua(s, "__calm"))
         s.run(6)                                                                   # an ended wait times out no more
         self.assertEqual(len(self.ended(s)), 4)
         # a broken fn is told, and the wait still ends
-        s.lua.execute(b"T:Wait({ menu = true }, 5, function() error('broken') end) T:Push('menu', false, { open = true })")
+        s.lua.execute(b"T:Wait({ menu = true }, 5, function() error('broken') end) Put({ menu = { open = true } })")
         self.assertEqual(self.items(s)[-1]["slot"], "wait")
         self.assertEqual(len(s.errors()), 1)
         s.lua.execute(b"__errors = {}")
@@ -309,12 +321,12 @@ class Changes(unittest.TestCase):
         self.assertEqual(self.items(s)[-1]["to"]["open"], True)
         self.assertIn("no slot nope", self.fails(s, "WuxianKit:Call('guide.changes', { slots = { 'nope' } })"))
         # wait: holding now answers at once
-        s.lua.execute(b"T.state.menu = { open = true }")
-        self.assertEqual(self.call(s, "guide.wait", "{ ['until'] = { menu = true } }"), {"ok": True, "seq": seq + 2})
+        s.lua.execute(b"Put({ menu = { open = true } })")
+        self.assertEqual(self.call(s, "guide.wait", "{ ['until'] = { menu = true } }"), {"ok": True, "seq": seq + 3})
         # else a wait id; the end comes as guide.waited
         got = self.call(s, "guide.wait", "{ ['until'] = { interaction = 'Merchant' }, timeout = 30 }")
         self.assertEqual(sorted(got), ["seq", "wait"])
-        s.lua.execute(b"T:Push('interaction', false, { type = 'Merchant', code = 5 })")
+        s.lua.execute(b"Put({ interaction = { type = 'Merchant', code = 5 } })")
         waited = self.events(s, "guide.waited")[-1]
         self.assertEqual((waited["ok"], waited["id"], waited["item"]["to"]["type"]), (True, got["wait"], "Merchant"))
         # the timeout: 10 by default, at most 120
@@ -348,38 +360,38 @@ class Changes(unittest.TestCase):
         self.assertEqual(sorted(self.call(s, "guide.wait", "{ ['until'] = { popup = true } }")), ["seq", "wait"])
         # since, with a state met and gone again before the wait: it counts, as that change left the state
         before = self.lua(s, "T.seq")
-        s.lua.execute(b"T:Push('popup', false, { which = 'CONFIRM_BINDER' }) T:Push('popup', { which = 'CONFIRM_BINDER' }, false)")
+        s.lua.execute(b"Put({ popup = { which = 'CONFIRM_BINDER' } }) Put({ popup = false })")
         got = self.call(s, "guide.wait", f"{{ ['until'] = {{ popup = 'CONFIRM_BINDER' }}, since = {before} }}")
         self.assertEqual((got["ok"], got["item"]["slot"], got["item"]["to"]), (True, "popup", {"which": "CONFIRM_BINDER"}))
         got = self.call(s, "guide.wait", f"{{ ['until'] = {{ popup = 'DELETE_ITEM' }}, since = {before} }}")
         self.assertEqual(sorted(got), ["seq", "wait"])
         # held already at since, gone by now: met, with no item (none of the changes after since made it so)
-        s.lua.execute(b"T:Push('popup', false, { which = 'CONFIRM_BINDER' })")
+        s.lua.execute(b"Put({ menu = false, popup = { which = 'CONFIRM_BINDER' } })")
         before = self.lua(s, "T.seq")
-        s.lua.execute(b"T:Push('menu', false, { open = true }) T:Push('popup', { which = 'CONFIRM_BINDER' }, false)")
+        s.lua.execute(b"Put({ menu = { open = true } }) Put({ popup = false })")
         got = self.call(s, "guide.wait", f"{{ ['until'] = {{ popup = 'CONFIRM_BINDER' }}, since = {before} }}")
         self.assertEqual((got["ok"], "item" in got), (True, False))
-        s.lua.execute(b"T:Push('menu', { open = true }, false)")
+        s.lua.execute(b"Put({ menu = false })")
         # a change after since made it hold and it holds still: item is that change (the state now is not asked first)
         before = self.lua(s, "T.seq")
-        s.lua.execute(b"T.state.menu = { open = true } T:Push('menu', false, { open = true })")
+        s.lua.execute(b"Put({ menu = { open = true } })")
         got = self.call(s, "guide.wait", f"{{ ['until'] = {{ menu = true }}, since = {before} }}")
         self.assertEqual((got["ok"], got["item"]["slot"], got["item"]["seq"]), (True, "menu", before + 1))
         # without since it holds now: at once, no item
         self.assertEqual(sorted(self.call(s, "guide.wait", "{ ['until'] = { menu = true } }")), ["ok", "seq"])
-        s.lua.execute(b"T.state.menu = false T:Push('menu', { open = true }, false)")
+        s.lua.execute(b"Put({ menu = false })")
         # a unit's tooltip by its id
-        s.lua.execute(b"T.state.tooltip = { kind = 'Unit', unit = { kind = 'npc', id = 251965 }, lines = { 'x' } }")
+        s.lua.execute(b"Put({ tooltip = { kind = 'Unit', unit = { kind = 'npc', id = 251965 }, lines = { 'x' } } })")
         self.assertIs(self.call(s, "guide.wait", "{ ['until'] = { tooltip = 251965 } }")["ok"], True)
         self.assertEqual(sorted(self.call(s, "guide.wait", "{ ['until'] = { tooltip = 7 }, timeout = 1 }")), ["seq", "wait"])
-        s.lua.execute(b"T.state.tooltip = false")
+        s.lua.execute(b"Put({ tooltip = false })")
         # a since below 0 reads as 0: nothing said lost that was not
         self.assertEqual(self.call(s, "guide.changes", "{ since = -5 }").get("lost"),
                          self.call(s, "guide.changes", "{ since = 0 }").get("lost"))
         # a system line asked for by its level
         before = self.lua(s, "T.seq")
-        s.lua.execute(b"T:Note('message', { level = 'info', text = 'hi' }) "
-                      b"T:Note('message', { level = 'system', code = 'ERR_AUCTION_STARTED', text = 'x' })")
+        s.lua.execute(b"T.ui:Note('message', { level = 'info', text = 'hi' }, 'test') "
+                      b"T.ui:Note('message', { level = 'system', code = 'ERR_AUCTION_STARTED', text = 'x' }, 'test')")
         got = self.call(s, "guide.wait", f"{{ ['until'] = {{ message = 'system' }}, since = {before} }}")
         self.assertEqual((got["ok"], got["item"]["level"]), (True, "system"))
 
@@ -394,7 +406,7 @@ class Changes(unittest.TestCase):
         self.assertTrue(all(w["waited"] >= 1 for w in waits))
         answer = self.call(s, "guide.waits")
         self.assertEqual([w["id"] for w in answer["waits"]], [w["id"] for w in waits])
-        s.lua.execute(b"T.state.menu = { open = true } T:Push('menu', false, { open = true })")
+        s.lua.execute(b"Put({ menu = { open = true } })")
         self.assertEqual([w["cond"] for w in self.lua(s, "T:Waits()")], [{"popup": True}])
         s.run(40)                                                                    # timed out: gone
         self.assertEqual(self.lua(s, "T:Waits()"), {})

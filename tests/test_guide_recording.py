@@ -95,15 +95,16 @@ class Recording(unittest.TestCase):
         seq, reads = self.lua(s, "T.seq"), self.reads(s)
         self.act(s)
         self.assertEqual(self.lua(s, "T.changes.count"), 0)                         # no item, nothing in the ring
-        self.assertEqual(self.lua(s, "T.seq"), seq + 1)                             # one number for what was not recorded
         self.assertEqual(self.bus(s, "guide.change"), [])                           # no event, no copy
         self.assertEqual(self.reads(s), reads)                                      # tooltip, cursor probe, foci: unread
         # the slots that follow their events still do (compared, not pushed); the moving ones are read when asked
+        # (K4b: what was not recorded is found when the view catches up - here guide.state -, the slots that differ
+        # counted: one number for them all)
         state = self.call(s, "guide.state")
         self.assertEqual(state["cursor"], {"type": "item", "id": 2589})
         self.assertEqual(state["tooltip"]["lines"], ["Linen Cloth"])
         self.assertEqual(state["soft"]["name"], "Innkeeper Gryshka")
-        self.assertEqual(state["seq"], seq + 1)
+        self.assertEqual(state["seq"], seq + 1)                                     # one number for what was not recorded
         self.assertEqual((self.reads(s)["lines"], self.reads(s)["probe"]), (reads["lines"] + 1, reads["probe"] + 1))
         # a reader whose seq is from before is told it lost what was not recorded; one who read the state since is not
         self.assertGreaterEqual(self.lua(s, f"T:Changes({seq}).lost"), 3)          # tooltip, soft, cursor at least
@@ -111,7 +112,8 @@ class Recording(unittest.TestCase):
         s.run(240)                                                                  # at rest again: a new number
         s.lua.execute(b"GetCursorInfo = function() return nil end")
         s.fire("CURSOR_CHANGED")
-        self.assertEqual((self.lua(s, "T.seq"), self.lua(s, f"T:Changes({seq + 1}).lost")), (seq + 2, 1))
+        got = self.call(s, "guide.changes", f"{{ since = {seq + 1} }}")             # (K4b: found as it catches up)
+        self.assertEqual((got["seq"], got.get("lost")), (seq + 2, 1))
         # the hover ticker does not run: nothing looked under the mouse for a while
         foci = self.reads(s)["foci"]
         s.run(2)
@@ -126,6 +128,7 @@ class Recording(unittest.TestCase):
         self.assertIs(self.lua(s, "T:Heard()"), False)
         s.lua.execute(b"GetCursorInfo = function() return 'item', 2589 end")
         s.fire("CURSOR_CHANGED")
+        s.frame()                                                                   # (K4b: read at the frame's end)
         got = self.call(s, "guide.changes", f"{{ since = {seq} }}")
         self.assertEqual(([i["slot"] for i in got["items"]], got.get("lost")), (["cursor"], None))
         s.run(240)
@@ -139,9 +142,12 @@ class Recording(unittest.TestCase):
         reads = self.reads(s)
         self.act(s)
         slots = [i["slot"] for i in self.call(s, "guide.changes", f"{{ since = {seq} }}")["items"]]
-        self.assertEqual(slots, ["tooltip", "soft", "input", "message", "message", "cursor"])
+        # (K4b: the soft target is read at the frame's end, after the notes of that frame)
+        self.assertEqual(slots, ["tooltip", "input", "message", "message", "soft", "cursor"])
         self.assertGreater(self.reads(s)["lines"], reads["lines"])
-        self.assertEqual(self.reads(s)["probe"], reads["probe"] + 1)                # once, not again for the watching
+        # once for the event, not again for the watching; (K4b) and again by the 0.2 s read while recorded (grey turning
+        # lit is told by no event): 0.3 s after it, at most once more
+        self.assertIn(self.reads(s)["probe"] - reads["probe"], (1, 2))
         self.assertEqual(len(self.bus(s, "guide.change")), 5)                       # input only while watched
         # the lease runs out: at rest again
         s.run(121)
@@ -168,9 +174,9 @@ class Recording(unittest.TestCase):
     def test_messages_while_a_panel_is_open(self):
         """a merchant, the mailbox or the auction house open: their adapters end a deal by a red line, so the lines are read
         then, recording or not; the chat's own lines too"""
-        s = self.start()
+        s = self.start(b"MerchantFrame = CreateFrame('Frame', 'MerchantFrame', UIParent) MerchantFrame:Hide()")
         seq = self.lua(s, "T.seq")
-        s.lua.execute(b"T.state.windows[1] = { name = 'MerchantFrame', esc = true }")
+        s.lua.execute(b"MerchantFrame:Show()")                                      # (K4b: the panel itself, held)
         self.assertIs(self.lua(s, "T:Recording()"), False)
         s.fire("UI_ERROR_MESSAGE", 51, "You are too far away.")
         s.lua.execute("ChatFrame1:AddMessage('已开始拍卖。') ChatFrame1:AddMessage('[综合] 某人：hello')".encode())
@@ -186,6 +192,7 @@ class Recording(unittest.TestCase):
         self.assertEqual(self.lua(s, "T.state.tooltip.lines"), ["Linen Cloth"])
         seq = self.lua(s, "T.seq")
         s.lua.execute(b"GameTooltip:Hide()")
+        s.frame()                                                                   # (K4b: read at the frame's end)
         self.assertEqual([(i["from"]["lines"], i["to"]) for i in self.lua(s, f"T:Changes({seq}).items")],
                          [(["Linen Cloth"], False)])
 
@@ -277,7 +284,9 @@ class Recording(unittest.TestCase):
         s = self.start(b"UIPanelWindows = { BigFrame = {} } BigFrame = CreateFrame('Frame', 'BigFrame', UIParent) BigFrame:Hide() "
                        b"for i = 1, 600 do CreateFrame('Button', nil, BigFrame) end "
                        b"BigBox = CreateFrame('EditBox', nil, BigFrame)")
-        s.lua.execute(b"BigFrame:Show()")
+        # (K4b: looked through as the window is read, i.e. while the UI is recorded, at the frame's end)
+        s.lua.execute(b"T:Listen() BigFrame:Show()")
+        s.frame()
         self.assertIsNone(self.lua(s, "BigBox.scripts.OnEditFocusGained"))         # not yet: 250 a frame
         s.run(0.2)
         self.assertIsNotNone(s.lua.eval(b"BigBox.scripts.OnEditFocusGained"))

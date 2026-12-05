@@ -51,7 +51,9 @@ function fails(fn, ...)
 	local ok, err = pcall(fn, ...)
 	return not ok and tostring(err) or false
 end
-function idle() return next(S.wants) == nil and next(S.waits) == nil and next(S.watchers) == nil and #S.subs == 0 end
+-- (the guide's view hears the ui branch from the login, passive: the subscribers there before the tests' own)
+BASE_SUBS = #S.subs
+function idle() return next(S.wants) == nil and next(S.waits) == nil and next(S.watchers) == nil and #S.subs == BASE_SUBS end
 """
 
 
@@ -337,7 +339,7 @@ class StateWait(unittest.TestCase):
         s = self.start()
         self.do(s, "w = wait({ any = { { 'demo.t.phase', eq = 'done' }, { 'demo.t.items.1', has = true }, { 'demo.n', eq = 1 } } }, 5, "
                    "{ fail = { 'demo.t', match = { phase = 'failed' } } })")
-        self.assertEqual(self.get(s, "#S.subs"), 2)                                 # demo.t once, demo.n
+        self.assertEqual(self.get(s, "#S.subs - BASE_SUBS"), 2)                     # demo.t once, demo.n
         self.assertEqual(sorted(self.take(s, "hooks")), ["on:n", "on:t"])
         self.assertEqual(self.get(s, "S.tokens[S.waits[w.id].watch.ons['demo.t']].who"), "wait 1")
         self.do(s, "p:Set('t', { phase = 'failed' }, 'a')")

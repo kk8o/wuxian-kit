@@ -1,9 +1,9 @@
 """Regressions for the findings of the 12-05 review of the state layer (work/behavior/review-impl.md), under Lua 5.1
 in the mock client. One class per finding: M1 (a batch is judged whole), S1 (latches released when an error escapes;
 the heartbeat goes through the mailbox), S2 (what an extension subscribes through the lab's facade is its own), S3 (an
-event of a state that was left is dropped), S4 (a child started outside the mailbox that ends at once), S5 (the
-bridge of the UI guide: compares before it copies, lingers before it stops), S6 (a machine's watches are kept for
-the run), and the smaller ones."""
+event of a state that was left is dropped), S4 (a child started outside the mailbox that ends at once), S5 (the UI
+guide's branch: compares before it copies, lets go at its next look; K4b took the bridge away, the findings hold of
+the branch itself), S6 (a machine's watches are kept for the run), and the smaller ones."""
 import unittest
 
 from kitmock import Session, lupa, py
@@ -49,6 +49,8 @@ class Base(unittest.TestCase):
         s.run(1)
         s.lua.execute(SETUP, s.ns)
         s.run(0.1)                                         # (an extension defined after the login goes on a frame later)
+        # (the guide's view hears the ui branch from the login: the subscribers there before the tests' own)
+        s.lua.execute(b"BASE_SUBS = #NS.State.subs")
         self.addCleanup(lambda: self.assertEqual(len(s.errors()), errors, s.errors()))
         return s
 
@@ -402,14 +404,14 @@ class S2Owned(Base):
         s.run(0.1)                                                                  # (its window closes, it goes on)
         self.do(s, "p:Set('n', 1, 'x') p:Set('s', 'a', 'x')")
         self.assertEqual(self.take(s), ["on", "kept"])
-        self.assertEqual(self.get(s, "{ took(), #S.subs, #S.wants }"), [6, 4, 6])   # subs: on, the watch's, the wait's, kept; wants: + the lease, the tick
+        self.assertEqual(self.get(s, "{ took(), #S.subs - BASE_SUBS, #S.wants }"), [6, 4, 6])   # subs: on, the watch's, the wait's, kept; wants: + the lease, the tick
         self.do(s, "file()")
         s.run(0.1)
         self.do(s, "file()")                                                        # two hot reloads
         s.run(0.1)
         self.do(s, "ticks = 0 p:Set('n', 2, 'x') p:Set('s', 'b', 'x')")
         self.assertEqual(self.take(s), ["on", "kept"])                              # once each: the earlier runs' are gone
-        self.assertEqual(self.get(s, "{ took(), #S.subs, #S.wants }"), [6, 4, 6])
+        self.assertEqual(self.get(s, "{ took(), #S.subs - BASE_SUBS, #S.wants }"), [6, 4, 6])
         s.run(1)
         self.assertEqual(self.get(s, "ticks"), 10)
         self.do(s, "p:Set('n', 500, 'x')")
@@ -425,10 +427,10 @@ class S2Owned(Base):
         self.do(s, "NS.Switch('other', false) ticks = 0 p:Set('n', 3, 'x') p:Set('s', 'c', 'x') p:Set('b', false, 'x')")
         s.run(1)
         self.assertEqual((self.take(s), self.get(s, "ticks")), ([], 0))
-        self.assertEqual(self.get(s, "{ took(), #S.subs, #S.wants, p:Wanted(), next(S.waits) == nil, next(S.leases) == nil, "
+        self.assertEqual(self.get(s, "{ took(), #S.subs - BASE_SUBS, #S.wants, p:Wanted(), next(S.waits) == nil, next(S.leases) == nil, "
                                      "Clock:Count() }"), [0, 0, 0, False, True, True, 0])
         # while it is switched off nothing is taken; back on, its setup (or its file) subscribes again
-        self.assertEqual(self.get(s, "{ State:On(NS.extensions.other, 'demo.n', function() end) == nil, #S.subs }"), [True, 0])
+        self.assertEqual(self.get(s, "{ State:On(NS.extensions.other, 'demo.n', function() end) == nil, #S.subs - BASE_SUBS }"), [True, 0])
         self.do(s, "NS.Switch('other', true) file()")
         s.run(0.1)
         self.do(s, "p:Set('n', 5, 'x')")
@@ -490,18 +492,20 @@ T.State = function(...) reads = reads + 1 return state(...) end
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class S5Feed(unittest.TestCase):
-    """the bridge of the UI guide (Extensions/Guide/StateFeed.lua): it compares before it copies, and lingers before it
-    stops"""
+    """the UI guide's branch ui (Extensions/Guide/State.lua's probes, Changes.lua's view; K4a's bridge StateFeed.lua is
+    gone): it compares before it copies, and the view lets go of the branch at its next look"""
 
     def start(self, lab=()):
-        import test_state_feed as tsf
+        import test_guide_ui as tg
         s = Session(self, lab=lab)
-        s.lua.execute(tsf.SETUP)
-        s.lua.execute(tsf.HELPERS, s.ns)
+        s.lua.execute(tg.SETUP)
+        s.lua.execute(tg.HELPERS, s.ns)
         s.login()
         s.run(1)
         s.lua.execute(FEED, s.ns)
         s.run(0.2)
+        self.do(s, "wr = 0 local q = NS.Probe.Lookup(T.ui, 'window.*') local read = q.def.read "
+                   "q.def.read = function(...) wr = wr + 1 return read(...) end")   # (the windows' reads)
         self.addCleanup(lambda: self.assertEqual(s.errors(), []))
         return s
 
@@ -516,21 +520,26 @@ class S5Feed(unittest.TestCase):
         self.do(s, "for i = #log, 1, -1 do log[i] = nil end")
         return [(r["path"][3:], "gone" if r.get("gone") else r.get("to"), r.get("by")) for r in got]
 
+    def held(self, s):
+        """whether the guide's view holds the whole branch (the stream records)"""
+        return self.get(s, "T.view.holds[''] ~= nil")
+
     def test_what_did_not_change_is_neither_copied_nor_written(self):
         s = self.start()
-        self.do(s, """
-            local tok = T:On("*", function() end)
-            alone = measure(50, function(i) __page = __page + 1 T.Choices("x", true) end)   -- the guide's own
-            T:Off(tok)
-            all = hear("ui")
-        """)
+        self.do(s, "all = hear('ui')")
+        s.frame()
         self.take(s)
-        self.do(s, "fed = measure(50, function(i) __page = __page + 1 T.Choices('x', true) end)")
+        self.do(s, """
+            panel = measure(50, function() return T.PanelState(LooseFrame) end)        -- the panel's own read
+            same = measure(50, function(i) T.Choices('x', true) end)                     -- read, nothing changed
+            fed = measure(50, function(i) __page = __page + 1 T.Choices('x', true) end)  -- read, one value changed
+        """)
         got = self.take(s)
         self.assertEqual((len(got), {r[0] for r in got}), (50, {"window.LooseFrame.state.page"}))   # one record each
-        # the bridge and the tree, for one record of a window with 90 values of which one changed
-        # (it was 7.7 KB here: the list copied each time; what is left is the record and what the subscriber makes of it)
-        self.assertLess(self.get(s, "fed - alone"), 3000)
+        # a window with 90 values: read and compared, nothing copied (here: the panel's read 6.4 KB, the probe's 7.5)
+        self.assertLess(self.get(s, "same - panel"), 1500)
+        # one of them changed: its record, the guide's item and what the subscriber makes of it (~2.4 KB)
+        self.assertLess(self.get(s, "fed - same"), 3000)
         # a list that did change is written whole, a field that went is gone, a new one comes
         self.do(s, "__rows[7] = { id = 7, name = 'Other', count = 1, price = 5, owner = 'Me', left = 1 } "
                    "T:Panel('LooseFrame', function() return { page = __page, results = __rows, sort = 'price' } end) "
@@ -541,90 +550,103 @@ class S5Feed(unittest.TestCase):
                           ("window.LooseFrame.state.sort", "price")])
         self.assertEqual(self.get(s, "S:Get('ui.window.LooseFrame.state.results.7.name')"), "Other")
         self.assertTrue(self.get(s, "S:Get('ui.window.LooseFrame.state.results') ~= __rows"))   # the tree's own copy
-        # read at rest: the whole of the guide's state is read, and nothing of it copied when nothing differs
+        # at rest, the panel open (held: its adapter reads it): a read of its cell reads nothing; nothing read each
+        # second either (the panels' poll runs only while the stream records: 12-05, ~9 KB a second at the AH)
         self.do(s, "S:Off(all)")
-        s.run(6)
-        self.do(s, "T:State() base = measure(1, function() T.Choices('guide.state', true) return T:State() end) "
-                   "rest = measure(1, function() return S:Get('ui.window.LooseFrame.open') end)")
-        self.assertLess(self.get(s, "rest - base"), 3000)
+        s.run(1.1)
+        self.assertFalse(self.held(s))
+        self.do(s, "rest = measure(1, function() return S:Get('ui.window.LooseFrame.open') end) wr = 0")
+        self.assertLess(self.get(s, "rest"), 100)
+        self.do(s, "collectgarbage() collectgarbage() collectgarbage('stop') k0 = collectgarbage('count')")
+        s.run(10)
+        self.do(s, "k1 = collectgarbage('count') collectgarbage('restart')")
+        self.assertEqual(self.get(s, "wr"), 0)
+        self.assertLess(self.get(s, "(k1 - k0) * 1024 / 10"), 1000)                 # (the mock's own clock)
 
-    def test_it_lingers_before_it_stops(self):
+    def test_it_lets_go_at_its_next_look(self):
         s = self.start()
-        self.do(s, "reads = 0 w = S:Hold('ui.window.LooseFrame.open', 'test')")
-        self.assertEqual(self.get(s, "{ reads, T.changes.records, T:Recording() }"), [1, 1, True])     # seeded
-        # the last who wanted ui is gone: fed for 5 more seconds; one who comes within them finds it fed, nothing read anew
+        self.assertFalse(self.held(s))
+        self.do(s, "w = S:Hold('ui.window.LooseFrame.open', 'test')")
+        # held: the stream records (the windows' probe runs already for the open panel: nothing read anew)
+        self.assertEqual((self.held(s), self.get(s, "T:Recording()"), self.get(s, "wr")), (True, True, 0))
+        # the last who wanted ui is gone: the view holds on until its next look (each second); one who comes within
+        # it finds it held, nothing read anew
         self.do(s, "S:Off(w)")
-        s.run(3)
+        self.assertEqual((self.held(s), self.get(s, "T:Recording()")), (True, False))
+        s.run(0.5)
         self.do(s, "__page = 77 T.Choices('x', true)")
-        self.assertEqual(self.get(s, "{ reads, T.changes.records, S:Get('ui.window.LooseFrame.state.page') }"), [1, 1, 77])
-        self.do(s, "all = hear('ui')")
-        s.run(4)                                                                    # (past the first 5 seconds: wanted)
-        self.assertEqual(self.get(s, "{ reads, T.changes.records, #log }"), [1, 1, 0])               # no seed
-        # waits that follow each other: the guide's state is not read for any of them
-        self.do(s, "S:Off(all) for i = 1, 20 do local id = S:Wait({ 'ui.window.MerchantFrame.open', eq = true }, 5) S:Unwait(id) end")
-        self.assertEqual(self.get(s, "{ reads, T.changes.records }"), [1, 1])
+        self.assertEqual((self.get(s, "wr"), self.get(s, "S:Get('ui.window.LooseFrame.state.page')")), (1, 77))
+        self.do(s, "all = hear('ui') wr = 0")
         s.run(4)
-        self.assertEqual(self.get(s, "T.changes.records"), 1)                       # counted from when it was last left
-        s.run(1.2)
-        self.assertEqual(self.get(s, "{ T.changes.records, T:Recording(), Clock:Count() }"), [0, False, 0])
-        # at rest again: a read reads the guide
+        self.assertEqual((self.held(s), self.get(s, "wr"), self.get(s, "#log")), (True, 4, 0))   # the poll, no seed
+        self.do(s, "S:Off(all)")
+        s.run(1.1)
+        self.assertFalse(self.held(s))
+        # waits that follow each other: one hold, nothing read for any of them; let go at the next look
+        self.do(s, "wr = 0 for i = 1, 20 do local id = S:Wait({ 'ui.window.MerchantFrame.open', eq = true }, 5) S:Unwait(id) end")
+        self.assertEqual((self.held(s), self.get(s, "wr")), (True, 0))
+        s.run(1.1)
+        self.assertEqual((self.held(s), self.get(s, "T:Recording()")), (False, False))
+        # a wait at rest reads its cell and holds it: the panel gone, it ends
+        self.do(s, "id = S:Wait({ 'ui.window.LooseFrame.open', has = false }, 5, function(r) ended = r.ok end)")
+        self.assertIs(self.get(s, "S:Get('ui.window.LooseFrame.open')"), True)
         self.do(s, "LooseFrame:Hide()")
-        self.assertEqual(self.get(s, "{ S:Get('ui.window.LooseFrame.open') == nil, reads }"), [True, 2])
-        # a wait at rest reads its cell and subscribes in the same frame: read once, not twice
-        self.do(s, "LooseFrame:Show() reads = 0 id = S:Wait({ 'ui.window.LooseFrame.open', has = false }, 5, function(r) ended = r.ok end)")
-        self.assertEqual(self.get(s, "{ reads, T.changes.records, S:Get('ui.window.LooseFrame.open') }"), [1, 1, True])
-        self.do(s, "LooseFrame:Hide()")
+        s.frame()
         self.assertEqual(self.get(s, "ended"), True)
 
-    def test_the_branch_going_while_it_lingers(self):
-        import test_state_feed as tsf
+    def test_the_branch_going_while_it_is_held(self):
+        import test_guide_ui as tg
         s = self.start()
         guide = s.ns[b"extensions"][b"guide"]
         self.do(s, "w = S:Hold('ui', 'test') S:Off(w)")
-        self.assertEqual(self.get(s, "T.changes.records"), 1)
+        self.assertTrue(self.held(s))
         s.ns[b"Disable"](guide)                                                     # the guide off: at once
-        self.assertEqual(self.get(s, "T.changes.records"), 0)
+        self.assertFalse(self.held(s))
+        self.assertEqual(self.get(s, "next(T.ui.wanted)"), None)
         s.ns[b"Enable"](guide)
         s.run(0.1)
         self.do(s, "w = S:Hold('ui', 'test') S:Off(w)")
-        self.assertEqual(self.get(s, "T.changes.records"), 1)
-        tsf.StateFeed.rerun(self, s, "StateFeed.lua")                               # a hot reload: the run before stops
-        self.do(s, "LooseFrame:Hide()")                                             # (at the next thing it hears)
-        self.assertEqual(self.get(s, "{ T.changes.records, S:Get('ui.window.LooseFrame.open') == nil }"), [0, True])
+        self.assertTrue(self.held(s))
+        tg.GuideUi.rerun(self, s, "State.lua", "Changes.lua")                       # a hot reload: the run before lets go
+        s.run(1.1)
+        self.assertFalse(self.held(s))
+        self.do(s, "LooseFrame:Hide()")
+        s.frame()
+        self.assertEqual(self.get(s, "S:Get('ui.window.LooseFrame.open') == nil"), True)
         self.do(s, "log = {} hear('ui') LooseFrame:Show()")
-        self.assertEqual(len([r for r in self.take(s) if r[0] == "window.LooseFrame.open"]), 1)   # fed once, by the new run
+        s.frame()
+        self.assertEqual(len([r for r in self.take(s) if r[0] == "window.LooseFrame.open"]), 1)   # once, by the new run
 
     def test_a_read_from_outside_at_rest_is_right_and_leaves_no_cell(self):
         s = self.start(lab=("state",))
         self.do(s, """
+            LooseFrame:Hide()                                -- (nothing held: at rest)
             function get(path) return WuxianKit:Call("lab.state.get", { path = path }) end
             function count() local n, st = 0, 0 for _ in pairs(S.cells) do n = n + 1 end for _ in pairs(S.stales) do st = st + 1 end return n, st end
-            S:Get("ui.popup")                                -- (a read at rest: the windows that are open have their cells)
+        """)
+        s.run(0.1)
+        self.do(s, """
+            S:Get("ui.popup")                                -- (a read at rest)
             n0, st0 = count()
             SpecialFrame:Show()                              -- opened at rest, never named before
         """)
-        self.assertEqual(self.get(s, "T.changes.records"), 0)
+        self.assertFalse(self.held(s))
         self.assertEqual(self.get(s, "get('ui.window.SpecialFrame.open')"), {"value": True, "seq": self.get(s, "S.seq")})
         s.run(0.1)
         self.do(s, "n1, st1 = count() for i = 1, 300 do if get('ui.window.NoSuch' .. i .. '.open').none ~= true then error('none') end end "
                    "n2, st2 = count()")
-        self.assertEqual(self.get(s, "{ n2 - n1, st2 - st1, T.changes.records }"), [0, 0, 0])
+        self.assertEqual((self.get(s, "{ n2 - n1, st2 - st1 }"), self.held(s)), ([0, 0], False))
 
     def test_a_secret_value_is_judged_before_anything_is_asked_of_it(self):
         s = self.start()
-        self.do(s, """
-            all = hear('ui')
-            T:Push("windows", false, { name = "SpecialFrame", tab = "<secret>2", interaction = "<secret>Merchant",
-                esc = "<secret>yes", state = { who = "<secret>bob", rows = { "<secret>a", 2 } } }, { name = "SpecialFrame", by = "test" })
-        """)
-        self.assertEqual(self.get(s, "(S:Snapshot('ui.window.SpecialFrame'))"), {
-            "open": True, "order": 2, "tab": {"secret": True}, "interaction": {"secret": True}, "esc": {"secret": True},
-            "state": {"who": {"secret": True}, "rows": [{"secret": True}, 2]}})
-        self.do(s, """
-            log = {}
-            T:Push("windows", false, { name = "SpecialFrame", tab = "<secret>3", interaction = "<secret>Merchant",
-                esc = "<secret>yes", state = { who = "<secret>eve", rows = { "<secret>b", 2 } } }, { name = "SpecialFrame", by = "test" })
-        """)
+        self.do(s, "all = hear('ui') __cursor = { 'money', '<secret>5' }")
+        s.fire("CURSOR_CHANGED")
+        s.frame()
+        self.assertEqual(self.get(s, "(S:Snapshot('ui.cursor'))"), {"type": "money", "secret": True})
+        self.take(s)
+        self.do(s, "__cursor = { 'money', '<secret>7' }")
+        s.fire("CURSOR_CHANGED")
+        s.frame()
         self.assertEqual(self.take(s), [])                                          # a secret is a secret: nothing changed
 
 
@@ -667,7 +689,7 @@ class S6Kept(Base):
         # the run ends: nothing is watched, nothing wanted for it
         self.do(s, "Mx:Cancel(run) reads = 0")
         s.run(0.5)
-        self.assertEqual(self.get(s, "{ next(S.watchers) == nil, #S.subs, #S.wants, p:Wanted(), reads }"), [True, 0, 0, False, 0])
+        self.assertEqual(self.get(s, "{ next(S.watchers) == nil, #S.subs - BASE_SUBS, #S.wants, p:Wanted(), reads }"), [True, 0, 0, False, 0])
         self.do(s, "run = Mx:Start() p:Set('b', true, 'x')")                        # the next run makes its own
         self.assertEqual(self.said(s), ["odd true"])
 

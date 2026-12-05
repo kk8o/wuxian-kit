@@ -1324,11 +1324,10 @@ end
 -- (a window the game did not register opens without one), so it counts as after the last one
 local function Mark(c) W.marks[c] = (T.seq or 0) + 1 end
 
--- what the game marks for interacting changed (W.near: the last one seen). it: what T:Interact gave already (the
--- state slot soft reads it at PLAYER_SOFT_INTERACT_CHANGED and hands it on: the cursor's probe runs once), false for
--- none; nil: read it here
+-- what the game marks for interacting changed (W.near: the last one seen). it: the state tree's ui.soft (State.lua's
+-- probe reads T:Interact; Changes.lua hands each change of it on), false for none; nil: the cell read here
 local function Near(quiet, it)
-	if it == nil then it = T:Interact() end
+	if it == nil then it = T:Soft() end
 	if it == false then it = nil end
 	local sig = it and ((it.name or "?") .. "|" .. (it.id or "") .. "|" .. (it.cursor or "") .. "|" .. tostring(it.ready)) or ""
 	if sig == W.nearSig then return end
@@ -1602,7 +1601,7 @@ end
 guide:On("GLOBAL_MOUSE_DOWN", function() OnMouse(false) end)
 guide:On("GLOBAL_MOUSE_UP", function() OnMouse(true) end)
 guide:On("PLAYER_ENTERING_WORLD", function() T:Refresh() end)
--- PLAYER_SOFT_INTERACT_CHANGED: State.lua's slot soft reads it and hands it to Near while watching (one probe)
+-- each change of the cell ui.soft while watching (Changes.lua hands it on: the probe reads T:Interact once)
 function T.Near(it) if W.on then Near(false, it) end end
 
 ------------------------------------------------------------------------------------------------------------------------
