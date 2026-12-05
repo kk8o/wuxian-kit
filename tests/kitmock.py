@@ -1111,9 +1111,10 @@ def addon_dir(name):
 
 class Session:
     """one UI session: WuxianKit and the given fixtures installed (fixtures not loaded until LoadAddOn), the saved
-    variables as Lua table literals {global: literal}"""
+    variables as Lua table literals {global: literal}; lab: the lab modules the player left switched on (their ids:
+    WuxianKitDB.lab.on, as saved before this session). session.lab(id, on) is the player's switch in the window"""
 
-    def __init__(self, test, fixtures=(), disabled=(), saved=None, locale="enUS", t0=1000.0):
+    def __init__(self, test, fixtures=(), disabled=(), saved=None, locale="enUS", t0=1000.0, lab=()):
         self.test, self.fixtures, self.disabled = test, tuple(fixtures), tuple(disabled)
         self.lines, self.loaded = [], []
         self.lua = lupa.LuaRuntime(encoding=None, unpack_returned_tuples=True)
@@ -1126,6 +1127,11 @@ class Session:
         for name, literal in (saved or {}).items():
             lua.execute(name.encode() + b" = " + literal)
         self.saved = saved or {}
+        for module in lab:                             # the lab's switches, into the saved variables
+            lua.execute(b"WuxianKitDB = type(WuxianKitDB) == 'table' and WuxianKitDB or {} "
+                        b"WuxianKitDB.lab = type(WuxianKitDB.lab) == 'table' and WuxianKitDB.lab or {} "
+                        b"WuxianKitDB.lab.on = type(WuxianKitDB.lab.on) == 'table' and WuxianKitDB.lab.on or {} "
+                        b"WuxianKitDB.lab.on[" + repr(module).encode() + b"] = true")
         folders = [KIT_DIR] + [addon_dir(f) for f in self.fixtures]
         install(lua, folders, loaded=("WuxianKit",), disabled=self.disabled)
         self.ns = run_files(test, lua, KIT_DIR)        # the core's private table, for tests of its insides
@@ -1168,8 +1174,14 @@ class Session:
         kw.setdefault("t0", self.now() + 5)
         return Session(self.test, saved=saved, **kw)
 
+    def lab(self, module, on=True):
+        """the player switches a lab module in the /wk window (after the login): (whether it took, a note: why not, or
+        the modules that need one switched off)"""
+        ok, note = self.ns[b"Act"](b"lab", module.encode(), on)
+        return ok, py(note)
+
     def chat(self):
-        return "\n".join(self.lines)
+        return"\n".join(self.lines)
 
     def errors(self):
         return [e.decode("utf-8", "replace") for e in (self.g("__errors") or {}).values()]

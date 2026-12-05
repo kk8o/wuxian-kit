@@ -350,17 +350,20 @@ end
 local function Entry(entry, kept)
 	if type(entry) ~= "string" then Fail("a hear entry is a string such as \"chat:guild\"") end
 	local name, what = Split(entry)
-	if not name or #what > ns.NAME_MAX then
-		Fail("%s: a hear entry is <source>:<what> (what at most %d bytes); the sources: %s", entry, ns.NAME_MAX,
+	local src = name and ns.sources[name]
+	-- what: at most NAME_MAX bytes, or what its source says it takes (spec.bytes: a state path is longer); a kept
+	-- entry of a source not registered yet may be as long as any source takes
+	local most = src and tonumber(src.spec.bytes) or (kept and name and not src) and ns.HEAR_MAX or ns.NAME_MAX
+	if not name or #what > most then
+		Fail("%s: a hear entry is <source>:<what> (what at most %d bytes); the sources: %s", entry, most,
 			SourceNames())
 	end
-	local src = ns.sources[name]
 	if not src then
 		if kept then return end
 		Fail("%s: no source %s (the sources: %s)", entry, name, SourceNames())
 	end
 	if src.spec.check then
-		local ok, why = pcall(src.spec.check, what)
+		local ok, why = pcall(src.spec.check, what, kept)
 		if not ok or (why ~= nil and why ~= false) then Fail("%s: %s", entry, ns.Text(why)) end
 	end
 end

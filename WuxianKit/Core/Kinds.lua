@@ -363,10 +363,17 @@ end
 -- the parts kept: an extension's by the extension (nil: to hash again), the installed ones not loaded, the apps; each
 -- in the language they were made in
 local parts, restPart, appsPart, partsLang = {}, nil, nil, nil
+local labPart                                           -- the lab's modules and their switches (Lab.lua)
 
 local function Fresh()
 	local lang = ns.Lang()
-	if lang ~= partsLang then parts, restPart, appsPart, partsLang = {}, nil, nil, lang end
+	if lang ~= partsLang then parts, restPart, appsPart, labPart, partsLang = {}, nil, nil, nil, lang end
+end
+
+-- the lab's modules as the manifest has them (kit.lab.list's rows), hashed: a switch (on, pending_off) is a change of
+-- the manifest, so kit.changed tells it
+local function LabPart(list)
+	return Hash(Flat(list))
 end
 
 -- a defined extension's part (addon: as the manifest has it), made as Kit:Manifest makes its entry
@@ -412,6 +419,8 @@ local function Revision(rows, apps)
 	if apps then appsPart = AppsPart(apps) end
 	if not appsPart then appsPart = AppsPart(ns.AppManifest and ns.AppManifest() or {}) end
 	out[#out + 1] = appsPart
+	if not labPart then labPart = LabPart(ns.Lab and ns.Lab.Info() or {}) end
+	out[#out + 1] = labPart
 	return Hash(table.concat(out, "\2"))
 end
 
@@ -432,7 +441,8 @@ function Kit:Manifest()
 		local addon = e.addon or (installed[e.id] or {}).addon
 		local entry = { id = e.id, title = e.title, version = e.version, addon = addon, builtin = e.builtin,
 			official = e.official, state = e.state, toc = e.toc, needs = e.needs, unmet = e.unmet, built = e.built,
-			floor = e.floor, gate = e.gate }
+			floor = e.floor, gate = e.gate, lab = e.lab, lab_unmet = e.lab_unmet }
+		-- (lab, lab_unmet: the lab modules its .toc names and those of them not there now, Lab.lua)
 		-- (toc, needs, unmet, built, floor, gate: an addon's; official: 无限工坊's own, built in or ns.OFFICIAL's)
 		entry.docs = Docs(ext, addon)
 		if ext and ext.active then Lists(entry, ext) end
@@ -442,6 +452,8 @@ function Kit:Manifest()
 	-- (Core/Apps/Api.lua) [{ id, title, by, addon?, topic, hear, see, start?, docs?, temp, and the fields of a
 	-- declaration the lists carry: prompt?, extension?, hidden?, local? }]
 	m.apps = ns.AppManifest and ns.AppManifest() or {}
+	m.lab = ns.Lab and ns.Lab.Info() or {}                 -- (Core/Lab.lua) the lab's modules, as kit.lab.list answers
+	labPart = LabPart(m.lab)
 	m.revision = Revision(rows, m.apps)
 	return m
 end
@@ -476,6 +488,7 @@ local DIRTY = {
 		return Owner(x)
 	end,
 	app = function() appsPart = nil end,
+	lab = function() labPart = nil end,               -- (ns.Changed("lab"): a module switched on, or off: pending_off)
 	addons = function() restPart = nil end,           -- (Tune turned an addon on or off in the game's list)
 	language = function() partsLang = nil end,
 }

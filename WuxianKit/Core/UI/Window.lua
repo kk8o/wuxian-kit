@@ -3,9 +3,10 @@
 -- status line and buttons, its options (the player's choices, made only here or in an OptionsPanel),
 -- its scopes to tick "without asking", each ticked one with its budget (a button that goes through the usual ones), and
 -- what it can do, a line of titles for each kind. The core's own page lists, instead of what it can do (that is the
--- agent's), what has not run yet, to stop, and what ran, to undo. A page longer than the window scrolls with the mouse
--- wheel, and so does the list at the left (no row of it is shown cut at an edge: one that does not fit whole waits
--- for the wheel, and a line at the bottom says how many do). One window: nothing else is spread over the screen.
+-- agent's), what has not run yet, to stop, what ran, to undo, and the lab's modules with their switches (Lab.lua). A
+-- page longer than the window scrolls with the mouse wheel (the core's does once it has eight lines of history), and
+-- so does the list at the left (no row of it is shown cut at an edge: one that does not fit whole waits for the
+-- wheel, and a line at the bottom says how many do). One window: nothing else is spread over the screen.
 -- WuxianKit:OptionsPanel(id, parent, width) draws an extension's options in another addon's window with the same
 -- controls; both change the same values (the "option" action) and both redraw when one changes.
 -- The list, as 无限工坊's App has its extensions: the core's row (扩展框架), then 内置 (无限工坊's own extensions), then
@@ -440,6 +441,35 @@ local function BudgetText(g)
 	return text
 end
 
+-- the lab (Lab.lua), on the core's page after what ran (only the background listeners come after it), under its
+-- heading: a line of what it is, then each module with its switch (its title, status and version; ticked: switched
+-- on), why it is there, who uses it, what it needs, and, switched off while it still runs, that it goes off after a
+-- reload. Only here does a switch change (the "lab" action)
+local function LabSection()
+	local Lab = ns.Lab
+	local list = Lab and Lab.Info() or {}
+	if #list == 0 then return end
+	local LW = Lab.W
+	Heading(LW.LAB)
+	Put(0, C.muted, LW.LAB_HINT)
+	local saved = Lab.Saved() or {}
+	for _, m in ipairs(list) do
+		local id = m.id
+		PutCheck(0, LW.MODULE:format(ns.Escape(m.title), LW.STATUS[m.status] or m.status, m.version), saved[id] == true,
+			function(on) ns.Act("lab", id, on) end)
+		if m.pending_off then Put(22, C.amber, LW.PENDING_OFF) end
+		if m.why ~= "" then Put(22, C.muted, ns.Escape(m.why)) end
+		local facts = {}
+		if #m.users > 0 then facts[#facts + 1] = LW.USERS:format(ns.Escape(table.concat(m.users, L.SEP))) end
+		if #m.needs > 0 then
+			local names = {}
+			for i, need in ipairs(m.needs) do names[i] = Lab.modules[need] and ns.T(Lab.modules[need].title) or need end
+			facts[#facts + 1] = LW.NEEDS:format(ns.Escape(table.concat(names, L.SEP)))
+		end
+		if #facts > 0 then Put(22, C.muted, table.concat(facts, " · ")) end
+	end
+end
+
 -- the hidden apps that run (UI.Listeners, AppPanel.lua), under their heading: a line each (its name, what it hears,
 -- until when) with a stop. None: nothing drawn
 local function Listeners()
@@ -634,6 +664,7 @@ local function Page(e)
 	if e.author then facts[#facts + 1] = L.AUTHOR:format(e.author) end
 	if #facts > 0 then Put(0, C.muted, table.concat(facts, " · ")) end
 	if e.ext and GateNote(e) then Put(0, C.amber, GateNote(e)) end
+	if e.lab_unmet then Put(0, C.amber, ns.Lab.UnmetText(e.lab_unmet)) end   -- (it runs without them: 需要实验室模块 sm 1)
 	if e.notes then Put(0, C.muted, e.notes) end
 	if e.managed then Put(0, C.muted, A.MANAGED) end        -- on, off, removed: in 无限工坊's App, not here
 	if e.unlisted then Put(0, C.muted, A.UNLISTED) end      -- (nothing there to remove it with: its apps' cards do)
@@ -645,7 +676,7 @@ local function Page(e)
 	-- (an outdated or too old one the kit did not load has no switch: it cannot go on; one loaded anyway keeps on / off,
 	-- and its switch)
 	local held = e.state == "outdated" or e.state == "too_old"
-	if e.ext and not e.core and e.state ~= "disabled" and e.state ~= "missing" and not held then
+	if e.ext and not e.core and not ns.FIXED[e.id] and e.state ~= "disabled" and e.state ~= "missing" and not held then
 		PutCheck(0, L.ENABLED, ext ~= nil and ext.active == true, function(on) ns.Act("switch", e.id, on) end)
 	end
 	if e.core then                                          -- the core: the language, the chosen one marked
@@ -739,6 +770,7 @@ local function Page(e)
 			end
 		end
 	end
+	LabSection()                                            -- the lab's modules and their switches, after all that was there
 	Listeners()                                             -- what listens in the background, whoever started it
 end
 

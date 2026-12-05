@@ -207,9 +207,10 @@ class Core(unittest.TestCase):
         body = texts(w[b"body"])
         self.assertNotIn("Capabilities", body)
         self.assertEqual(sum(1 for t in body if t.startswith("#")), 8)
-        self.assertEqual(body[-1], "... 4 more")
+        self.assertEqual(body[body.index("Lab") - 1], "... 4 more")              # (the lab's section comes after what ran)
         regions = [r for r in w[b"body"][b"__regions"].values() if r[b"shown"]]
-        self.assertLessEqual(max(-r[b"point"][5] + 14 for r in regions), 404)    # inside the page
+        lab = next(-r[b"point"][5] for r in regions if r[b"text"] == b"Lab")
+        self.assertLessEqual(max(-r[b"point"][5] + 14 for r in regions if -r[b"point"][5] < lab), 404)   # inside the page
         p = self.call(s, "kit.undo", "{ id = 12 }")
         self.assertEqual(p["steps"][0]["preview"], ["Undo proposal #12", "Undo: graphicsQuality: 1 → 2"])
         self.sessions = [s]
@@ -460,7 +461,7 @@ class Core(unittest.TestCase):
         self.assertEqual(self.call(s, "tune.cvar.set", "{ name = 'graphicsQuality', value = 2 }")["state"], "pending")
         public = py(s.lua.eval(b"(function() local out = {} for k in pairs(WuxianKit) do out[#out + 1] = k end "
                                b"table.sort(out) return out end)()"))
-        self.assertEqual(public, sorted(["AgentOnline", "App", "AppControl", "AppPanel", "AppSay", "Call", "Capabilities", "Capability", "Carries", "Chat", "Check", "Clean", "Comm", "Copy", "Emit", "Escape", "Extension", "FLOOR", "Game", "Granted", "Link", "Linkify", "Links", "Manifest", "Me", "Needs", "NewId", "Off", "On", "OptionsPanel", "Pattern", "Preload", "Proposal", "Proposals", "Propose", "Requires", "Route", "Skin", "UITree", "Unit", "Unlink", "VERSION", "Value", "Wants", "Window", "Words"]))
+        self.assertEqual(public, sorted(["AgentOnline", "App", "AppControl", "AppPanel", "AppSay", "Call", "Capabilities", "Capability", "Carries", "Chat", "Check", "Clean", "Comm", "Copy", "Emit", "Escape", "Extension", "FLOOR", "Game", "Granted", "Lab", "LabInfo", "Link", "Linkify", "Links", "Manifest", "Me", "Needs", "NewId", "Off", "On", "OptionsPanel", "Pattern", "Preload", "Proposal", "Proposals", "Propose", "Requires", "Route", "Skin", "UITree", "Unit", "Unlink", "VERSION", "Value", "Wants", "Window", "Words"]))
         s.lua.execute(b"WuxianKitDB = { grants = { ['tune.settings.sound'] = true } }")   # even replaced
         s.fire("PLAYER_LOGOUT")
         self.assertEqual(py(s.g("WuxianKitDB"))["grants"], {"tune.settings.game": True})

@@ -35,8 +35,12 @@ class Agent(unittest.TestCase):
         lua = s.lua
         lua.execute(KIT.encode(), lua.table_from({b"load_addon": lambda name: None}))
         install(lua, [KIT_DIR], loaded=("WuxianKit",))
-        run_files(self, lua, KIT_DIR)
+        self.ns = run_files(self, lua, KIT_DIR)                           # the core's private table: the player's switches
         s.loaded.append("WuxianKit")
+        # the workshop's mock client draws no frames (no OnUpdate): the state layer's clock (Core/State/Clock.lua) runs
+        # off a ticker here, as a frame would run it
+        lua.execute(b"local ns = ... C_Timer.NewTicker(0.05, function() if ns.Clock.awake then ns.Clock:Run() end end)",
+                    self.ns)
 
         def on_debug(kind, text):
             self.got.append((kind, text))
@@ -116,6 +120,52 @@ class Agent(unittest.TestCase):
         self.assertEqual((heard["plain"], heard["sender"], heard["channel"], heard["source"]),
                          ("anyone know the way?", "Asker", "guild", "chat"))
         self.assertEqual(self.events("kit.app")[-1]["data"]["app"], "ear")
+        self.assertEqual(py(s.lua.eval(b"__errors")) or [], [])
+
+    def test_the_lab_and_the_state_tree(self):
+        """the lab through the real link: kit.lab.list, a module the player switches on (kit.changed, its capabilities
+        exposed then), lab.state.get / watch / changes with a path in upper case, the event kit.state, an app that hears
+        state:<prefix>"""
+        s = self.s
+        names = lambda: [e["name"] for e in asyncio.run(self.svc.addon_api("WuxianKit"))["exposed"]]
+        self.assertIn("kit.lab.list", names())
+        self.assertNotIn("lab.state.get", names())
+        row = self.call("kit.lab.list")[0]
+        self.assertEqual((row["id"], row["version"], row["status"], row["on"], row["pending_off"]),
+                         ("state", 1, "试验", False, False))
+        self.assertEqual(set(row), {"id", "version", "status", "title", "why", "users", "decide_by", "on", "pending_off",
+                                    "needs"})
+        with self.assertRaises(ApiError):
+            self.call("lab.state.get", {"path": "demo.n"})
+        changed = len(self.events("kit.changed"))
+        self.assertTrue(self.ns[b"Act"](b"lab", b"state", True)[0])       # the player ticks it in the /wk window
+        s.lua.execute(b"local demo = WuxianKit:Extension('demo', { title = 'Demo' }) "
+                      b"__p = demo:Provide('demo', { shape = { n = 'number', ['w.*.open'] = 'boolean' } })")
+        s.run(4)
+        self.assertGreater(len(self.events("kit.changed")), changed)
+        self.assertEqual([(m["id"], m["on"]) for m in self.call("kit.lab.list")], [("state", True)])
+        for want in ("lab.state.get", "lab.state.changes", "lab.state.watch"):
+            self.assertIn(want, names())
+        self.assertIn("lab", {e["id"] for e in self.call("kit.extensions")})
+        watch = self.call("lab.state.watch", {"prefixes": ["demo"], "seconds": 60})
+        self.assertEqual(set(watch), {"seq", "epoch"})
+        s.lua.execute(b"__p:Set('n', 7, 'x') __p:Set('w.MailFrame.open', true, 'MAIL_SHOW')")
+        s.run(4)
+        self.assertEqual(self.call("lab.state.get", {"path": "demo.w.MailFrame.open"})["value"], True)
+        self.assertEqual(self.call("lab.state.get", {"prefix": "demo"})["tree"], {"n": 7, "w": {"MailFrame": {"open": True}}})
+        got = self.call("lab.state.changes", {"since": watch["seq"], "prefixes": ["demo.w"], "epoch": watch["epoch"]})
+        self.assertEqual([(r["path"], r["to"], r["by"]) for r in got["items"]], [("demo.w.MailFrame.open", True, "MAIL_SHOW")])
+        events = self.events("kit.state")
+        self.assertEqual([[(r["path"], r["to"]) for r in e["data"]["items"]] for e in events],
+                         [[("demo.n", 7), ("demo.w.MailFrame.open", True)]])
+        self.assertEqual(events[0]["data"]["epoch"], watch["epoch"])
+        st = self.call("kit.app.open", {"app": "mail", "minutes": 5, "temp": {"hear": ["state:demo.w.MailFrame"]}})
+        self.assertEqual(st["hear"], ["state:demo.w.MailFrame"])
+        s.lua.execute(b"__p:Set('w.MailFrame.open', false, 'MAIL_CLOSED')")
+        s.run(4)
+        heard = self.events("app.mail")[-1]["data"]["items"][-1]
+        self.assertEqual((heard["source"], heard["path"], heard["to"], heard["by"]),
+                         ("state", "demo.w.MailFrame.open", False, "MAIL_CLOSED"))
         self.assertEqual(py(s.lua.eval(b"__errors")) or [], [])
 
 

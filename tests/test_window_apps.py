@@ -296,7 +296,8 @@ class WindowApps(unittest.TestCase):
         self.assertEqual((edit[b"point"][4], regions["How AI apps call you"][b"point"][4]), (76, 76))
         self.assertEqual(sum(1 for t in body if t.startswith("#")), 8)
         shown_regions = [r for r in w[b"body"][b"__regions"].values() if r[b"shown"]]
-        self.assertLessEqual(max(-r[b"point"][5] + 14 for r in shown_regions), 404)   # inside the page
+        lab = next(-r[b"point"][5] for r in shown_regions if r[b"text"] == b"Lab")    # (the lab's section: after what ran)
+        self.assertLessEqual(max(-r[b"point"][5] + 14 for r in shown_regions if -r[b"point"][5] < lab), 404)   # inside the page
         type_into(edit, "Tim")
         self.assertEqual(s.lua.eval(b"WuxianKit:Extension('kit'):Get('nickname')"), b"Tim")
         s.lua.execute(b"__ns.SetLanguage('zhCN')")

@@ -42,6 +42,7 @@ WuxianKit/
     State/                 状态层（内核自己用；公开接口等实验室预览）：
       Clock.lua            共用计时驱动（一个 OnUpdate 加小顶堆；加载画面期间冻结）
       Tree.lua             状态树：格、提供者（ext:Provide）、变化记录、订阅、信号
+      Out.lua              状态树的外送（实验室模块 state 打开后才生效）：能力 lab.state.*、事件 kit.state、来源 state
     Kinds.lua              五类能力与 Setting；Call / Propose；清单与修订号
     Digest.lua             摘要：条目攒成唤醒、紧急条目、租期、回看
     Proposals.lua          提案管线：预览、执行、战斗排队、等待生效、快照撤销、执行前取消、免确认
@@ -49,6 +50,7 @@ WuxianKit/
     Bridge.lua             经 WoWBridge 交给 Agent
     UI/                    提案窗口、扩展框架窗口（/wk）、应用卡片（AppPanel）、样式（WuxianKit.Skin；颜色取共用色板 Palette.lua，与 WoWBridge 的同一份文件，版本新的生效）
     Builtins.lua           核心自己的扩展 kit：扩展开关、提案查询、撤销、清单、称呼；本机端名单与 ext:Local；来源 bus、状态面 me
+    Lab.lua                实验室的门：模块登记与开关（只有玩家能开关）、WuxianKit:Lab / LabInfo、kit.lab.list、.toc 的 X-Wuxian-Lab；预览模块 state 的外壳
     Apps/                  应用运行时（第 10 节），五个文件：
       Decl.lua             声明：WuxianKit:App、字段、校验、记住与撤回、存储
       Deliver.lua          条目：发号、净化、回看的环、交给摘要
