@@ -39,10 +39,13 @@ WuxianKit/
     Kit.lua                公共表 WuxianKit：文字与语言、总线、载入 / 登录 / 退出钩子
     Schema.lua             参数声明与校验
     Extension.lua          扩展对象与生命周期、存储、游戏事件、定时器、选项、命令、来源、状态面
-    State/                 状态层（内核自己用；公开接口等实验室预览）：
+    State/                 状态层（第 18 节，预览：内核自己用，公开接口经实验室）：
       Clock.lua            共用计时驱动（一个 OnUpdate 加小顶堆；加载画面期间冻结）
       Tree.lua             状态树：格、提供者（ext:Provide）、变化记录、订阅、信号
-      Out.lua              状态树的外送（实验室模块 state 打开后才生效）：能力 lab.state.*、事件 kit.state、来源 state
+      Cond.lua             条件：对格与信号的判断，建立时解析路径并校验
+      Wait.lua             等待与监视（S:Wait、S:Watch）
+      Out.lua              外送（实验室模块打开后才生效）：能力 lab.state.*、事件 kit.state 与 kit.state.waited、来源 state；模块 sm 的 lab.sm.*
+      Machine.lua          机器（ext:Machine）：运行时、sm 这一枝、能力 lab.sm.* 的定义；载入排在 Apps/ 之后
     Kinds.lua              五类能力与 Setting；Call / Propose；清单与修订号
     Digest.lua             摘要：条目攒成唤醒、紧急条目、租期、回看
     Proposals.lua          提案管线：预览、执行、战斗排队、等待生效、快照撤销、执行前取消、免确认
@@ -50,7 +53,7 @@ WuxianKit/
     Bridge.lua             经 WoWBridge 交给 Agent
     UI/                    提案窗口、扩展框架窗口（/wk）、应用卡片（AppPanel）、样式（WuxianKit.Skin；颜色取共用色板 Palette.lua，与 WoWBridge 的同一份文件，版本新的生效）
     Builtins.lua           核心自己的扩展 kit：扩展开关、提案查询、撤销、清单、称呼；本机端名单与 ext:Local；来源 bus、状态面 me
-    Lab.lua                实验室的门：模块登记与开关（只有玩家能开关）、WuxianKit:Lab / LabInfo、kit.lab.list、.toc 的 X-Wuxian-Lab；预览模块 state 的外壳
+    Lab.lua                实验室的门（第 19 节）：模块登记与开关（只有玩家能开关）、WuxianKit:Lab / LabInfo、kit.lab.list、.toc 的 X-Wuxian-Lab；预览模块 state、sm 的外壳
     Apps/                  应用运行时（第 10 节），五个文件：
       Decl.lua             声明：WuxianKit:App、字段、校验、记住与撤回、存储
       Deliver.lua          条目：发号、净化、回看的环、交给摘要
@@ -58,7 +61,7 @@ WuxianKit/
       Api.lua              kit.app.*、kit.apps、状态、事件 kit.app
       Report.lua           上报：kit.app.report、存下的上报、ext:OnReport
   Extensions/<名称>/        零件：<名称>.lua 等代码、AGENT.md、可选 skills/
-  Extensions/Guide/        界面指引；其中 Tree.lua、Changes.lua、State.lua、Adapters.lua 是界面树，Dom.lua、Debugger.lua 是它的调试面板（第 17 节）
+  Extensions/Guide/        界面指引；其中 Tree.lua、Changes.lua、State.lua、Adapters.lua 是界面树，Dom.lua、Debugger.lua 是它的调试面板（第 17 节）；StateFeed.lua 把状态槽喂进状态树的 ui 这一枝（第 18 节，过渡）
   Extensions/Route/        系统扩展「任务指引」（第 13 节）
     Route.lua              接口 Route:Provide、来源 route、状态面 route、选择提供者
     Native.lua             内置提供者「游戏自带」
@@ -74,7 +77,7 @@ WuxianKit_Guides/          自定义扩展「任务指引适配」（guides，�
   RestedXP.lua             RestedXP 的适配器
 ```
 
-- 载入顺序（.toc）：核心（最后是 `Builtins.lua`、`Apps/`），然后各扩展。框架不带应用（成品）：应用由带来扩展的插件声明（第 10 节），那些插件在框架之后载入，应用要听的来源、要看的状态面那时已经登记。
+- 载入顺序（.toc）：核心（最后是 `Builtins.lua`、`State/Out.lua`、`Lab.lua`、`Apps/`、`State/Machine.lua`），然后各扩展。框架不带应用（成品）：应用由带来扩展的插件声明（第 10 节），那些插件在框架之后载入，应用要听的来源、要看的状态面那时已经登记。
 - 说明文件夹（docs）：扩展的和应用的是同一个约定，一份可选的 `AGENT.md`（给 Agent 的说明）加上可选的 `skills/*.md`（技能，第 7 节）。
 
 ## 3. 扩展
@@ -130,6 +133,8 @@ demo:Scope("settings", L"SCOPE")
 | `ext:Event(topic, { doc, data, forward?, kept? })` | 声明会发出的事件，写进清单（`data`：字段 → 类型）。带 `forward` 的事件只在有人听时外送，清单条目带 `quiet = true`：WoWBridge 的 `Listening(topic)` 为真（0.10.3 起，无限工坊真的订阅了；先问它）或 `forward()` 说要（扩展自己的租约），有一个就发；总线上照样都有。`kept`：扩展自己留着每一条、Agent 能再读，没发出的不进 `kit.dropped` |
 | `ext:Source(name, spec)` | 登记一个来源：应用能听的条目（第 5 节） |
 | `ext:Facet(name, spec)` | 登记一个状态面：应用能看的现状（第 5 节） |
+| `ext:Provide(prefix, spec)` | 登记状态树上自己的一枝（第 18 节）。预览：内核与内置扩展直接用；别的插件的扩展经实验室模块 `state`（第 19 节） |
+| `ext:Machine(name, spec)` | 定义一台机器 `<id>.<name>`（第 18 节）。预览：别的插件的扩展经实验室模块 `sm` |
 | `ext:Scope(name, title)` 或 `ext:Scope(name, { title, budget })` | 免确认的类别，玩家在窗口里勾选。名称可以带点分层（`guild.reply`），授权上一层也覆盖下一层；`budget = { per = 秒, most = 次数 }` 是建议的限额，玩家勾选时预先选上（第 6 节） |
 | `ext:Option(name, { title, kind, default, hint, changed, get, set, ... })` | 玩家在窗口里设置的选项，见下；只能由玩家修改，Agent 经 `kit.options` 只读 |
 | `ext:Get(name)` | 读选项的值（列表返回副本） |
@@ -1038,6 +1043,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 |---|---|
 | `Tree.lua` | 遍历、节点、窗口的认定、遮挡、快照与查找、跟踪；能力 `guide.tree`、`guide.find`，事件 `guide.ui`，选项 `watch`、`poll` |
 | `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱、商人 |
+| `StateFeed.lua` | 过渡用的桥接：把状态槽与转换记录喂进状态树的 `ui` 这一枝（第 18 节）。界面指引别的文件不知道它；界面指引改建到状态树上之后删掉 |
 | `Debug.lua` | 两个调试面板共用的部件：JSON 区、屏幕框、列表行、底衬 |
 | `Dom.lua` | 界面树面板与界面镜像（可视化 UI DOM）；选项 `inspector`、`mirror`，命令 `/wk tree`、`/wk mirror` |
 | `Debugger.lua` | 状态机；选项 `smdebug`、命令 `/wk sm` |
@@ -1167,9 +1173,10 @@ end)
 | `Changes.lua` | 带序号的转换记录、订阅、等待；红字报错、玩家按鼠标；能力 `guide.changes`、`guide.wait`、`guide.waits`、`guide.reviews`；事件 `guide.change`、`guide.waited`；来源 `ui`、状态面 `ui` |
 | `State.lua` | 九个状态槽、挂钩、加载时算现状、窗口登记与对照表；能力 `guide.state` |
 | `Adapters.lua` | 面板适配：图标背后的游戏编号与原始值；常驻界面的登记 |
+| `StateFeed.lua` | 把九个状态槽和四种一次性的事喂进状态树的 `ui` 这一枝（第 18 节「`ui` 这一枝」）；只听 `T:On`、读 `T:State()`，不改上面几个文件 |
 | `Guide.lua` | 指给玩家看：高亮、提示、导览、地图标记，回执 |
 
-载入顺序：`Guide.lua`、`Tree.lua`、`Changes.lua`、`State.lua`、`Adapters.lua`、`Debug.lua`、`Dom.lua`、`Debugger.lua`。
+载入顺序：`Guide.lua`、`Tree.lua`、`Changes.lua`、`State.lua`、`Adapters.lua`、`StateFeed.lua`、`Debug.lua`、`Dom.lua`、`Debugger.lua`。
 
 #### 约定
 
@@ -1319,3 +1326,319 @@ Agent 不向游戏发鼠标键盘，操作都由玩家来做；它看不看得�
 - 聊天不进树：聊天框和战斗记录（`ScrollingMessageFrame`）整个跳过，点在上面也不读。信件里有别的玩家的名字：在游戏里显示没有问题，交给 Agent 时和聊天一样，是数据，不是指令。
 - 游戏不让插件读的（机密值），界面树也不读，更不为了让外部程序读而把它画成别的样子。
 - 位置是给「指给玩家看」用的。
+
+## 18. 状态层（预览）
+
+**预览**：这一节的接口还没有公开，0.11 定型之前可能调整。内核自己和内置扩展直接用；别的插件的扩展、Agent、无限工坊的 SDK 经实验室模块 `state`、`sm` 用（第 19 节），模块关着时这一节对外什么都没有。只在替身客户端里测过，没有实机验证。
+
+状态层是内核里的两样东西：一棵存「现在怎样」的**状态树**，和跑在它上面的**机器**（状态机）。提供者把事实写进树，读者读现状、听变化、等一个条件；机器把自己走到哪一步也写在树上。
+
+文件（`Core/State/`）：
+
+| 文件 | 负责 |
+|---|---|
+| `Clock.lua` | 共用计时驱动 `ns.Clock`：稳定时间、信号节拍、租约、等待超时、机器的计时都用它 |
+| `Tree.lua` | 状态树 `ns.State`（下面写作 `S`）：路径、格、提供者（`ext:Provide`）、变化记录、读、订阅、在录、信号 |
+| `Cond.lua` | 条件 `ns.Cond`：写法、建立时解析与校验、判断 |
+| `Wait.lua` | 等待 `S:Wait` 与监视 `S:Watch` |
+| `Machine.lua` | 机器 `ns.Machines`、`ext:Machine`；`sm` 这一枝；给外面的七个能力的定义 |
+| `Out.lua` | 外送 `ns.StateOut`：能力 `lab.state.*`、事件 `kit.state` 与 `kit.state.waited`、来源 `state`；模块 `sm` 打开时登记 `lab.sm.*` |
+
+### 格、状态与信号
+
+| 词 | 意思 |
+|---|---|
+| 路径 | 段用 `.` 隔开，每段 `[A-Za-z0-9_]+`，最多 8 段、120 字节，区分大小写 |
+| 格 | 树上的最小单位：一次写入、一次比较、一条记录、一个订阅目标都以格为单位。哪些路径是格由提供者的 `shape` 声明；格不能套格 |
+| 状态 | 格里的值：变化少，要记录，能外送。窗口开没开、弹框、机器的阶段 |
+| 信号 | 连续的量（位置、朝向）：不是格，不进记录、不外送，读时现读，或按订阅者自己的节拍读 |
+| 值 | 纯数据：字符串、数字、布尔、表（表里同样）。没有值就是树上没有这一格；`false` 是一个值。写入时用 `S.NONE`（或 `nil`）表示没有 |
+
+- 交给树的表归树：提供者写入后不得再改，读者拿到的也不得改（`S:Snapshot` 和对外的能力给的是拷贝）。
+- 机密值：树在写入口自己判断，换成 `{ secret = true }` 再比较，不靠提供者自觉。
+- 根下的枝按第一段认主：`kit`、`sm`、`lab` 归核心（扩展 `kit`），`ui` 归界面指引（扩展 `guide`），其余的第一段必须是扩展自己的编号。所以 `ui`、`sm`、`lab`、`state` 不能当扩展编号。
+
+### 提供者
+
+```lua
+local p = ext:Provide("demo", {
+	title = L"DEMO", doc = "…",
+	shape = {                                   -- 子路径 → 类型，或 { type, settle?, depth?, same? }
+		popup = "string",                       -- 一格
+		["window.*.open"] = "boolean",          -- * 匹配一段
+		hover = { type = "table", settle = 0.15 },   -- 稳定 0.15 秒才写
+		message = "note",                       -- 只收「发生了一件事」
+	},
+	on   = function(ext, sub, path, p) end,     -- 这一枝的某个前缀第一次有人要
+	off  = function(ext, sub, path, p, why) end,-- 不再有人要，或整枝要没了
+	read = function(ext, cell, p) end,          -- 读者点名了一个还没建出来的格
+	same = function(a, b, sub) end,             -- 可选：两张表算不算同一个值
+})
+```
+
+类型：`string`、`number`、`boolean`、`table`、`any`、`note`。一个前缀只有一个提供者，前缀互不嵌套；同一扩展再登记（热载）是替换：同一个 `p`，整枝清空，新 `shape` 里还有的格句柄不变。`ext:Provide(prefix, nil)` 收回。
+
+| 接口 | 作用 |
+|---|---|
+| `p:Cell(sub)` → 格句柄 | 同一路径总是同一个对象；写得频繁的地方先取好 |
+| `cell:Set(value, by, cause?)` → 变了没有 | 和现值相同就什么都不做（标量用 `==`，表深比较到 `depth` 层，或用 `same`）。类型不符报错。带 `settle` 的格等值稳定够秒数才写，总是答 false |
+| `cell:Note(data, by, cause?)` → 序号 | 发生了一件事，不改值；没人录时答 false |
+| `cell:Stale(read, by)` | 值可能变了、没去读：有人读或开始要这一格时才调 `read()`（正有人要时当场读） |
+| `cell:Get()`、`cell:Wanted()` | 现值（过期的先现读）；这一格现在是否在录 |
+| `p:Set(sub, …)`、`p:Note(sub, …)`、`p:Stale(sub, …)` | 同上，按子路径 |
+| `p:Patch({ [sub] = 值 或 S.NONE }, by, cause?)` → 变了几格 | 几格写成一批：序号连续，各带 `batch = 第一条的序号`。先全部校验，有一项不合格就整体报错 |
+| `p:Signal(sub, { read = fn })` | 登记一个信号；`nil` 收回 |
+| `p:Wanted(sub?)` | 这一段（或它上下）现在有没有人要 |
+
+- `by` 是字符串（函数名、游戏事件名、机器的事件名），`cause` 是引起它的上游记录的序号。
+- 按需钩子：某个前缀从没人要变成有人要调 `on`，反过来调 `off`。`sub` 是相对本枝的路径（`""` 是整枝），`p` 是提供者自己（`on` 可能在 `ext:Provide` 返回之前就被调）。`off` 的 `why`：`unwanted`（最后一个人走了），或还有人要时整枝要没了：`off`（扩展停用）、`reload`（重新登记，调的是旧 spec 的）、`gone`（收回），和那一批 `gone` 记录的 `by` 是同一个词。
+- `read`：读者按路径读到一个 `shape` 里有、提供者还没碰过的格时，树建出这一格并告诉提供者；树不替它要值，按需读取的提供者在这里把它标成过期（`cell:Stale`）或直接写。
+- 扩展停用期间整枝是空的，写入不收；再启用时调 `on`，提供者重写现状。
+
+### 变化记录
+
+```
+{ seq, t, by, cause?, path, to }            -- 写入
+{ seq, t, by, cause?, path, gone = true }   -- 没有值了
+{ seq, t, by, cause?, path, note = data }   -- 发生了一件事
+```
+
+- `t` 是 `GetTime()`，一帧内相同，先后只认 `seq`。`Patch` 写的另带 `batch`。旧值 `from` 不在记录上，游戏里的订阅者从回调的第二个参数拿。
+- 环形缓冲留最近 1,000 条。`S.epoch` 是界面会话的标识（加载时的 `time()`）：重载后序号从 1 重数，读者见 `epoch` 变了就从 0 读。
+- **在录**：一枝只在有人要时才录（不是 passive 的订阅、租约、进行中的等待与监视）。没人要时值照样更新，但不出记录、不通知；这样的一段变化占一个没有条目的序号，读者跨过它时算进 `lost`。
+- **写入立即生效，通知排队**：`Set` 一返回，`Get` 读到的就是新值，记录也已入列；通知按序号依次送，正在送时来的新写入排在后面。所以订阅者收到一条记录时树可能已经走到后面，要当时的值看 `rec.to`。回调各自保护，出错照报，不影响别人。
+
+### 读与订阅
+
+| 接口 | 作用 |
+|---|---|
+| `S:Get(path)` | 现值：格的值、格里表的字段（往后再写几段，列表下标写 `items.2`）、信号现读。没有、路径不对都是 nil |
+| `S:Cell(path)` → 读者 | `reader:Get()`：常读的地方用，路径只解析一次；路径不存在当场报错 |
+| `S:Snapshot(prefix, depth?)` → 拷贝, 序号 | 一枝的纯数据拷贝（信号不在内）；超过 `depth` 层的表换成 `{ more = true }` |
+| `S:Changes(since, prefixes?)` | `{ seq, epoch, items, lost?, reset? }`：`since` 之后、这些前缀下的记录 |
+| `S:On(prefix, fn(rec, from), opts?)` → 记号 | 前缀下每条记录调一次；`opts.passive`：自己不让这一枝在录 |
+| `S:Tick(path, seconds, fn(value))` → 记号 | 信号的节拍订阅；没人订时不读 |
+| `S:Lease(prefix, seconds, who)` → 序号, 记号 | 不要回调，只让这一枝在录这么久（再调是续期，0 是退租），给外面的读者 |
+| `S:Off(记号)` | 取消（监视的记号也用它） |
+
+### 条件
+
+```lua
+{ all = {
+	{ "ui.window.MailFrame.open", eq = true },
+	{ "ui.window.MailFrame.state.take", match = { phase = "done" } },
+	{ "sm.path.drive.phase", among = { "done", "failed" } },
+	{ "ui.message", note = { level = "error" } },
+} }
+```
+
+叶子是「路径加一个判断」，路径也可以写成字段 `{ path = "…", eq = true }`（能力的参数是 JSON，只能这样写）；组合用 `all`、`any`、`none`。最多嵌套 6 层、32 个叶子。
+
+| 判断 | 成立 |
+|---|---|
+| `eq = v` / `ne = v` | 等于 / 不等于（表深比较）。没有值时 `eq` 不成立、`ne` 成立 |
+| `has = true / false` | 有值 / 没有值 |
+| `among = { v, … }` | 是其中之一 |
+| `match = { … }` | 值是表，给出的字段都相同（表里的表同样只比给出的，列表比前几项） |
+| `gt = n` / `lt = n`、`near = n, within = d` | 数字 |
+| `changed = true` | 正在判断的那条记录是这一格的写入（路径写到格里面时，那个字段前后不同） |
+| `note = true / 表` | 正在判断的那条记录是这一格的 `note`；给表时按 `match` 比它的数据 |
+
+- `changed`、`note` 是边沿判断：只对一条记录成立，光看现状不成立。
+- 建立时（`Cond.Compile(cond)`，不合格报错；`Cond.Build(cond)` 答 `nil, 原因`）解析一次路径并按 `shape` 校验，之后判断不再解析。路径不存在当场说清楚：哪一枝没有它、旁边有什么。这段文字是写给 Agent 的，能力 `lab.state.wait` 原样答回去。
+- 提供者重新登记后条件自己重新解析；解析不到的叶子按「没有值」算。
+
+### 等待与监视
+
+| 接口 | 作用 |
+|---|---|
+| `S:Wait(cond, seconds, fn, opts)` → 编号, 当场结束否, 结果 | 条件成立、`opts.fail`（另一个条件）先成立，或超时，调一次 `fn(结果)`。结果 `{ ok, id, seq, rec?, timeout?, lost? }`，`rec` 是促成结束的那条记录。`seconds` 不给是 10，`math.huge` 不设超时；`opts.most` 是上限（从能力来的是 120） |
+| `opts.since` | 先点后等：这个序号之后已经来的记录也算。只对条件引用到的格倒着撤回、再一条条放回去判断；中间有没录下的变化就不回放，结果带 `lost = true`，只按现状判断 |
+| `S:Unwait(编号)`、`S:Waits()` | 结束一次等待（不调 `fn`）；进行中的等待 |
+| `S:Watch(cond, fn(holds, rec), opts)` → 记号, 现在成立否 | 条件的真假每变一次调一次；边沿判断每来一条调一次 `fn(true, rec)`。机器的 `when`、`needs` 用它 |
+
+进行中的等待与监视订阅了它引用的格（这些格因此在录），引用的信号每 0.1 秒采样一次；结束就都停。每个等待按自己的一份视图判断，视图跟着送达的记录走，所以每条记录都是按「这条记录写完时」的状态判断的。
+
+### 计时驱动
+
+`ns.Clock`：一个隐藏 frame 的 `OnUpdate` 加一个按到期时间排的小顶堆，堆空时不跑。`Clock:After(seconds, fn)`、`Clock:Every(seconds, fn)` 返回计时对象（`Cancel`、`Pause`、`Resume`、`Restart`、`Left`）。周期计时按「上次到期时刻加间隔」排，落后几个周期只补一次。加载画面期间（`PLAYER_LEAVING_WORLD` 到 `PLAYER_ENTERING_WORLD`）计时冻结，回来接着走。
+
+### 机器
+
+机器是有生命周期的状态机：扩展定义一次，同一时刻只跑一次（一个 run）。
+
+```lua
+local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.drive
+	title = L"DRIVE", doc = "…",
+	args = { route = "string" },                     -- 同能力的参数声明
+	confirm = { title = L"WALK", category = "move" },-- 开始能力怎么问玩家
+	needs = { when = 条件, machines = { ["path.calibrate"] = "done" }, timeout = 30 },
+	beat = 1,                                        -- 运行中每秒一次心跳
+	accepts = { "arrived" },                         -- post 能力从外面收哪些事件
+	initial = "walking",
+	states = {
+		walking = {
+			enter = function(m, ev) m:Publish("keys", { W = true }) end,
+			exit  = function(m, ev) m:Publish("keys", {}) end,     -- 收尾写在 exit
+			every = { steer = 0.1 }, after = { give_up = 120 },    -- 计时只投事件
+			when  = { stuck = { "player.moving", eq = false } },   -- 条件由假变真时投事件
+			on = {                                                 -- 转换只写在这里
+				steer   = function(m, ev) end,                     -- 只做动作
+				turn    = "turning",                               -- 转到那个状态
+				arrived = { done = "arrived" },                    -- 结束：完成
+				give_up = { fail = "timeout" },                    -- 结束：失败，原因取固定词表
+				stuck   = { to = "turning", guard = function(m, ev) return true end },
+			},
+		},
+		turning = { after = { turned = 0.3 }, on = { turned = "walking" } },
+	},
+})
+```
+
+- 状态可以有一层子状态（`states` + `initial`）、一个活动（`activity`，协程）、一次运行中的确认（`confirm`）。
+- spec 在定义时全部校验，报错带机器编号和字段；`when`、`needs` 的条件在第一次开始时才编译（它们引用的枝可能后载入）。
+- 同名再定义（热载）是替换：正在跑的 run 以 `cancelled` / `replaced` 结束。
+
+机器在树上的样子（核心的提供者 `sm`，一次事件引起的改动写成一批，`by` 是事件名）：
+
+| 格 | 值 |
+|---|---|
+| `sm.<扩展>.<名字>.run` | 第几次运行，从 1 起数，重载后重数 |
+| `.phase` | `waiting` → `running` ⇄ `paused` → `done` / `failed` / `cancelled` |
+| `.state` | 里层状态：`"walking"` 或 `"walking.side"`；结束后留着最后的状态 |
+| `.end` | `{ reason, detail?, result? }`，终态才有。`reason` 只用固定词：`done`、`blocked`、`lost`、`manual`、`preempted`、`halted`、`timeout`、`cancelled`、`declined`、`expired`、`replaced`、`reload`、`error`；行为自己的说法放 `detail` |
+| `.waiting` | `phase = waiting` 时还缺什么：`{ when = true?, machines = { 编号, … }? }` |
+| `.parent` | `{ machine, run }`：由哪次 run 用 `m:Start` 开的 |
+| `.beat` | 心跳计数（声明了 `beat` 才有）。外面的执行器靠它分辨「没变化」和「链路断了」 |
+| `.pub.<键>` | `m:Publish` 发布的：给外面看的进度、给执行器的期望状态 |
+
+一次 run 的格留到下一次开始；下一次开始的那一批里，上次的 `end`、`waiting`、`beat` 和所有 `pub.*` 一起清掉。界面重载后 `sm` 是空的，什么都不恢复。
+
+| 接口 | 作用 |
+|---|---|
+| `Machine:Start(args, by?, restart?)` → run | 正在跑且 `restart` 不为真：`nil, "running"`；`restart = true` 先以 `replaced` 取消旧的。从 Lua 开始不经提案，`by` 默认 `player` |
+| `Machine:Post(run, event, data)` | 给那次 run 投事件；别的 run 的事件丢掉，日志记一行 |
+| `Machine:Pause(run?)`、`:Resume(run?)`、`:Cancel(run?, detail?)` | 外层事件；不给 run 就是当前这次 |
+| `Machine:Wait(run?, fn)` → 是否已结束 | 那次 run 结束时 `fn(info)`，`info = { machine, run, phase, reason, detail, result }` |
+| `Machine:Status()` | 当前或上一次 run 的 `info` 加 `state` |
+| `m:Post(event, data)`、`m:Publish(key, value)` | run 对象 `m`（每个钩子的第一个参数）：给自己投事件；写 `pub.<key>` |
+| `m:Done(result?, detail?)`、`m:Fail(reason, detail?)` | 结束这次 run |
+| `m:Start("<扩展>.<名字>", args)` → run | 开子机器：它结束时父机器收到事件 `child`；父机器暂停、结束时它跟着 |
+| `m:Wait(秒)`、`m:WaitFor(条件, 秒?)`、`m:Await(run, machine?)` | 只在活动里：让出，到点、成立或子机器结束后接着跑 |
+| `m.data`、`m.args`、`m.run`、`m.state`、`m.phase` | `m.data` 是行为自己的表，每次 run 一张新的；其余归运行时 |
+
+规矩：
+
+- **信箱，一次一条**：全部机器共用一个信箱。事件投进来时空闲就当场处理，处理中投的排在后面，最外层那次调用把信箱处理完才返回。一次最多处理 200 条，剩下的下一帧接着，日志记一行。
+- **一次转换的顺序**：守卫 → 退出（先里后外）→ 动作 → 进入（先外后里）→ 写树 → 新状态的计时、`when`、确认、活动。离开状态时它的 `every`、`after`、`when`、活动、没回答的确认全部取消。
+- **计时只投事件**：`every`、`after`、`when` 都是「事件名 = 参数」，转换只写在 `on` 里。计时的事件没有数据，同一个计时每次投的是同一张表，钩子不要留着它。
+- **活动**：进入状态时当场跑第一段，之后每次恢复都是信箱里的一个事件。离开状态时协程直接丢弃，后面的代码不会再跑，收尾必须写在 `exit`。Lua 5.1 里不能在 `pcall`、`table.sort` 的比较函数、`gsub` 的回调、元方法里调三个等待。出错以 `error` 失败，栈记进日志。
+- **暂停**：计时冻结，活动不恢复，外层事件之外的事件先留着，继续时按原来的先后处理。
+- **外层事件**归运行时，状态的 `on` 不能写：`pause`、`resume`、`cancel`、`manual`（按 `on_manual`：暂停或以 `manual` 失败）、`preempted`（暂停）、`halted`（以 `halted` 失败）。spec 可给 `pause(m)`、`resume(m)`、`cancel(m)` 钩子。
+- **依赖 `needs`**：开始时不满足就停在 `waiting`，条件被监视着，满足了自己开始；`timeout` 秒内没满足以 `blocked` 失败。
+- **扩展停用**：正在跑的以 `cancelled` 结束（`detail = "extension"`），这个扩展所有机器的格删掉。
+
+确认：
+
+- **开始**：写了 `confirm` 或 `args` 的机器有能力 `<扩展>.<名字>.start`（更改类，经提案；参数是机器的 `args` 加 `restart`）。提案「已执行」只表示机器开始了，那一步答 `{ run }`，跑没跑完看树。撤销这个提案等于取消那次 run（它已结束或已换成下一次时什么都不做）。战斗中照提案的规矩排队。这些能力只在实验室模块 `sm` 开着时存在。
+- **运行中**：状态写 `confirm = { title, category?, ttl? }`，进入时核心提一步 `kit.sm.confirm { machine, run, state }`，机器在原状态等；结果作为事件 `confirmed`、`declined`、`expired` 回来，没写后两个的 `on` 时分别以同名原因失败。离开这个状态时没回答的提案收回。
+- **类别**：两处的 `category` 都是机器所属扩展自己的免确认类别（`<扩展>.<类别>`，`ext:Scope` 声明的那个），所以玩家勾了它，开始和途中都不再问。运行中的确认不写 `category` 时类别是 `kit.sm.<扩展>.<名字>`，窗口里没有这一项，每次都要点。
+- `kit.sm.confirm` 不在实验室的门后面：它只由核心提，而且只有定义了带 `confirm` 状态的机器才登记。
+
+**执行器按状态对齐，不按事件照做**：机器把「现在应该怎样」发布成状态（`pub.keys = { W = true }` 是应该按着的键；`pub.pulse = { n, key, ms }` 是脉冲，`n` 每次加一）。游戏外的执行器镜像这几格，按现状对齐；事件只是提醒，丢了、晚了，下一次读到的仍是对的。执行器在三种情况下松手：键不在 `keys` 里了、心跳停了、`epoch` 变了。本机回报游戏只有 `lab.sm.post` 一条路，所以游戏里的机器不能只等回报，要自己判断卡住（`when` 加 `after`）。
+
+### 外送
+
+都由实验室模块声明（第 19 节）：模块关着时没有能力、事件、来源，也没有订阅和计时器。0.11 起 `lab.state.*`、`lab.sm.*` 改叫 `kit.state.*`、`kit.sm.*`。
+
+| 能力（模块 `state`） | 类 | 参数 → 答 |
+|---|---|---|
+| `lab.state.get` | 读取 | `{ path }` → `{ value, seq }`，格没有值时 `{ none = true, seq }`；`{ prefix, depth? }` → `{ tree, seq }`（`prefix = ""` 是整棵树）。值是拷贝 |
+| `lab.state.changes` | 读取 | `{ since?, prefixes?, epoch? }` → `{ seq, epoch, items, lost?, reset? }`。`epoch` 给了且不是现在的，从 0 读并带 `reset`。它自己不续租 |
+| `lab.state.watch` | 读取 | `{ prefixes, seconds?, who? }` → `{ seq, epoch }`：给调用者取或续外部租约（默认 120 秒，最多 600，0 是退租）。租约期间这一枝在录，记录进事件 `kit.state`。经 WoWBridge 来的调用分不出是谁，几个读者同时在读时各自给一个固定的 `who`，租约就各是各的 |
+| `lab.state.wait` | 读取 | `{ until, timeout?, since?, fail?, who? }`：当场结束答 `{ ok, seq, rec?, timeout?, lost? }`；否则答 `{ wait, seq }`，结束时发事件 `kit.state.waited`。`timeout` 默认 10 秒，最多 120。条件不合格是这个能力的报错，文字即条件校验的原话 |
+
+| 能力（模块 `sm`） | 类 | 参数 → 答 |
+|---|---|---|
+| `lab.sm.list` | 读取 | → `[{ machine, title, doc, args, start?, beat?, accepts, states, run?, phase?, state?, reason?, detail? }]`，只列启用着的扩展的 |
+| `lab.sm.status` | 读取 | `{ machine }` → `{ machine, seq, run?, phase?, state?, end?, waiting?, parent?, beat?, pub? }` |
+| `lab.sm.pause`、`lab.sm.cancel` | 存储 | `{ machine, run? }` → `{ run, phase }`，立即生效 |
+| `lab.sm.resume` | 更改 | `{ machine, run? }`，经提案；那一步答 `{ run, phase }` |
+| `lab.sm.wait` | 读取 | `{ machine, run?, timeout? }`：已结束答 `{ ended = true, machine, run, phase, reason, detail?, result? }`；否则 `{ wait, seq }`，结束时发事件 `kit.state.waited` |
+| `lab.sm.post` | 存储 | `{ machine, run, event, data? }` → `{ run, phase }`：本机扩展的程序回报用，只收 `halted` 和机器 `accepts` 里的事件 |
+
+| 事件、来源 | 内容 |
+|---|---|
+| 事件 `kit.state` | `{ epoch, items = [记录, …] }`：有外部租约的前缀上一帧里的记录，一帧一个事件；超过 6,000 字节或 256 条时只发 `{ epoch, seq, more = true }`，读者拿自己的序号读 `lab.state.changes`。走「保留到有空再送」那一路；有人听时才发（总线上点名的监听者、WoWBridge 的 `Listening`；WoWBridge 说不出谁在听时看租约） |
+| 事件 `kit.state.waited` | 能力发起的等待结束了。`lab.state.wait` 的：`{ wait, ok, seq, epoch, rec?, timeout?, lost? }`；`lab.sm.wait` 的：`{ wait, ok, seq, epoch, timeout?, machine, run, phase?, reason?, detail?, result? }`（超时或被别的 run 顶掉时没有后四项）。两种等待的 `wait` 是同一套编号。界面重载会让等待无声消失 |
+| 来源 `state` | 应用 `hear` 写 `state:<路径前缀>`（`state:sm.act.drive`、`state:ui.window.MailFrame`），前缀下每条记录是一个条目：记录的拷贝，字段直接在条目上（`path`、`seq`、`t`、`by`、`to` / `gone` / `note`…），另加 `epoch` 和 `prev`（这个听条目上发的前一条记录的序号，第一条是 0）。应用在跑，这一枝就在录；重发的条目和第一次的一样 |
+
+推送只当提醒：读者要准，就拿 `since` 读 `lab.state.changes`，或看条目的 `prev` 接不接得上。
+
+### `ui` 这一枝
+
+界面指引的状态槽（第 17 节）现在由 `Extensions/Guide/StateFeed.lua` 喂进状态树，条件、等待和机器因此可以直接写在界面上。这是过渡用的桥接：界面指引自己改建到状态树上之后，这个文件删掉，格与值不变。
+
+| 格 | 类型 | 值（没有值即槽是 `false`） |
+|---|---|---|
+| `ui.soft`、`ui.interaction`、`ui.menu`、`ui.popup`、`ui.cursor`、`ui.focus`、`ui.hover`、`ui.tooltip` | table | 同名状态槽的值；`ui.hover` 只在界面指引跟踪时有 |
+| `ui.window.<框体名>.open` | boolean | `true`；关着没有值 |
+| `ui.window.<框体名>.order` | number | 每开一个窗口加一：只用来比先后 |
+| `ui.window.<框体名>.tab`、`.interaction`、`.area`、`.esc` | number、string、string、boolean | 选中的页签、交互类型、面板区域、按 ESC 关不关 |
+| `ui.window.<框体名>.state.<字段>` | any | 窗口自己的选择，每个顶层字段一格（拍卖行的 `results`、`buy`、`sell`，信箱的 `take`，商人的 `deal`…） |
+| `ui.message`、`ui.input`、`ui.nodes`、`ui.wait` | note | 红字与系统行、鼠标按下、节点变化、界面指引的等待结束 |
+
+- 窗口的一条转换记录是那个窗口的格的一次 `Patch`（一批，只含变了的格）；关窗口时它的格一批 `gone`。记录的 `by` 照抄界面指引的。
+- 只在有人要时才喂：第一个要 `ui` 下任何东西的人让它读一遍现状（一批，`by = "seed"`）并订阅界面指引；最后一个人走了就退订。没人要时不订阅、不计时，界面指引和没有这个文件时一样；这时读格是现读（各格标成过期，读到任何一个就把现状整枝读一遍，`by = "read"`）。
+
+### 日志
+
+状态层和实验室给调试的人看的话（丢掉的事件、信箱超预算、活动出错的栈、模块没启动、没声明就用模块）记在核心的日志里：`ns.Log(text, part, more)` 留最近 100 行在内存里，`ns.LogLines(part)` 读。现在还没有界面显示它。
+
+## 19. 实验室（预览）
+
+**预览**：实验室里的东西都不是兼容承诺。模块可以在补丁版里改接口（模块自己的版本号加一）、改名或撤掉，不算进「代」，也不改框架下限。正式接口的承诺照旧。
+
+实验室是内核还不承诺的接口前面的一道门。模块有两种：**预览模块**是内核新接口在正式公开前的样子，实现在内核里，实验室里只有一层转发的外壳；**候选模块**是通用但还没定型的东西，要先提名、讨论，确认后才进（现在一个都没有，等第一个确认后另建插件 `WuxianKit_Lab`）。
+
+### 开关
+
+- 每个模块默认关着，**只有玩家能开关**：`/wk` 核心页的「实验室」一栏，每个模块一个勾选框，写着状态、版本、为什么、谁在用、依赖谁。没有任何能力能改开关，Agent 与 App 都只能读。
+- **开**：立即生效，它依赖的模块一并开；模块的 `setup` 这时才跑，它声明的能力、事件、来源这时才有。
+- **关**：存档当场清掉，但声明过的收不回，所以这次会话里继续跑（`pending_off`），重载后才真的关。关一个被别的模块依赖的，照关，并提示谁依赖它；重载时那些模块一并关。
+- 关着的模块不跑任何代码，不登记任何能力、事件、订阅或计时器。内核自己用状态层不受开关影响。
+- 存档只有 `WuxianKitDB.lab = { on = { [模块] = true } }`。开关一变，清单的修订号跟着变，发总线事件 `kit.changed`。
+
+### 给扩展的接口
+
+| 接口 | 作用 |
+|---|---|
+| `WuxianKit:Lab(id)` | 模块的对外表；没开、没有这个模块时是 `nil`，扩展必须处理 `nil` |
+| `WuxianKit:LabInfo()` | 模块列表，同 `kit.lab.list` |
+| 能力 `kit.lab.list`（读取） | `[{ id, version, status, title, why, users, decide_by, on, pending_off, needs }]`。`status` 是 `试验`、`候选`、`毕业`、`撤回`；`on` 是现在在跑；`pending_off` 是已关、重载前还在跑。清单（`kit.manifest`）的 `lab` 是同一张表 |
+| 实验室的能力 | 模块开着时登记在扩展 `lab` 上，编号 `lab.<模块>.<名>`。扩展 `lab` 在第一个模块打开时才建，没有自己的开关 |
+
+扩展在 `.toc` 里写它用哪些模块和最低版本：
+
+```
+## X-Wuxian-Lab: state 1, sm 1
+```
+
+- 框架照常载入这个扩展。它点名的模块没开、版本低或不存在时，扩展那一行（`kit.extensions`、清单、`/wk` 里它的页面）说明：`lab = { [模块] = 版本 }`、`lab_unmet = [{ id, needs, has?, why }]`（`why`：`off`、`old`、`absent`），页面上是一行「需要实验室模块 sm 1」。怎么降级由扩展自己定。
+- 没写这一行就调 `WuxianKit:Lab`：照样给，核心的日志里记一行。
+- 无限工坊的本机扩展在清单里写 `"lab": {"state": 1, "sm": 1}`，含义相同。
+
+### 两个预览模块
+
+| 模块 | 对外表（冒号调用） | 打开后登记的 |
+|---|---|---|
+| `state`（状态树） | `State:Get`、`Cell`、`Snapshot`、`Changes`、`On`、`Tick`、`Off`、`Lease`、`Wait`、`Unwait`、`Watch`、`NONE`，以及 `State:Provide(ext, prefix, spec)`（即 `ext:Provide`） | 能力 `lab.state.get`、`changes`、`watch`、`wait`；事件 `kit.state`、`kit.state.waited`；来源 `state` |
+| `sm`（状态机，依赖 `state`） | `Sm:Machine(ext, name, spec)`（即 `ext:Machine`，返回机器对象）、`Sm:Get(id)`、`Sm:List()`、`Sm:Status(id)`、`Sm:Wait(id, run, fn)` | 能力 `lab.sm.list`、`status`、`pause`、`cancel`、`resume`、`wait`、`post`；各机器的开始能力 `<扩展>.<名字>.start` |
+
+接口的含义都在第 18 节。两个模块版本都是 1、状态「试验」，0.11 定型：那时 `state` 成为正式的状态树接口与 `kit.state.*`，`sm` 成为 `ext:Machine` 与 `kit.sm.*`，实验室里的旧名留一代作别名。
+
+### 模块怎么登记
+
+内核的文件在载入时调 `ns.Lab.Module(id, { version, status, title, why, users, decide_by, needs, preview, setup = function(host) return 对外表 end })`。`setup` 拿到的 `host` 是模块的全部入口：`host.kit`（WuxianKit）、`host.ext`（扩展 `lab`）、`host.log(text)`（核心的日志）；预览模块另有 `host.state`、`host.machines`（内核状态层的内部对象），外壳只做转发与改名，不放逻辑。候选模块要更多的内部表，得在提名里写明，确认后才加，并记在这一节，作为毕业时要放开什么的清单。
+
+准入、毕业、撤回每一步都由站长确认：提名（为什么需要、谁会用、接口草案、要开哪些内部表、到哪一版前要有结论）→ 讨论 → 确认后才写代码 → 毕业成为正式接口，或撤回并在这一节留一行记录。
