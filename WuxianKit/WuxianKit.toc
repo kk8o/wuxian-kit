@@ -40,6 +40,7 @@ Core\Apps\Deliver.lua
 Core\Apps\Run.lua
 Core\Apps\Api.lua
 Core\Apps\Report.lua
+Core\State\Machine.lua
 Extensions\Tune\Tune.lua
 Extensions\Tune\Options.lua
 Extensions\Tune\Bindings.lua
