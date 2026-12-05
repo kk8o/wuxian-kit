@@ -1471,7 +1471,7 @@ local p = ext:Provide("demo", {
 
 ### 计时驱动
 
-`ns.Clock`：一个隐藏 frame 的 `OnUpdate` 加一个按到期时间排的小顶堆，堆空时不跑。`Clock:After(seconds, fn)`、`Clock:Every(seconds, fn)` 返回计时对象（`Cancel`、`Pause`、`Resume`、`Restart`、`Left`）。周期计时按「上次到期时刻加间隔」排，落后几个周期只补一次。加载画面期间（`PLAYER_LEAVING_WORLD` 到 `PLAYER_ENTERING_WORLD`）计时冻结，回来接着走。
+`ns.Clock`：一个隐藏 frame 的 `OnUpdate` 加一个按到期时间排的小顶堆，堆空时不跑。`Clock:After(seconds, fn)`、`Clock:Every(seconds, fn)` 返回计时对象（`Cancel`、`Pause`、`Resume`、`Restart`、`Left`）。周期计时按「上次到期时刻加间隔」排，落后几个周期只补一次。加载画面期间计时冻结，回来接着走：`PLAYER_LEAVING_WORLD` 到 `PLAYER_ENTERING_WORLD`（换世界），或 `LOADING_SCREEN_ENABLED` 到 `LOADING_SCREEN_DISABLED`（同大陆的炉石只有这一对），两者都结束才走；等不到结束的，60 秒后按结束算。
 
 ### 机器
 

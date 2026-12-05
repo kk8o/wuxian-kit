@@ -18,16 +18,19 @@
 --   * a periodic timer goes on from the moment it was due, not from the moment it was called, so it does not run slow;
 --     one that is several periods late (a frame that took long) is called once, and goes on at the next moment of its
 --     own beat that is still to come.
---   * between PLAYER_LEAVING_WORLD and PLAYER_ENTERING_WORLD (a loading screen) the clock stands still: no timer is
---     called, and none has lost time when the world is back. (At login the files load before the first
---     PLAYER_ENTERING_WORLD with no PLAYER_LEAVING_WORLD before it: the clock runs from the start.)
+--   * while a loading screen is up the clock stands still: no timer is called, and none has lost time when the world is
+--     back. Up is either of two, and the clock runs again when neither is: between PLAYER_LEAVING_WORLD and
+--     PLAYER_ENTERING_WORLD (a change of world), and between LOADING_SCREEN_ENABLED and LOADING_SCREEN_DISABLED (a
+--     hearthstone within a continent shows only these). An end with no start before it is nothing: at login the files
+--     load after the first loading screen came up, the clock runs from the start. A loading screen whose end does not
+--     come is let go after HOLD_MOST seconds of the game (C_Timer, which runs on), as if it had come.
 --   * each callback runs through ns.Safe: one that fails is reported and the others still run. A frame that is cut
 --     short all the same (an error that gets past ns.Safe, as the client's "script ran too long") loses no timer:
 --     those taken out and not called yet are called at the next frame.
 -- Everything hangs on the table (no pile of file-level locals: Lua 5.1 lets a function have 200 locals and 60 upvalues).
 local _, ns = ...
 
-local Clock = { heap = {}, n = 0, offset = 0, order = 0, due = {}, k = 0 }
+local Clock = { heap = {}, n = 0, offset = 0, order = 0, due = {}, k = 0, holds = {}, HOLD_MOST = 60 }
 ns.Clock = Clock
 
 local Timer = {}
@@ -156,14 +159,25 @@ function Clock:Recover()
 	self.k = 0
 end
 
-function Clock:Freeze()
+-- a loading screen comes up: why ("world", "screen"). The clock stands still from the first
+function Clock:Freeze(why)
+	why = why or "world"
+	local mark = (self.marks or 0) + 1                  -- (this hold's own: a later one of the same kind is not let go by it)
+	self.marks, self.holds[why] = mark, mark
+	if C_Timer and C_Timer.After then
+		C_Timer.After(self.HOLD_MOST, function()
+			if self.holds[why] == mark then self:Thaw(why) end
+		end)
+	end
 	if self.frozen then return end
 	self.frozen = GetTime()
 	self:Wake()
 end
 
-function Clock:Thaw()
-	if not self.frozen then return end
+-- it ends: why. The clock runs again when no other is up
+function Clock:Thaw(why)
+	self.holds[why or "world"] = nil
+	if not self.frozen or next(self.holds) ~= nil then return end
 	self.offset = self.offset + (GetTime() - self.frozen)
 	self.frozen = nil
 	self:Wake()
@@ -240,6 +254,11 @@ Clock.frame:Hide()
 Clock.frame:SetScript("OnUpdate", function() Clock:Run() end)
 Clock.frame:RegisterEvent("PLAYER_LEAVING_WORLD")
 Clock.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+Clock.frame:RegisterEvent("LOADING_SCREEN_ENABLED")
+Clock.frame:RegisterEvent("LOADING_SCREEN_DISABLED")
+Clock.HOLD = { PLAYER_LEAVING_WORLD = { "world", true }, PLAYER_ENTERING_WORLD = { "world" },
+	LOADING_SCREEN_ENABLED = { "screen", true }, LOADING_SCREEN_DISABLED = { "screen" } }
 Clock.frame:SetScript("OnEvent", function(_, event)
-	if event == "PLAYER_LEAVING_WORLD" then Clock:Freeze() else Clock:Thaw() end
+	local hold = Clock.HOLD[event]
+	if hold[2] then Clock:Freeze(hold[1]) else Clock:Thaw(hold[1]) end
 end)

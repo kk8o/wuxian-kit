@@ -1,7 +1,7 @@
 """The state layer's clock (Core/State/Clock.lua) under Lua 5.1 in the mock client: one frame's OnUpdate and a heap of
 timers. The timers due at a frame are called in the order they were due; a periodic one goes on from the moment it was
 due and, late by several periods, is called once; a timer pauses with the time it had left; between
-PLAYER_LEAVING_WORLD and PLAYER_ENTERING_WORLD the clock stands still; a callback that fails does not stop the others;
+a loading screen (PLAYER_LEAVING_WORLD to PLAYER_ENTERING_WORLD, LOADING_SCREEN_ENABLED to _DISABLED) the clock stands still; a callback that fails does not stop the others;
 the frame shows only while a timer is set."""
 import unittest
 
@@ -191,6 +191,54 @@ class StateClock(unittest.TestCase):
         s.lua.execute(b"e:Cancel()")
         s.fire("PLAYER_ENTERING_WORLD")                                   # (with no leaving before it, as at login)
         self.assertAlmostEqual(s.lua.eval(b"Clock.offset"), 30, places=6)
+
+    def test_a_loading_screen_without_a_change_of_world(self):
+        """a hearthstone within a continent: LOADING_SCREEN_ENABLED / DISABLED only"""
+        s = self.start()
+        s.lua.execute(b"Clock:After(2, mark('timeout'))")
+        s.run(1)
+        s.fire("LOADING_SCREEN_ENABLED")
+        self.assertFalse(s.lua.eval(b"Clock.frame:IsShown()"))
+        s.run(10)
+        self.assertEqual(self.fired(s), [])
+        s.fire("LOADING_SCREEN_DISABLED")
+        s.run(0.9)
+        self.assertEqual(self.fired(s), [])                               # the 10 s did not count
+        s.run(0.2)
+        self.assertEqual(self.fired(s), ["timeout"])
+        s.fire("LOADING_SCREEN_DISABLED")                                 # an end with no start: nothing
+        self.assertIsNone(s.lua.eval(b"Clock.frozen"))
+
+    def test_the_two_overlap(self):
+        """leaving, screen up, entering, screen down (and the other way round): still until the last of them ends"""
+        s = self.start()
+        for order in (("PLAYER_LEAVING_WORLD", "LOADING_SCREEN_ENABLED", "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED"),
+                      ("LOADING_SCREEN_ENABLED", "PLAYER_LEAVING_WORLD", "LOADING_SCREEN_DISABLED", "PLAYER_ENTERING_WORLD")):
+            before = s.lua.eval(b"Clock:Now()")
+            for i, event in enumerate(order):
+                s.fire(event)
+                s.run(5)
+                self.assertEqual(s.lua.eval(b"Clock.frozen") is not None, i < 3, (order, event))
+            self.assertAlmostEqual(s.lua.eval(b"Clock:Now()") - before, 5, places=6)   # only the 5 s after the last
+
+    def test_an_end_that_does_not_come(self):
+        s = self.start()
+        s.lua.execute(b"Clock:After(1, mark('timeout'))")
+        s.fire("LOADING_SCREEN_ENABLED")
+        s.run(59)
+        self.assertEqual(self.fired(s), [])
+        s.run(1.05)                                                       # let go after 60 s of the game
+        self.assertIsNone(s.lua.eval(b"Clock.frozen"))
+        s.run(1)
+        self.assertEqual(self.fired(s), ["timeout"])
+        s.fire("LOADING_SCREEN_ENABLED")                                  # a second one: its own 60 s, not the first's
+        s.run(30)
+        s.fire("LOADING_SCREEN_DISABLED")
+        s.fire("LOADING_SCREEN_ENABLED")
+        s.run(45)
+        self.assertIsNotNone(s.lua.eval(b"Clock.frozen"))                 # (the second's watch came meanwhile: not the third's)
+        s.fire("LOADING_SCREEN_DISABLED")
+        self.assertIsNone(s.lua.eval(b"Clock.frozen"))
 
     def test_one_that_fails_does_not_stop_the_rest(self):
         s = self.start(errors=("boom",))                                  # (the one left at the end)
