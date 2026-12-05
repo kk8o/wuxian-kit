@@ -69,6 +69,12 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
      get = function() ... end, set = function(v) ... end })`, so the value is kept once;
    - events: `ext:Emit(topic, data)` sends `<id>.<topic>`. `kit.*` and `app.*` are WuxianKit's own topics:
      `WuxianKit:Emit` refuses them;
+   - a capability that takes a command: write the argument as the strings it may be (`args = { cmd = "go|pause|stop" }`),
+     so that a call with any other is refused at once with the choices named, instead of a free string the code
+     checks itself;
+   - state that changes: declare it with `ext:Event(topic, { doc, data })` and `self:Emit(topic, data)` when it
+     changes, with only the fields that changed. A local extension's program hears it with
+     `@ext.on("bus:<id>.<topic>")` (无限工坊's SDK). Do not make callers poll a Read capability for it;
    - an extension with a part on the computer too (a local extension of 无限工坊 with the same id, or whose manifest
      brings this addon): `ext:Local()` answers `{known, listed, on, running, version, options}` of that part (the
      bus event `kit.local {extension}` says when it changed), and `ext:OnReport(app, fn)` hears what its program
@@ -92,6 +98,23 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
      `wk_kit_app_state` and `{"app": "peek"}` (each wake's `state` holds the same);
    - for a Change tool, tell the player first, make the proposal, `wk_wait` for the outcome, and offer `wk_kit_undo`
      afterwards.
+
+   Hot reload (WuxianKit 0.10.5 and later: `## X-Wuxian-Requires: WuxianKit 0.10.5` and `Kit:Requires("0.10.5")` in
+   the guard). `load` runs the addon's files again, in `.toc` order, and WuxianKit makes the run come out as the first:
+   - `Kit:Extension(id, info)` of an extension defined before takes back what the run before registered with
+     `ext:On`, `ext:Every` (its timers stop), `ext:Button` and `ext:Command`; the code registers each again, once.
+     Capabilities, scopes, events, options, sources and facets are replaced by name; one deleted from the code stays
+     until a UI reload;
+   - pass `info` in the first file of the `.toc` only; the other files take the object with `Kit:Extension(id)` and
+     take nothing back. Load the whole addon (`{"target": "<Addon>"}`), not one of its files;
+   - hooks: `ext:Hook(target, "Method", fn)`, `ext:Hook("GlobalFunction", fn)` and
+     `ext:HookScript(frame, "OnShow", fn)` hook once and call the `fn` of the last run, with the hooked function's or
+     script's arguments, only while the extension is on (an error in `fn` is reported, the game's function is not
+     affected). A plain `hooksecurefunc` or `HookScript` adds one more layer at every load and cannot be taken back;
+   - do not write guards of your own for any of this: no global registry (`_G.MY_REGISTERED`), no generation counter,
+     no `ns.hooked` flag;
+   - `ext.loads` is how many times the files have run (1 the first time): above 1 is a hot reload. `setup` is not
+     called again by a load.
 8. An adapter for an interface: the quest guide (section 13). The extension `route` (任务指引) takes the step the
    player is on from a provider; another guide addon becomes one through an adapter in a custom extension, never in
    WuxianKit or in the guide addon. WuxianKit's own `WuxianKit_Guides` (任务指引适配, the RestedXP adapter) is a full

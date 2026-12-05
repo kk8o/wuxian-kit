@@ -40,8 +40,18 @@
 --                                          无限工坊 lists it; the bus event kit.local { extension } says when it changed
 --   ext:OnReport(app, fn(report, replay))  (Apps/Report.lua) what the program of its local part reports for an app
 --   ext:Command(word, fn(self, rest), help)  "/wk <word> ..." runs fn while it is on; /wk help lists it
+--   ext:Hook(target, method, fn), ext:Hook(name, fn)   hooksecurefunc once per extension, target and method (name: a
+--                                          global function), handing each call to the fn registered last, while it is on
+--   ext:HookScript(frame, script, fn)      frame:HookScript the same way
+--   ext.loads                              how many times its file has run (1, then 1 more for each hot reload)
 --   ext:Source(name, spec) -> source       what apps hear: the hear entries <name>:<what> (see "sources" below)
 --   ext:Facet(name, spec) -> facet         what apps see: a state each of their wakes carries (see "facets" below)
+-- A hot reload (无限工坊's load runs its addon's files again): WuxianKit:Extension(id, info) for an extension defined
+-- before takes back what the run before registered with On, Every, Button and Command, so that the run now registers
+-- each once; the file that passes info comes first, its other files (WuxianKit:Extension(id), no info) take back
+-- nothing. Its capabilities, scopes, events, options, sources and facets stay, each replaced when declared again under
+-- its name (one the code no longer declares stays until a UI reload: taking them back would make apps and the agent's
+-- tools come and go while the files run), and so do its hooks (ext:Hook), each calling the fn registered last.
 local addonName, ns = ...
 local Kit, L = ns.Kit, ns.L
 
@@ -54,6 +64,7 @@ ns.extensions, ns.order, ns.caps = extensions, order, caps
 ns.emitted = {}                                   -- "<id>.<topic>" -> what ext:Event declared of it (Bridge.lua asks)
 local started = false                             -- the built-in ones went on: one defined later goes on by itself
 local handlers = {}                               -- game event -> { { ext, fn } }
+local commands = {}                               -- word -> { ext, fn, help }
 
 local frame = CreateFrame("Frame")
 local function Wanted(h, event)
@@ -177,6 +188,35 @@ local function Caller()
 	end
 end
 
+-- a hot reload: what the run before registered with ext:On, ext:Every, ext:Button and ext:Command goes, as the files
+-- running now register it again. Its game events no other handler wants are let go (Listen); what ext:Need said of an
+-- event stays (it is the extension's state, as its sources' subscribers are)
+local function Unregister(ext)
+	for event, list in pairs(handlers) do
+		local mine = false
+		for i = #list, 1, -1 do
+			if list[i].ext == ext then
+				table.remove(list, i)
+				mine = true
+			end
+		end
+		if mine then
+			if #list == 0 then handlers[event] = nil end
+			Listen(event)
+		end
+	end
+	ext.gameEvents = nil
+	for _, t in ipairs(ext.timers) do
+		if t.ticker then t.ticker:Cancel() end
+		t.ticker = nil
+	end
+	ext.timers = {}
+	ext.buttons = nil
+	for word, c in pairs(commands) do
+		if c.ext == ext then commands[word] = nil end
+	end
+end
+
 function Kit:Extension(id, info)
 	if not ns.Fits("extension.id", id) then
 		error("WuxianKit:Extension(id, info): id is lowercase letters, digits and _", 2)
@@ -187,14 +227,18 @@ function Kit:Extension(id, info)
 	end
 	local ext = extensions[id]
 	if ext and info == nil then return ext end           -- another file of an extension defined before
-	info = info or {}
 	if not ext then
 		ext = setmetatable({ id = id, caps = {}, capOrder = {}, scopes = {}, scopeOrder = {}, timers = {},
-			sourceOrder = {}, facetOrder = {}, options = {}, optionOrder = {}, emits = {}, emitOrder = {}, budgets = {}, builtin = not started },
-			Extension)
+			sourceOrder = {}, facetOrder = {}, options = {}, optionOrder = {}, emits = {}, emitOrder = {}, budgets = {}, builtin = not started,
+			loads = 0 }, Extension)
 		extensions[id] = ext
 		order[#order + 1] = id
 	end
+	if info ~= nil then                                  -- its first file ran: again, a hot reload
+		if ext.loads > 0 then Unregister(ext) end
+		ext.loads = ext.loads + 1
+	end
+	info = info or {}
 	ext.title, ext.version, ext.notes = info.title or id, info.version, info.notes
 	ext.addon = info.addon or (ext.builtin and addonName) or ext.addon or Caller()
 	ext.defaults, ext.setup, ext.teardown, ext.docs = info.defaults, info.setup, info.teardown, info.docs
@@ -307,6 +351,55 @@ end
 function Extension:Button(label, fn)
 	self.buttons = self.buttons or {}
 	self.buttons[#self.buttons + 1] = { label = label, fn = fn }
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- hooks that survive a hot reload: one hooksecurefunc / HookScript per extension, target and method (or script), made
+-- the first time; each call goes to the fn registered last (fn nil: to none), with what the hooked function or script
+-- is called with, while the extension is on, through ns.Safe. ext.hooks: target -> { ["f:" .. method | "s:" .. script]
+-- = { fn } } (weak keys: a target the game lets go takes its slots with it)
+
+-- ext's hook of target under key: the slot it has (its fn replaced: true), else a new slot and the function to hook,
+-- kept once the caller has hooked it (a hook the client refused is tried again next time)
+local function Slot(ext, target, key, fn)
+	ext.hooks = ext.hooks or setmetatable({}, { __mode = "k" })
+	local slots = ext.hooks[target]
+	if slots and slots[key] then
+		slots[key].fn = fn
+		return true
+	end
+	local slot = { fn = fn }
+	return false, function(...)
+		if slot.fn and ext.active then ns.Safe(slot.fn, ...) end
+	end, function()
+		ext.hooks[target] = ext.hooks[target] or {}
+		ext.hooks[target][key] = slot
+	end
+end
+
+function Extension:Hook(target, method, fn)
+	if type(target) == "string" then target, method, fn = _G, target, method end
+	if type(target) ~= "table" or type(method) ~= "string" or (fn ~= nil and type(fn) ~= "function") then
+		error("ext:Hook(target, method, fn) or ext:Hook(name, fn): target a table, method or name a function's name, "
+			.. "fn a function (nil: no longer)", 2)
+	end
+	if type(target[method]) ~= "function" then error(("ext:Hook: %s is not a function"):format(method), 2) end
+	local had, call, keep = Slot(self, target, "f:" .. method, fn)
+	if had then return end
+	if target == _G then hooksecurefunc(method, call) else hooksecurefunc(target, method, call) end
+	keep()
+end
+
+function Extension:HookScript(frame, script, fn)
+	if type(frame) ~= "table" or type(frame.HookScript) ~= "function" or type(script) ~= "string"
+		or (fn ~= nil and type(fn) ~= "function") then
+		error("ext:HookScript(frame, script, fn): frame a frame, script a script's name (OnShow), fn a function "
+			.. "(nil: no longer)", 2)
+	end
+	local had, call, keep = Slot(self, frame, "s:" .. script, fn)
+	if had then return end
+	frame:HookScript(script, call)
+	keep()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -482,8 +575,6 @@ function ns.OptionList(ext)
 	end
 	return out
 end
-
-local commands = {}                       -- word -> { ext, fn, help }
 
 function Extension:Command(word, fn, help)
 	if type(word) ~= "string" or not word:match("^%a+$") then error("ext:Command(word, fn, help): word is letters", 2) end
