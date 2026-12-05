@@ -9,7 +9,7 @@ from kitmock import Session, lupa, py
 from test_carry import CARRIER
 from test_standalone import bridge
 
-# an extension that provides the branches demo and other; bus: the kit.state events an addon on the bus hears (when
+# two extensions that provide the branches demo and other; bus: the kit.state events an addon on the bus hears (when
 # listen() was called)
 SETUP = rb"""
 local ns = ...
@@ -18,7 +18,9 @@ demo = WuxianKit:Extension("demo", { title = "Demo" })
 p = demo:Provide("demo", { title = "Demo", shape = {
 	n = "number", s = "string", t = "table", msg = "note",
 	["w.*.open"] = "boolean", ["w.*.state.*"] = "table", ["big.*"] = "string" } })
-q = demo:Provide("other", { title = "Other", shape = { n = "number" } })
+other = WuxianKit:Extension("other", { title = "Other" })     -- (a branch is its extension's own: by its first segment)
+q = other:Provide("other", { title = "Other", shape = { n = "number" } })
+mine = WuxianKit:Extension("mine", { title = "Mine" })        -- (provides nothing till a test does, through the facade)
 bus = {}
 function listen()
 	WuxianKit:On("kit.state", function(topic, data) bus[#bus + 1] = data end)
@@ -267,7 +269,7 @@ class StateOut(unittest.TestCase):
                            ("demo.t.a", "demo.t", True), ("demo.t", "demo.t.a.b", True),     # in one cell: the same records
                            ("demo", "other", False)):
             self.assertEqual(self.get(s, f"src.covers({a!r}, {b!r})"), want, (a, b))
-        self.assertEqual(self.get(s, "NS.SourceValues(NS.sources.state)"), ["demo", "other"])
+        self.assertEqual(self.get(s, "NS.SourceValues(NS.sources.state)"), ["demo", "other", "ui"])   # (ui: the guide's)
         kit = next(e for e in self.get(s, "WuxianKit:Manifest().extensions") if e["id"] == "kit")
         self.assertIn("state", [x["name"] for x in kit["sources"]])
 
@@ -385,7 +387,7 @@ class StateOut(unittest.TestCase):
         self.do(s, "State = WuxianKit:Lab('state')")
         self.assertTrue(self.get(s, "State.NONE == S.NONE"))
         self.do(s, "heard = {} t = State:On('demo', function(rec, from) heard[#heard + 1] = { rec.path, rec.to, from } end)")
-        self.do(s, "pp = State:Provide(demo, 'mine', { shape = { v = 'number' } }) pp:Set('v', 1, 'x') p:Set('n', 4, 'x') "
+        self.do(s, "pp = State:Provide(mine, 'mine', { shape = { v = 'number' } }) pp:Set('v', 1, 'x') p:Set('n', 4, 'x') "
                    "p:Set('n', 5, 'x')")
         self.assertEqual(self.get(s, "heard"), [["demo.n", 4], ["demo.n", 5, 4]])
         self.assertEqual(self.get(s, "{ State:Get('mine.v'), State:Cell('demo.n'):Get(), State:Snapshot('demo').n }"), [1, 5, 5])
@@ -398,8 +400,11 @@ class StateOut(unittest.TestCase):
             self.assertIsNone(self.get(s, "State.Wait"))
             self.do(s, "function S:Wait(cond, seconds) return 'waited', self == S, cond, seconds end")
         self.assertTrue(self.get(s, "type(State.Wait) == 'function'"))
-        if self.get(s, "select(1, State:Wait('c', 3)) == 'waited'"):
+        if self.get(s, "S.Waits == nil"):                                           # the stand-in above
             self.assertEqual(self.get(s, "{ State:Wait('c', 3) }"), ["waited", True, "c", 3])
+        else:                                                                        # K2's: met as things are
+            self.assertTrue(self.get(s, "select(2, State:Wait({ 'demo.n', eq = 5 }, 3))"))
+            self.assertTrue(self.get(s, "type(State.Watch) == 'function' and type(State.Unwait) == 'function'"))
         self.assertIsNone(self.get(s, "State.Flush"))                                # the tree's insides are not handed out
 
 
