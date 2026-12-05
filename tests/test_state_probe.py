@@ -23,7 +23,7 @@ SHAPE = {
 }
 function Spec()
 	return { title = "Demo", doc = "a branch for the tests", shape = SHAPE,
-		on = function(ext, sub) own[#own + 1] = "on:" .. sub end,
+		on = function(ext, sub) own[#own + 1] = "on:" .. sub if onHook then onHook(sub) end end,
 		off = function(ext, sub, path, q, why) own[#own + 1] = "off:" .. sub .. ":" .. tostring(why) end }
 end
 SPEC = Spec()
@@ -392,6 +392,26 @@ class StateProbe(unittest.TestCase):
         s.frame()
         self.assertEqual(self.take(s), [("w.DemoB.tab", 7, "DEMO_MOUSE_UP")])
 
+    def test_the_own_on_reading_the_branch_before_its_probe_starts(self):
+        # (K4b) the provider's own on runs as the count of what is wanted is up and before its probes start: a cell of
+        # a resting probe it reads (a snapshot) is wanted then, so its read stales it again, which refreshes it at once.
+        # Read once, no loop (it overflowed the C stack); the probe starts right after and reads anew
+        s = self.start()
+        self.do(s, "DemoA.tab = 3 DemoA:Show() game.cursor = 'item' " + self.WINDOWS +
+                   " p:Probe('cursor', { read = ReadCursor, wake = { 'CURSOR_CHANGED' } })")
+        self.assertEqual(self.get(s, "(S:Snapshot('demo'))"), {"w": {"DemoA": {"open": True, "order": 1, "tab": 3}},
+                                                                "cursor": {"type": "item"}})
+        s.run(0.05)
+        self.do(s, "seen = {} onHook = function(sub) seen[#seen + 1] = S:Snapshot('demo') end")
+        self.do(s, "hear('demo.w.DemoA') hear('demo.cursor')")
+        self.assertEqual(self.get(s, "seen[1].w"), {"DemoA": {"open": True, "order": 1, "tab": 3}})
+        self.assertEqual(self.get(s, "seen[2].cursor"), {"type": "item"})
+        self.assertTrue(self.get(s, "P.Lookup(p, 'w.DemoA').live and P.Lookup(p, 'cursor').live"))
+        self.do(s, "DemoA.tab = 4")
+        s.fire("DEMO_MOUSE_UP")
+        s.frame()
+        self.assertEqual(self.take(s), [("w.DemoA.tab", 4, "DEMO_MOUSE_UP")])
+
     def test_a_map_of_one_probe_is_one_batch(self):
         s = self.start()
         self.do(s, "p:Probe('player', { read = function() count('player') return { x = game.x, y = game.y } end, "
@@ -583,7 +603,8 @@ class StateProbe(unittest.TestCase):
         s.fire("PLAYER_ENTERING_WORLD")
         s.frame()
         self.assertEqual(self.take(s), [("cursor", {"type": "item"}, "CURSOR_CHANGED"),       # what woke meanwhile
-                                        ("num", 2, "PLAYER_ENTERING_WORLD")])                  # every probe that runs
+                                        ("num", 2, "seed")])                                   # every probe that runs,
+        # read anew by "seed" as at its start (K4b: after a loading screen nothing moved just now)
 
     def test_a_reload_of_the_ui(self):
         s = self.start()

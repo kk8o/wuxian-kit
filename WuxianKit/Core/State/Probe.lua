@@ -50,7 +50,8 @@
 --     function's ("Table.method"), "every", the poke's by. An unchanged value makes no record (the tree compares).
 --   * a frame or a function not there yet (a load-on-demand panel) is hooked once it is: at each ADDON_LOADED and
 --     each start; a family is read again at ADDON_LOADED (list() may name more now), every running probe at
---     PLAYER_ENTERING_WORLD.
+--     PLAYER_ENTERING_WORLD (by "seed", as at its start: after a loading screen the whole is read anew, nothing moved
+--     just now).
 --   * the extension off: they stop, the tree empties the branch; on again: read anew. The branch provided again (a hot
 --     reload) or taken back: the probes of the spec before die quietly (their hooks stay, and do nothing); the file's
 --     new run declares its own.
@@ -535,8 +536,18 @@ end
 
 -- a stale cell of a resting probe is read (Tree.lua's S.Refresh): its value now, and stale again (nothing tells the
 -- probe of the next change). One cell: read() alone; a map or a family: all of it, once per frame
+-- (Not again while it reads: a cell wanted before its probe starts - the provider's own on reading the branch, as its
+-- count is up and P.Recheck not yet run - is refreshed by its cell:Stale() at once, which would read it here again)
 function P.RestRead(probe, cell)
-	if probe.live or not P.Current(probe) then return cell:Peek() end
+	if probe.live or not P.Current(probe) or probe.restReading then return cell:Peek() end
+	probe.restReading = true
+	local ok, out = ns.Try(P.RestReadNow, probe, cell)
+	probe.restReading = nil
+	if not ok then return cell:Peek() end
+	return out
+end
+
+function P.RestReadNow(probe, cell)
 	if probe.kind == "cell" and not probe.family then
 		local out = cell:Peek()
 		local ok, v = ns.Try(probe.def.read)
@@ -983,7 +994,7 @@ function P.OnEvent(event, ...)
 		P.Retry()                                       -- (a load-on-demand panel is there now)
 		P.WakeAll(event, true)
 	elseif event == "PLAYER_ENTERING_WORLD" then
-		P.WakeAll(event)
+		P.WakeAll("seed")                               -- (a whole read anew, as at the start: nothing moved just now)
 	end
 	local list = P.events[event]
 	if list then P.Fire(list, ...) end
