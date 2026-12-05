@@ -56,14 +56,21 @@
 --                                           type than declared is an error. A cell that settles answers false: the
 --                                           value is written once it stayed that long (what came between is not kept)
 --   cell:Note(data, by, cause) -> seq       something happened; no value changes. false when nobody records it
---   cell:Stale(read, by)                    the value may have changed and was not read: read() gives it when someone
---                                           reads the cell or starts to want it (at once while it is wanted)
+--   cell:Stale(read, by)                    the value may have changed and was not read: read(cell) gives it when
+--                                           someone reads the cell or starts to want it (at once while it is wanted)
 --   cell:Get(), cell:Wanted(), cell.path    its value (read first when stale); whether it is recorded now
+--   cell:Peek(), cell:Type()                the value kept, as it is (a stale cell is not read); its declared type
+--   cell:Has(value) -> same                 whether value is what the cell has (as cell:Set would find it: nothing to
+--                                           write). value is not changed and not kept: asked before a table is copied
+--                                           for the tree. false for a cell with a same of its own
 --   p:Set(sub, value, by, cause), p:Note(sub, data, by, cause), p:Stale(sub, read, by)   the same by sub-path
 --   p:Patch({ [sub] = value or S.NONE }, by, cause) -> how many changed     several cells as one batch: their records
 --                                           are numbered in a row (by sub-path) and carry batch (p.NONE is S.NONE)
 --   p:Signal(sub, { read = fn })            a signal (nil takes it back)
 --   p:Wanted(sub)                           whether anyone wants sub, something in it or above it now
+--   p:Each(fn, a)                           fn(cell, a) for each cell the branch has now (fn makes no cell)
+--   p:Is(spec)                              whether spec is the provider's spec now (false once the branch was provided
+--                                           again or taken back: what a file's earlier run asks before it goes on)
 --
 -- Reading (S:Get and the like give the tree's own tables: not to be changed):
 --   S:Get(path)                 the value now: a cell's, a field inside a cell's table (more segments), a signal's
@@ -226,6 +233,22 @@ function S.Same(a, b, depth)
 	end
 	for k in pairs(b) do
 		if a[k] == nil then return false end
+	end
+	return true
+end
+
+-- whether v, as the tree would keep it (a secret value in it: S.SECRET), is the value kept. v is another's table and
+-- is not changed (S.Take would): what a provider asks before it copies a table for the tree (cell:Has)
+function S.Alike(kept, v, depth)
+	if S.IsSecret(v) then return kept == S.SECRET end
+	if kept == v then return true end
+	if type(kept) ~= "table" or type(v) ~= "table" or depth <= 0 then return false end
+	for k, x in pairs(v) do
+		if not S.Alike(kept[k], x, depth - 1) then return false end
+	end
+	for k in pairs(kept) do
+		local x = v[k]
+		if not S.IsSecret(x) and x == nil then return false end
 	end
 	return true
 end
@@ -567,7 +590,7 @@ end
 function S.Refresh(cell, direct)
 	S.Fresh(cell)
 	if cell.dead or not cell.p.ext.active then return end
-	local ok, value = ns.Try(cell.read)
+	local ok, value = ns.Try(cell.read, cell)
 	if not ok then return end
 	local by = cell.staleBy or "stale"
 	if not direct then
@@ -629,6 +652,15 @@ end
 function Cell:Wanted()
 	if self.ver ~= S.ver then S.Match(self) end
 	return self.rec
+end
+
+function Cell:Peek() return self.v end
+function Cell:Type() return self.decl.type end
+
+function Cell:Has(value)
+	local d = self.decl
+	if d.same or self.p.spec.same then return false end       -- (its own comparison: only a write tells)
+	return S.Alike(self.v, value, d.depth or S.DEPTH)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -852,6 +884,14 @@ function Provider:Signal(sub, spec)
 	S.gen = S.gen + 1
 	ns.Changed("provider", self)
 	return sig
+end
+
+function Provider:Each(fn, a)
+	for _, cell in pairs(self.cells) do fn(cell, a) end
+end
+
+function Provider:Is(spec)
+	return not self.gone and self.spec == spec
 end
 
 function Provider:Wanted(sub)

@@ -457,6 +457,161 @@ class S2Owned(Base):
         self.assertEqual(self.take(s), ["core"])
 
 
+# a window whose choice has a list of 14 rows of 6 fields (an auction house's results) and a small field that changes;
+# measure(n, fn): the bytes fn makes, with the protected calls as the game's (xpcall hands arguments on: no closure)
+FEED = rb"""
+local ns = ...
+Clock = ns.Clock
+__rows = {}
+for i = 1, 14 do __rows[i] = { id = i, name = "Item " .. i, count = i, price = i * 100, owner = "Someone", left = 2 } end
+__page = 1
+T:Window('LooseFrame', {})
+T:Panel('LooseFrame', function() return { page = __page, results = __rows, search = { text = "linen", exact = false } } end)
+LooseFrame:Show()
+function measure(n, fn)
+	local audit, try, safe = S.audit, NS.Try, NS.Safe
+	S.audit = nil
+	NS.Try = function(f, ...) return pcall(f, ...) end
+	NS.Safe = function(f, ...) return (pcall(f, ...)) end
+	collectgarbage() collectgarbage()
+	collectgarbage("stop")
+	local before = collectgarbage("count")
+	for i = 1, n do fn(i) end
+	local after = collectgarbage("count")
+	collectgarbage("restart")
+	S.audit, NS.Try, NS.Safe = audit, try, safe
+	return (after - before) * 1024 / n
+end
+reads = 0
+local state = T.State
+T.State = function(...) reads = reads + 1 return state(...) end
+"""
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class S5Feed(unittest.TestCase):
+    """the bridge of the UI guide (Extensions/Guide/StateFeed.lua): it compares before it copies, and lingers before it
+    stops"""
+
+    def start(self):
+        import test_state_feed as tsf
+        s = Session(self)
+        s.lua.execute(tsf.SETUP)
+        s.lua.execute(tsf.HELPERS, s.ns)
+        s.login()
+        s.run(1)
+        s.lua.execute(FEED, s.ns)
+        s.run(0.2)
+        self.addCleanup(lambda: self.assertEqual(s.errors(), []))
+        return s
+
+    def do(self, s, code):
+        s.lua.execute(code.encode())
+
+    def get(self, s, expr):
+        return py(s.lua.eval(expr.encode()))
+
+    def take(self, s):
+        got = self.get(s, "log") or []
+        self.do(s, "for i = #log, 1, -1 do log[i] = nil end")
+        return [(r["path"][3:], "gone" if r.get("gone") else r.get("to"), r.get("by")) for r in got]
+
+    def test_what_did_not_change_is_neither_copied_nor_written(self):
+        s = self.start()
+        self.do(s, """
+            local tok = T:On("*", function() end)
+            alone = measure(50, function(i) __page = __page + 1 T.Choices("x", true) end)   -- the guide's own
+            T:Off(tok)
+            all = hear("ui")
+        """)
+        self.take(s)
+        self.do(s, "fed = measure(50, function(i) __page = __page + 1 T.Choices('x', true) end)")
+        got = self.take(s)
+        self.assertEqual((len(got), {r[0] for r in got}), (50, {"window.LooseFrame.state.page"}))   # one record each
+        # the bridge and the tree, for one record of a window with 90 values of which one changed
+        # (it was 7.7 KB here: the list copied each time; what is left is the record and what the subscriber makes of it)
+        self.assertLess(self.get(s, "fed - alone"), 3000)
+        # a list that did change is written whole, a field that went is gone, a new one comes
+        self.do(s, "__rows[7] = { id = 7, name = 'Other', count = 1, price = 5, owner = 'Me', left = 1 } "
+                   "T:Panel('LooseFrame', function() return { page = __page, results = __rows, sort = 'price' } end) "
+                   "T.Choices('x', true)")
+        got = self.take(s)
+        self.assertEqual([(r[0], r[1] if not isinstance(r[1], (dict, list)) else "table") for r in got],
+                         [("window.LooseFrame.state.results", "table"), ("window.LooseFrame.state.search", "gone"),
+                          ("window.LooseFrame.state.sort", "price")])
+        self.assertEqual(self.get(s, "S:Get('ui.window.LooseFrame.state.results.7.name')"), "Other")
+        self.assertTrue(self.get(s, "S:Get('ui.window.LooseFrame.state.results') ~= __rows"))   # the tree's own copy
+        # read at rest: the whole of the guide's state is read, and nothing of it copied when nothing differs
+        self.do(s, "S:Off(all)")
+        s.run(6)
+        self.do(s, "T:State() base = measure(1, function() T.Choices('guide.state', true) return T:State() end) "
+                   "rest = measure(1, function() return S:Get('ui.window.LooseFrame.open') end)")
+        self.assertLess(self.get(s, "rest - base"), 3000)
+
+    def test_it_lingers_before_it_stops(self):
+        s = self.start()
+        self.do(s, "reads = 0 w = S:Hold('ui.window.LooseFrame.open', 'test')")
+        self.assertEqual(self.get(s, "{ reads, T.changes.records, T:Recording() }"), [1, 1, True])     # seeded
+        # the last who wanted ui is gone: fed for 5 more seconds; one who comes within them finds it fed, nothing read anew
+        self.do(s, "S:Off(w)")
+        s.run(3)
+        self.do(s, "__page = 77 T.Choices('x', true)")
+        self.assertEqual(self.get(s, "{ reads, T.changes.records, S:Get('ui.window.LooseFrame.state.page') }"), [1, 1, 77])
+        self.do(s, "all = hear('ui')")
+        s.run(4)                                                                    # (past the first 5 seconds: wanted)
+        self.assertEqual(self.get(s, "{ reads, T.changes.records, #log }"), [1, 1, 0])               # no seed
+        # waits that follow each other: the guide's state is not read for any of them
+        self.do(s, "S:Off(all) for i = 1, 20 do local id = S:Wait({ 'ui.window.MerchantFrame.open', eq = true }, 5) S:Unwait(id) end")
+        self.assertEqual(self.get(s, "{ reads, T.changes.records }"), [1, 1])
+        s.run(4)
+        self.assertEqual(self.get(s, "T.changes.records"), 1)                       # counted from when it was last left
+        s.run(1.2)
+        self.assertEqual(self.get(s, "{ T.changes.records, T:Recording(), Clock:Count() }"), [0, False, 0])
+        # at rest again: a read reads the guide
+        self.do(s, "LooseFrame:Hide()")
+        self.assertEqual(self.get(s, "{ S:Get('ui.window.LooseFrame.open') == nil, reads }"), [True, 2])
+        # a wait at rest reads its cell and subscribes in the same frame: read once, not twice
+        self.do(s, "LooseFrame:Show() reads = 0 id = S:Wait({ 'ui.window.LooseFrame.open', has = false }, 5, function(r) ended = r.ok end)")
+        self.assertEqual(self.get(s, "{ reads, T.changes.records, S:Get('ui.window.LooseFrame.open') }"), [1, 1, True])
+        self.do(s, "LooseFrame:Hide()")
+        self.assertEqual(self.get(s, "ended"), True)
+
+    def test_the_branch_going_while_it_lingers(self):
+        import test_state_feed as tsf
+        s = self.start()
+        guide = s.ns[b"extensions"][b"guide"]
+        self.do(s, "w = S:Hold('ui', 'test') S:Off(w)")
+        self.assertEqual(self.get(s, "T.changes.records"), 1)
+        s.ns[b"Disable"](guide)                                                     # the guide off: at once
+        self.assertEqual(self.get(s, "T.changes.records"), 0)
+        s.ns[b"Enable"](guide)
+        s.run(0.1)
+        self.do(s, "w = S:Hold('ui', 'test') S:Off(w)")
+        self.assertEqual(self.get(s, "T.changes.records"), 1)
+        tsf.StateFeed.rerun(self, s, "StateFeed.lua")                               # a hot reload: the run before stops
+        self.do(s, "LooseFrame:Hide()")                                             # (at the next thing it hears)
+        self.assertEqual(self.get(s, "{ T.changes.records, S:Get('ui.window.LooseFrame.open') == nil }"), [0, True])
+        self.do(s, "log = {} hear('ui') LooseFrame:Show()")
+        self.assertEqual(len([r for r in self.take(s) if r[0] == "window.LooseFrame.open"]), 1)   # fed once, by the new run
+
+    def test_a_secret_value_is_judged_before_anything_is_asked_of_it(self):
+        s = self.start()
+        self.do(s, """
+            all = hear('ui')
+            T:Push("windows", false, { name = "SpecialFrame", tab = "<secret>2", interaction = "<secret>Merchant",
+                esc = "<secret>yes", state = { who = "<secret>bob", rows = { "<secret>a", 2 } } }, { name = "SpecialFrame", by = "test" })
+        """)
+        self.assertEqual(self.get(s, "(S:Snapshot('ui.window.SpecialFrame'))"), {
+            "open": True, "order": 2, "tab": {"secret": True}, "interaction": {"secret": True}, "esc": {"secret": True},
+            "state": {"who": {"secret": True}, "rows": [{"secret": True}, 2]}})
+        self.do(s, """
+            log = {}
+            T:Push("windows", false, { name = "SpecialFrame", tab = "<secret>3", interaction = "<secret>Merchant",
+                esc = "<secret>yes", state = { who = "<secret>eve", rows = { "<secret>b", 2 } } }, { name = "SpecialFrame", by = "test" })
+        """)
+        self.assertEqual(self.take(s), [])                                          # a secret is a secret: nothing changed
+
+
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class S6Kept(Base):
     """a machine keeps the watches of its states' when for the run: entering a state again makes nothing anew"""

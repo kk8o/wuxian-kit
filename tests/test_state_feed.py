@@ -317,6 +317,8 @@ class StateFeed(unittest.TestCase):
         s.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 5)
         self.assertEqual(self.recs(s), [("interaction", "gone", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE")])
         self.do(s, "S:Off(all)")
+        self.assertEqual((self.feeding(s), self.get(s, "T:Recording()")), (1, True))    # it lingers (tests/test_state_review.py)
+        s.run(5.1)
         self.assertEqual((self.feeding(s), self.get(s, "T:Recording()")), (0, False))
         # wanted again after things moved unheard: seeded with what differs, as one batch
         self.do(s, "StaticPopup3:Hide() __cursor = nil")
@@ -328,12 +330,14 @@ class StateFeed(unittest.TestCase):
         self.assertEqual({r["batch"] for r in got}, {got[0]["seq"]})
         # a lease or a hold wants it too; a passive subscriber does not
         self.do(s, "S:Off(all) quiet = hear('ui', { passive = true })")
+        s.run(5.1)
         self.assertEqual(self.feeding(s), 0)
         self.do(s, "_, lease = S:Lease('ui.window', 30, 'test')")
         self.assertEqual(self.feeding(s), 1)
         self.do(s, "S:Off(lease) hold = S:Hold('ui.window.MerchantFrame.open', 'test')")
         self.assertEqual(self.feeding(s), 1)
         self.do(s, "S:Off(hold)")
+        s.run(5.1)
         self.assertEqual(self.feeding(s), 0)
 
     def test_the_slots_are_cells(self):
@@ -594,6 +598,7 @@ class StateFeed(unittest.TestCase):
         self.assertEqual(len([r for r in got if r.get("gone")]), 5)
         # reloaded at rest: a read reads the guide through the new run
         self.do(s, "for token in pairs(S.tokens) do S:Off(token) end")
+        s.run(5.1)
         self.assertEqual(self.feeding(s), 0)
         self.rerun(s, "StateFeed.lua")
         self.do(s, "__cursor = { 'spell', 133 }")

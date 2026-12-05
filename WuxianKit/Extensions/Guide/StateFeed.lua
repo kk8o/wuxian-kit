@@ -39,7 +39,9 @@
 -- Fed only while wanted. The first to want anything under ui (the provider's on) makes this file read the guide's
 -- state into the cells (one batch, by "seed": what the cells did not have is recorded then, yet nothing moved just
 -- now) and hear the guide's stream (T:On, not passive: the guide records while ui is wanted, as it does for an app).
--- The last to go (off) ends that. Unwanted, nothing is heard and the guide is as without this file. The cells are
+-- The last to go (off) ends that 5 seconds later (LINGER), unless someone wants ui again by then: waits that follow
+-- each other and a machine that goes from state to state do not make it stop and start (each start reads the whole
+-- of the guide's state). Unwanted and stopped, nothing is heard and the guide is as without this file. The cells are
 -- stale then (cell:Stale): one that is read reads the guide's state into the whole branch first (by "read"; the
 -- windows' choices too, as guide.state does; once per frame and number of the guide's stream), and all are stale
 -- again. So at rest S:Get of a cell and S:Snapshot of ui or of ui.window are right, also of a cell that was never
@@ -55,7 +57,8 @@
 --
 -- A window whose frame name is no path segment ([A-Za-z0-9_]+) or too long for a path is left out, and so is such a
 -- field of a window's choice. Every table is copied before the tree gets it (a table handed to the tree is the
--- tree's, and the guide keeps its own).
+-- tree's, and the guide keeps its own), and compared with what the cell has before it is copied (cell:Has): what did
+-- not change is neither copied nor written.
 local Kit = WuxianKit
 local T = Kit.UITree
 local guide = Kit:Extension("guide")
@@ -76,14 +79,20 @@ local NOT_DATA = { seq = true, t = true, slot = true, by = true }   -- of a guid
 
 -- F: the feed. token: T:On's while it hears the guide (changes: the stream it is of); fresh: the guide's slots can be
 -- read (not from the guide going on until its own handler has read them); wins: frame name -> its cells' sub-paths
--- (false: left out); open: name -> true for the windows the branch has open; count: the last order given
-local F = { fresh = guide.active and true or false, wins = {}, open = {}, count = 0, cell = {}, read = {} }
+-- (false: left out); open: name -> true for the windows the branch has open; count: the last order given; map: the
+-- cells of the window record being heard (used again for each); lingering, left: below
+local F = { fresh = guide.active and true or false, wins = {}, open = {}, count = 0, cell = {}, map = {} }
 local p, spec                                         -- (p: from the first of the spec's on, or from Provide's answer)
+local IsSecret = issecretvalue or function() return false end
+local LINGER = 5                                      -- seconds the feed goes on after the last who wanted ui left
 
 -- this run's spec is no longer the provider's (the file ran again, or the branch was taken back): it does nothing more
-local function Dead() return p == nil or p.gone or p.spec ~= spec end
+local function Dead() return p == nil or not p:Is(spec) end
 
+-- (a secret value is handed on as it is: the tree keeps { secret = true } for it; judged before anything else is
+-- asked of the value)
 local function Copy(v, depth)
+	if IsSecret(v) then return v end
 	local tv = type(v)
 	if tv == "string" or tv == "number" or tv == "boolean" then return v end
 	if tv ~= "table" then return nil end
@@ -92,6 +101,12 @@ local function Copy(v, depth)
 	local t = {}
 	for k, x in pairs(v) do t[k] = Copy(x, depth - 1) end
 	return t
+end
+
+-- v when it is of type t (or a secret value), else nil
+local function Typed(v, t)
+	if IsSecret(v) or type(v) == t then return v end
+	return nil
 end
 
 -- a window's cells by its frame's name, made once: { open, order, tab, interaction, area, esc (sub-paths), base (of
@@ -121,28 +136,53 @@ local function Field(w, k)
 	return sub
 end
 
--- into map: the cells of window w as the guide's entry e has them (nil: closed, none of them)
+-- into map: v (a string, a number, a boolean; nil: none) for the cell at sub, unless the cell has it
+local function Put(map, sub, v)
+	if IsSecret(v) then
+		map[sub] = v
+	elseif p:Cell(sub):Peek() ~= v then
+		if v == nil then map[sub] = p.NONE else map[sub] = v end
+	end
+end
+
+-- into map: what of window w's cells is not as the guide's entry e has it (nil: closed, none of them). A field of its
+-- choice is compared with what the cell has before it is copied: an auction house's list of results that did not
+-- change makes no copy and no write
 local function Entry(map, w, e)
-	local NONE = p.NONE
-	map[w.open] = e and true or NONE
-	map[w.order] = e and w.n or NONE
-	map[w.tab] = e and type(e.tab) == "number" and e.tab or NONE
-	map[w.interaction] = e and type(e.interaction) == "string" and e.interaction or NONE
-	map[w.area] = e and type(e.area) == "string" and e.area or NONE
-	if e then map[w.esc] = e.esc and true or false else map[w.esc] = NONE end
-	local st = e and type(e.state) == "table" and e.state or nil
+	local tab, interaction, area, esc, st
+	if e then
+		tab, interaction, area = Typed(e.tab, "number"), Typed(e.interaction, "string"), Typed(e.area, "string")
+		esc = e.esc
+		if not IsSecret(esc) then esc = esc and true or false end
+		st = e.state
+		if IsSecret(st) or type(st) ~= "table" then st = nil end
+	end
+	Put(map, w.open, e and true or nil)
+	Put(map, w.order, e and w.n or nil)
+	Put(map, w.tab, tab)
+	Put(map, w.interaction, interaction)
+	Put(map, w.area, area)
+	Put(map, w.esc, esc)
 	for k in pairs(w.had) do
-		if not st or st[k] == nil then
-			map[w.field[k]] = NONE
+		local v
+		if st then v = st[k] end
+		if not IsSecret(v) and v == nil then
+			map[w.field[k]] = p.NONE
 			w.had[k] = nil
 		end
 	end
-	for k, v in pairs(st or {}) do
+	if not st then return end
+	for k, v in pairs(st) do
 		local sub = Field(w, k)
-		if sub then v = Copy(v) else v = nil end
-		if v ~= nil then
-			map[sub] = v
-			w.had[k] = true
+		if sub then
+			if IsSecret(v) then
+				map[sub], w.had[k] = v, true
+			elseif p:Cell(sub):Has(v) then
+				w.had[k] = true
+			else
+				v = Copy(v)
+				if v ~= nil then map[sub], w.had[k] = v, true end
+			end
 		end
 	end
 end
@@ -160,8 +200,12 @@ local function Sync(by)
 	local st = T:State()
 	local map, NONE = {}, p.NONE
 	for _, slot in ipairs(STATE) do
-		local v = st[slot]
-		map[slot] = type(v) == "table" and Copy(v) or NONE
+		local v, cell = st[slot], p:Cell(slot)          -- (not F.cell: a seed may come before Provide has answered)
+		if not IsSecret(v) and type(v) == "table" then
+			if not cell:Has(v) then map[slot] = Copy(v) end
+		elseif cell:Peek() ~= nil then
+			map[slot] = NONE
+		end
 	end
 	local seen, last = {}, 0
 	for _, e in ipairs(st.windows or {}) do
@@ -190,6 +234,7 @@ end
 
 -- an item of the guide's stream
 function F.Hear(item)
+	if Dead() then return F.Stop() end                -- (provided again while it lingered: the new run feeds)
 	local slot = item.slot
 	if slot == "windows" then
 		local name = item.name
@@ -201,9 +246,10 @@ function F.Hear(item)
 		elseif not F.open[name] then
 			Opens(name, w)
 		end
-		local map = {}
+		local map = F.map                                   -- (one table for every record: the tree keeps none of it)
+		for k in pairs(map) do map[k] = nil end
 		Entry(map, w, e)
-		p:Patch(map, item.by)
+		if next(map) ~= nil then p:Patch(map, item.by) end
 	elseif IS_STATE[slot] then
 		F.cell[slot]:Set(type(item.to) == "table" and Copy(item.to) or nil, item.by)
 	elseif IS_NOTE[slot] then
@@ -223,16 +269,11 @@ end
 
 -- at rest every cell is stale, read from the guide when someone reads it
 local function Mark(cell)
-	if F.read[cell] then return cell:Stale() end
-	F.read[cell] = true
-	cell:Stale(function() return F.Asked(cell) end, "read")
+	if cell:Type() ~= "note" then cell:Stale(F.Asked, "read") end
 end
 
 function F.Rest()
-	if not Resting() then return end
-	for _, cell in pairs(p.cells) do
-		if cell.decl.type ~= "note" then Mark(cell) end
-	end
+	if Resting() then p:Each(Mark) end
 end
 
 -- a stale cell is read. At rest: the guide's state into the branch (once per frame and number of the guide's stream:
@@ -250,12 +291,14 @@ function F.Asked(cell)
 			cell:Stale()
 		end
 	end
-	return cell.v
+	return cell:Peek()
 end
 
 function F.Start()
 	if F.token or not guide.active or Dead() then return end
-	if F.fresh then F.Sync("seed") end                -- (else the guide just went on: seeded a frame later, Later)
+	-- seeded, unless a read read all of it in this very frame (a wait reads its cells, then subscribes), or the guide
+	-- just went on (seeded a frame later: Later)
+	if F.fresh and not (F.readAt == GetTime() and F.readSeq == T.seq) then F.Sync("seed") end
 	F.changes = T.changes
 	F.token = T:On("*", F.Hear)
 end
@@ -266,6 +309,30 @@ function F.Stop()
 		F.token, F.changes = nil, nil
 	end
 	F.Rest()
+end
+
+-- the last who wanted anything under ui is gone: the feed goes on for LINGER seconds, and stops then if nobody came
+-- back. One who does within them (a wait after a wait, a machine from state to state) finds the branch fed: nothing
+-- is read anew, the guide's stream is not left and taken again
+function F.Linger()
+	F.left = GetTime()
+	if F.lingering or not F.token then return end
+	F.lingering = true
+	C_Timer.After(LINGER, F.Lingered)
+end
+
+function F.Lingered()
+	F.lingering = nil
+	if not F.token then return end
+	if Dead() or not guide.active then return F.Stop() end
+	if p:Wanted() then return end
+	local more = LINGER - (GetTime() - F.left)
+	if more > 0.01 then                                 -- (wanted and left again meanwhile: from that moment)
+		F.lingering = true
+		C_Timer.After(more, F.Lingered)
+		return
+	end
+	F.Stop()
 end
 
 -- the guide's slots were (or are about to be) read anew with no record: the branch follows a frame later
@@ -305,12 +372,12 @@ spec = {
 		F.Start()
 	end,
 	off = function(_, _, _, _, why)
-		-- the last who wanted anything is gone; or the branch itself goes (the guide turned off, the provider replaced
-		-- by a hot reload or taken back)
-		if why ~= "unwanted" or not p:Wanted() then F.Stop() end
+		-- the branch itself goes (the guide turned off, the provider replaced by a hot reload or taken back): at once;
+		-- or the last who wanted anything is gone: a little later
+		if why ~= "unwanted" then F.Stop() elseif not p:Wanted() then F.Linger() end
 	end,
 	read = function(_, cell)                              -- a reader made a cell: at rest it is read as the others are
-		if cell.decl.type ~= "note" and Resting() then Mark(cell) end
+		if Resting() then Mark(cell) end
 	end,
 }
 p = guide:Provide("ui", spec)
@@ -320,7 +387,12 @@ if guide.active then F.Rest() end                     -- (wanted: its on has sta
 
 Kit:On("kit.extension", function(_, d)
 	if Dead() or type(d) ~= "table" or d.id ~= "guide" then return end
-	if d.on then Later() else F.fresh = false end
+	if d.on then
+		Later()
+	else
+		F.fresh = false
+		F.Stop()                                          -- (off while it lingered: nobody wanted ui, so no off told it)
+	end
 end)
 
 -- after State.lua's handler (registered before this one), which read the slots: at once, and once more a frame later
