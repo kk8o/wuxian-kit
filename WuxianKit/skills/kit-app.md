@@ -37,7 +37,8 @@ Make the AI app {{app}}. What it should do: {{goal}}
    - How items become wakes: `pace: true` for talk the player tunes (the core adds the options 活跃度 Activity and
      免打扰时段 Quiet hours; in quiet hours only an item whose `why` is `mention` wakes, and the player's own commands
      and words: the rest wait for the next wake); else `digest: {gather, every, idle, most}` with `urgent` (the `why`
-     or `kind` values that wake at once); neither: every item wakes at once (`reason = "item"`), only for rare items.
+     or `kind` values that wake at once); neither: items wake as they come, those of one frame in one wake
+     (`reason = "item"`), only for rare items.
    - `controls`: the commands the player can give it (buttons on its card, and `/wk <id> <word>`), only those the app
      honors: `mute`, `unmute`, `less`, `more`, `test`, `pause`, `resume`, `stop`, or one of the app's own,
      `{"cmd": "<word>", "label": "<the button's text, one word>"}`; at most 12. The core itself carries out `stop`
@@ -189,7 +190,7 @@ the event `app.<id>`. Its data:
 - `app`: the app's id.
 - `seq`: which wake of this run it is, from 1. A `catchup` wake has none.
 - `reason`: why you are woken:
-  - `item`: the app has no digest, every item wakes;
+  - `item`: the app has no digest: what came in one frame wakes (at the next frame, all of it);
   - `urgent`: an item that wakes at once came (its `why` or `kind` is in the app's `urgent` or the pace's wake
     list; a `control` or `player` item always is);
   - `batch`: items were gathered and their time is up;

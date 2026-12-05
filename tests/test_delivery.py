@@ -38,6 +38,7 @@ class DeliveryCase(AppCase):
 
     def got(self, s, app):
         """the wakes the agent got (the bus's are self.wakes)"""
+        s.frame()                                                         # (a wake of items goes at the next frame)
         return [w for w in py(s.g("__got")) or [] if w["app"] == app]
 
     def texts(self, ws):
@@ -119,7 +120,9 @@ class Resend(DeliveryCase):
         s = self.start()
         self.opens(s, "{ app = 'p', hear = { 'dg:a' }, lease = 0 }")
         texts = [f"t{i}" for i in range(1, 31)]
-        self.push(s, *texts)                                              # more than the bridge takes at once
+        for t in texts:                                                   # each in a frame of its own, in one second:
+            self.push(s, t)                                               # more than the bridge takes at once
+            s.frame()
         first = self.got(s, "p")
         self.assertTrue(0 < len(first) < 30)
         self.assertTrue(all(len(w["items"]) == 1 for w in first))
@@ -330,6 +333,7 @@ class Items(DeliveryCase):
                          [dict(kept, id=a + 1), dict(kept, id=a + 2)])    # each app its own, numbered by the core
         self.assertEqual(self.lua(s, "WuxianKit:NewId()"), a + 3)
         ring = "WuxianKitDB.apps.%s.chars[UnitGUID('player')].recent.items[1]"
+        s.frame()                                                         # (p's wake: at the next frame)
         self.assertIs(self.lua(s, f"{ring % 'p'} == __got[1].items[1]"), True)   # one copy: the ring's is the wake's
         self.assertIs(self.lua(s, f"{ring % 'q'} == WuxianKitDB.apps.q.chars[UnitGUID('player')].run.buffer[1]"), True)
         self.assertIs(self.lua(s, f"{ring % 'p'} ~= __t and {ring % 'p'}.deep ~= __t.deep"), True)
@@ -418,6 +422,7 @@ class Rings(DeliveryCase):
         s = self.start()
         self.opens(s, "{ app = 'p', title = 'P', hear = { 'dg:a' }, lease = 0 }")
         self.push(s, "one", "two", "three")
+        self.assertEqual(self.texts(self.got(s, "p")), [["one", "two", "three"]])   # (one frame: one wake)
         mine = self.ring(s, "p")
         last = mine[-1]["id"]
 
@@ -437,7 +442,7 @@ class Rings(DeliveryCase):
         self.assertEqual(self.agent(s3, "kit.app.recent", "{ app = 'p' }"), {"items": mine, "next": last})
         self.push(s3, "four")
         w = self.got(s3, "p")[-1]
-        self.assertEqual((w["seq"], w["after"], [i["text"] for i in w["items"]]), (4, last, ["four"]))
+        self.assertEqual((w["seq"], w["after"], [i["text"] for i in w["items"]]), (2, last, ["four"]))
         self.assertEqual([i["text"] for i in self.ring(s3, "p", OTHER)], ["theirs"])
 
 

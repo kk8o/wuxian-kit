@@ -135,6 +135,31 @@ local function Stamped(app, source, item)
 	return it
 end
 
+-- the frame's wake of run s, if it is on its way, now (Stop: what the run heard goes before its end)
+local function Flush(app, s)
+	if app.soon ~= s then return end
+	app.soon = nil
+	if not s.retry and type(s.buffer) == "table" and #s.buffer > 0 then ns.Safe(ns.Digest.Wake, app.host, s, "item") end
+end
+
+-- the wake of a run without a digest for the items of one frame: all of them, at the next frame (C_Timer.After(0); not
+-- ns.Clock, which a loading screen holds). app.soon is the run it is on its way for (not kept in the run, which is
+-- saved: a reload ends the frame, and Run.lua's ticker sends what it held). A run that stops sends it first (Flush);
+-- an app dropped or started again meanwhile hears nothing of it; one sent at once meanwhile (immediate, a retry)
+-- leaves it nothing
+local function Soon(app, s)
+	if app.soon == s then return end
+	app.soon = s
+	C_Timer.After(0, function()
+		if app.soon ~= s then return end
+		if A.apps[app.id] ~= app or Run(app) ~= s then
+			app.soon = nil
+			return
+		end
+		Flush(app, s)
+	end)
+end
+
 -- an item heard while the app runs, from source (a registered source's name, or the app's own: addon, control,
 -- player): copied and stamped, kept, gathered or sent; immediate: the wake goes at once (control and player items)
 local function Deliver(app, source, item, immediate)
@@ -150,8 +175,13 @@ local function Deliver(app, source, item, immediate)
 		if immediate and #(s.buffer or {}) > 0 then ns.Digest.Wake(app.host, s, "urgent") end
 	else
 		ns.Digest.Hold(app.host, s, it)
-		-- (one waits: this one behind it; Run.lua's ticker asks ns.Digest.Due for a wake that did not go, or the rest)
-		if immediate or not s.retry then ns.Digest.Wake(app.host, s, "item") end
+		-- (immediate: at once, with what waits before it; else the frame's one wake (Soon). One that did not go waits:
+		-- this one behind it; Run.lua's ticker asks ns.Digest.Due for it, or the rest)
+		if immediate then
+			ns.Digest.Wake(app.host, s, "item")
+		elseif not s.retry then
+			Soon(app, s)
+		end
 	end
 	return true
 end
@@ -166,4 +196,4 @@ end
 
 A.RING = RING
 A.State, A.Host = State, Host
-A.Recent, A.Deliver = Recent, Deliver
+A.Recent, A.Deliver, A.Flush = Recent, Deliver, Flush

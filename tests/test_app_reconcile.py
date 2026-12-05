@@ -60,7 +60,7 @@ class Waits(Case):
         self.assertNotIn("waiting", self.agent(s, "kit.app.status", "{ app = 'mix' }"))
         self.assertNotIn("waiting", self.row(s, "mix"))
         s.lua.execute(b"__radio('jazz', { tune = 'late' }) WuxianKit:Emit('demo.b', 2)")
-        self.assertEqual([w["items"][0]["source"] for w in self.wakes(s, "mix")], ["radio", "bus"])
+        self.assertEqual([[i["source"] for i in w["items"]] for w in self.wakes(s, "mix")], [["radio", "bus"]])
         s.run(40)                                                          # and it runs on
         self.assertIs(self.status(s, "mix")["on"], True)
 

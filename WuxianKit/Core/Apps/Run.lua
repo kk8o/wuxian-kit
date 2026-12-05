@@ -195,6 +195,7 @@ local function Stop(app, why, quiet, detail)
 	local c = A.Char(app)
 	local s = c and c.run
 	if type(s) ~= "table" then return false end
+	A.Flush(app, s)                                       -- (the items of this frame: before its end)
 	c.run = nil
 	c.last = { why = why }
 	Unsubscribe(app)
@@ -385,8 +386,16 @@ function Tick()
 					if Paced(app) and ns.InQuiet(app:Get("quiet")) ~= (s.quiet == true) then Retune(app, s) end
 					if Digesting(app) then ns.Safe(ns.Digest.Due, app.host, s) end
 				end
-				-- one without a digest: only its wake that did not go, or the rest of one (waiting or not)
-				if s.retry and not Digesting(app) then ns.Safe(ns.Digest.Due, app.host, s) end
+				-- one without a digest: only its wake that did not go, or the rest of one (waiting or not); and what it
+				-- holds that no wake is on its way for (a reload before its frame's wake, one asked while its own wake
+				-- was told)
+				if not Digesting(app) then
+					if s.retry then
+						ns.Safe(ns.Digest.Due, app.host, s)
+					elseif app.soon ~= s and type(s.buffer) == "table" and #s.buffer > 0 then
+						ns.Safe(ns.Digest.Wake, app.host, s, "item")
+					end
+				end
 			end
 		end
 	end

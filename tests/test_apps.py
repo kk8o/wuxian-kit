@@ -94,6 +94,7 @@ class AppCase(unittest.TestCase):
         return [e["data"] for e in py(s.g("__events")) or [] if e["topic"] == topic]
 
     def wakes(self, s, app):
+        s.frame()                                                         # (a wake of items goes at the next frame)
         return self.events(s, "app." + app)
 
     def lua(self, s, code):

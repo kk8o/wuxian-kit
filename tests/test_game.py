@@ -47,10 +47,12 @@ class Game:
         return self.call("kit.app.stop", "{ app = 'probe' }")
 
     def events(self, topic="app.probe"):
+        if topic.startswith("app."):
+            self.s.frame()                                                # (a wake of items goes at the next frame)
         return [e["data"] for e in py(self.s.g("__events")) or [] if e["topic"] == topic]
 
     def moments(self, kind=None):
-        """the items of the app probe's wakes (each wake one item: no digest)"""
+        """the items of the app probe's wakes (no digest: those of a frame in one wake)"""
         return [m for w in self.events() for m in w["items"] if kind is None or m["kind"] == kind]
 
     def kinds(self):

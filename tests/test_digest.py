@@ -56,6 +56,7 @@ class Digest(unittest.TestCase):
         return py(s.g("__answer"))
 
     def wakes(self, s, app):
+        s.frame()                                                         # (a wake of items goes at the next frame)
         return [e["data"] for e in py(s.g("__events")) or [] if e["topic"] == "app." + app]
 
     def push(self, s, what, *texts, **fields):
@@ -73,7 +74,8 @@ class Digest(unittest.TestCase):
         for item in ("{ a = 1 }", "{ id = 500 }", "{ b = 2, id = 'x7', ref = 'mine' }", "{ time = 5 }"):
             s.lua.execute(f"__push('a', {item})".encode())
         now = s.lua.eval(b"time()")
-        items = [w["items"][0] for w in self.wakes(s, "p")]
+        [wake] = self.wakes(s, "p")                                       # (one frame's: one wake)
+        items = wake["items"]
         self.assertEqual([(i["id"], i["time"], i["source"], i.get("ref")) for i in items],
                          [(a + 1, now, "dg", None), (a + 2, now, "dg", 500), (a + 3, now, "dg", "mine"),
                           (a + 4, 5, "dg", None)])                        # the core's ids; a source's own goes as ref

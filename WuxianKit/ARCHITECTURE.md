@@ -542,7 +542,7 @@ WuxianKit:App("officers", {
 | `title` | 显示名称（Agent 给的最长 48 字节，转义后显示） |
 | `hear` | 来源的列表（最多 16 条），每条 `<来源>:<what>`：`chat:<频道>`、`game:<主题或 kind>`、`bus:<主题>`，以及别的插件登记的来源（第 5 节）；同一份声明里被更宽的条目覆盖的去掉 |
 | `see` | 状态面的名字（最多 8 个）：`me`、`group`、`route`、`today`、`ui`，以及别的插件登记的状态面（第 5 节）；每次唤醒带上它们的快照 `state` |
-| `digest` | `false` / 不写：每个条目到了就发（`reason = "item"`）；一张表 `{ gather, every, idle, most }`：攒成唤醒（见「唤醒」） |
+| `digest` | `false` / 不写：不攒，同一帧到的条目下一帧一起发（`reason = "item"`）；一张表 `{ gather, every, idle, most }`：攒成唤醒（见「唤醒」） |
 | `pace` | `true` 或三档的表 `{ quiet = {...}, normal = {...}, lively = {...} }`（每档 `{ gather, every, idle, most, wake = { why... } }`）：攒成唤醒，节奏跟玩家的选项走；`true` 用核心的三档（见下）。有 `pace` 时不看 `digest` |
 | `urgent` | 不用 `pace` 时，哪些条目立即唤醒：`why` 或 `kind` 的列表；Lua 声明也可以是函数 `urgent(item)`。有 `pace` 时只看当前档的 `wake`（同样按 `why` 或 `kind`） |
 | `controls` | 玩家能下的指令（卡片上的按钮、`/wk <应用> <词>`）：`mute`、`unmute`、`less`、`more`、`test`、`pause`、`resume`、`stop` 里挑，或应用自己的 `{ cmd, label }`（cmd 小写字母、数字、`_`；label 一个词、不超过 24 字节，按钮上显示它）；合计不超过 12 个；`stop`、`less`、`more` 由核心执行：`stop` 停止应用；有 `pace` 的应用，`less`、`more` 先把活跃度按 quiet → normal → lively 挪一档（同玩家改选项：马上按新节奏走，发 `kit.option`），再把指令转告应用，条目是 `{ cmd, activity（现在的）, was（原来的）, edge? }`，已在那一头时活跃度不变、带 `edge = true`；没有 `pace` 的应用，`less`、`more` 只转告。其余只转告应用 |
@@ -564,6 +564,8 @@ WuxianKit:App("officers", {
 框架自己不带应用：每个应用都由一个扩展带来（别的插件的扩展，或无限工坊的本机扩展），或由 Agent 声明。公会聊天是独立的扩展 `guildchat`（插件 `WuxianGuildChat`，不随框架发布），它声明应用 `guild`：id 沿用下来，玩家存在 `WuxianKitDB.apps.guild` 的选项接着用。
 
 ### 唤醒
+
+不攒（没有 `digest`、`pace`）：同一帧到的条目在下一帧合成一个唤醒（`reason = "item"`），最多晚一帧；一次 `Patch` 写几格、一个事件出几条，都只唤醒一次。`control`、`player` 条目当场发，带上排在它前面的。运行在这一帧里停下，先发这批再停；重载赶在下一帧前，由每秒的计时补发。
 
 `digest`（攒成唤醒）：
 

@@ -48,6 +48,7 @@ class Sources(unittest.TestCase):
         return err.decode()
 
     def items(self, s, app):
+        s.frame()                                                         # (a wake of items goes at the next frame)
         return [i for e in py(s.g("__events")) or [] if e["topic"] == "app." + app for i in e["data"]["items"]]
 
     def test_the_registry(self):

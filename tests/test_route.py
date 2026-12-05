@@ -41,7 +41,8 @@ class RouteApp:
         return self.call("kit.app.stop", f"{{ app = {app!r} }}")
 
     def items(self, kind=None, app="probe"):
-        """the items of the app's wakes (each wake one item: no digest)"""
+        """the items of the app's wakes (no digest: those of a frame in one wake)"""
+        self.s.frame()                                                    # (a wake of items goes at the next frame)
         out = []
         for e in py(self.s.g("__events")) or []:
             if e["topic"] == "app." + app:

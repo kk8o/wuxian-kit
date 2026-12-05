@@ -107,6 +107,7 @@ class Declared(unittest.TestCase):
         st = self.agent(s, "kit.app.declare", "{ app = 'r', hear = { 'bus:other.*' }, lease = 0 }")
         self.assertEqual((st["on"], st["hear"], st["changed"]), (True, ["bus:other.*"], True))   # it runs on
         s.lua.execute(b"WuxianKit:Emit('demo.a', 1) WuxianKit:Emit('other.b', 2)")
+        s.frame()                                                              # (its wake: at the next frame)
         heard = [i["topic"] for w in self.events(s, "app.r") for i in w["items"]]
         self.assertEqual(heard, ["other.b"])
         self.assertEqual([e["on"] for e in self.events(s, "kit.app")], [True])   # no stop, no new start

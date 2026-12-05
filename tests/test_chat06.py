@@ -193,7 +193,8 @@ class Chat06(unittest.TestCase):
             self.assertIn(b"channel is", err)
 
     def heard(self, s):
-        """the items of the app ear's wakes (kit.app.open { app = 'ear', temp = { hear = ... } }: no digest, one each)"""
+        """the items of the app ear's wakes (kit.app.open { app = 'ear', temp = { hear = ... } }: no digest)"""
+        s.frame()                                                         # (a wake of items goes at the next frame)
         return [i for e in py(s.g("__events")) or [] if e["topic"] == "app.ear" for i in e["data"]["items"]]
 
     # -- ids --------------------------------------------------------------------------------------------------------------

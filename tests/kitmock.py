@@ -1159,6 +1159,11 @@ class Session:
         for _ in range(int(round(seconds / dt))):
             step(dt)
 
+    def frame(self):
+        """the next frame, at once: what waits for it (C_Timer.After(0): an app's wake of the frame's items) runs, the
+        clock stays"""
+        self.g("__run")(0)
+
     def now(self):
         return float(self.lua.eval(b"GetTime()"))
 
