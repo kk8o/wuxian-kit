@@ -47,11 +47,15 @@
 --   ext:Source(name, spec) -> source       what apps hear: the hear entries <name>:<what> (see "sources" below)
 --   ext:Facet(name, spec) -> facet         what apps see: a state each of their wakes carries (see "facets" below)
 -- A hot reload (无限工坊's load runs its addon's files again): WuxianKit:Extension(id, info) for an extension defined
--- before takes back what the run before registered with On, Every, Button and Command, so that the run now registers
--- each once; the file that passes info comes first, its other files (WuxianKit:Extension(id), no info) take back
--- nothing. Its capabilities, scopes, events, options, sources and facets stay, each replaced when declared again under
--- its name (one the code no longer declares stays until a UI reload: taking them back would make apps and the agent's
--- tools come and go while the files run), and so do its hooks (ext:Hook), each calling the fn registered last.
+-- before starts a new run (ext.loads + 1; the file that passes info comes first, its other files take the object with
+-- WuxianKit:Extension(id), no info). What a run registers takes the place of the run before's, and only once it is
+-- registered again, so that code that registers once behind a guard of its own (if not ns.hooked then ...) keeps what
+-- the first run registered: ext:On(event, fn), the first of a run for event, takes back the handlers of event earlier
+-- runs gave (those of this run, from several files, all stay); ext:Every, the first of a run, stops the timers of
+-- earlier runs; ext:Button replaces the button of the same label, ext:Command the command of the same word. Its
+-- capabilities, scopes, events, options, sources and facets are replaced by name (one the code no longer declares
+-- stays until a UI reload: taking them back would make apps and the agent's tools come and go while the files run),
+-- and its hooks (ext:Hook) stay, each calling the fn registered last.
 local addonName, ns = ...
 local Kit, L = ns.Kit, ns.L
 
@@ -188,35 +192,6 @@ local function Caller()
 	end
 end
 
--- a hot reload: what the run before registered with ext:On, ext:Every, ext:Button and ext:Command goes, as the files
--- running now register it again. Its game events no other handler wants are let go (Listen); what ext:Need said of an
--- event stays (it is the extension's state, as its sources' subscribers are)
-local function Unregister(ext)
-	for event, list in pairs(handlers) do
-		local mine = false
-		for i = #list, 1, -1 do
-			if list[i].ext == ext then
-				table.remove(list, i)
-				mine = true
-			end
-		end
-		if mine then
-			if #list == 0 then handlers[event] = nil end
-			Listen(event)
-		end
-	end
-	ext.gameEvents = nil
-	for _, t in ipairs(ext.timers) do
-		if t.ticker then t.ticker:Cancel() end
-		t.ticker = nil
-	end
-	ext.timers = {}
-	ext.buttons = nil
-	for word, c in pairs(commands) do
-		if c.ext == ext then commands[word] = nil end
-	end
-end
-
 function Kit:Extension(id, info)
 	if not ns.Fits("extension.id", id) then
 		error("WuxianKit:Extension(id, info): id is lowercase letters, digits and _", 2)
@@ -234,10 +209,7 @@ function Kit:Extension(id, info)
 		extensions[id] = ext
 		order[#order + 1] = id
 	end
-	if info ~= nil then                                  -- its first file ran: again, a hot reload
-		if ext.loads > 0 then Unregister(ext) end
-		ext.loads = ext.loads + 1
-	end
+	if info ~= nil then ext.loads = ext.loads + 1 end    -- its first file ran: again, a hot reload
 	info = info or {}
 	ext.title, ext.version, ext.notes = info.title or id, info.version, info.notes
 	ext.addon = info.addon or (ext.builtin and addonName) or ext.addon or Caller()
@@ -279,9 +251,19 @@ function ns.ScopeBudget(scope)
 	return b and { per = b.per, most = b.most } or nil
 end
 
+-- the run registering now: ext.loads, or the first while it is 0 (a file without info ran before the one with it)
+local function Round(ext)
+	return math.max(ext.loads, 1)
+end
+
 function Extension:On(event, fn)
-	handlers[event] = handlers[event] or {}
-	table.insert(handlers[event], { ext = self, fn = fn })
+	local run = Round(self)
+	local list = handlers[event] or {}
+	handlers[event] = list
+	for i = #list, 1, -1 do                             -- a run before's handlers of event: replaced by this run's
+		if list[i].ext == self and list[i].run < run then table.remove(list, i) end
+	end
+	list[#list + 1] = { ext = self, fn = fn, run = run }
 	self.gameEvents = self.gameEvents or {}
 	self.gameEvents[event] = true
 	if self.active then Listen(event) end
@@ -297,7 +279,16 @@ function Extension:Need(event, needed)
 end
 
 function Extension:Every(seconds, fn)
-	local t = { seconds = seconds, fn = fn }
+	local run = Round(self)
+	for i = #self.timers, 1, -1 do                      -- a run before's timers: stopped, replaced by this run's
+		local old = self.timers[i]
+		if old.run < run then
+			if old.ticker then old.ticker:Cancel() end
+			old.ticker = nil
+			table.remove(self.timers, i)
+		end
+	end
+	local t = { seconds = seconds, fn = fn, run = run }
 	self.timers[#self.timers + 1] = t
 	if self.active then Start(self, t) end
 end
@@ -350,6 +341,12 @@ end
 
 function Extension:Button(label, fn)
 	self.buttons = self.buttons or {}
+	for _, b in ipairs(self.buttons) do                 -- the same label again (a hot reload): replaced in its place
+		if b.label == label then
+			b.fn = fn
+			return
+		end
+	end
 	self.buttons[#self.buttons + 1] = { label = label, fn = fn }
 end
 

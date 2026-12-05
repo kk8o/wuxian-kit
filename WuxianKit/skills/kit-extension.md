@@ -74,7 +74,8 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
      checks itself;
    - state that changes: declare it with `ext:Event(topic, { doc, data })` and `self:Emit(topic, data)` when it
      changes, with only the fields that changed. A local extension's program hears it with
-     `@ext.on("bus:<id>.<topic>")` (无限工坊's SDK). Do not make callers poll a Read capability for it;
+     `@ext.on("bus:<id>.<topic>")` (无限工坊 0.10.4 and later: its SDK). Do not make callers poll a Read capability
+     for it;
    - an extension with a part on the computer too (a local extension of 无限工坊 with the same id, or whose manifest
      brings this addon): `ext:Local()` answers `{known, listed, on, running, version, options}` of that part (the
      bus event `kit.local {extension}` says when it changed), and `ext:OnReport(app, fn)` hears what its program
@@ -101,18 +102,22 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
 
    Hot reload (WuxianKit 0.10.5 and later: `## X-Wuxian-Requires: WuxianKit 0.10.5` and `Kit:Requires("0.10.5")` in
    the guard). `load` runs the addon's files again, in `.toc` order, and WuxianKit makes the run come out as the first:
-   - `Kit:Extension(id, info)` of an extension defined before takes back what the run before registered with
-     `ext:On`, `ext:Every` (its timers stop), `ext:Button` and `ext:Command`; the code registers each again, once.
-     Capabilities, scopes, events, options, sources and facets are replaced by name; one deleted from the code stays
-     until a UI reload;
+   - `Kit:Extension(id, info)` of an extension defined before starts a new run (`ext.loads` + 1). What the new run
+     registers takes the place of the run before's, and only what it registers again: the first `ext:On(event, fn)`
+     of a run for an event takes back the earlier runs' handlers of that event (handlers of one run, from several
+     files, all stay); the first `ext:Every` of a run stops the earlier runs' timers (all of the extension's: keep
+     all its timers behind a guard, or none); `ext:Button` replaces the one of the same label, `ext:Command` the
+     one of the same word. What the new run does not register again keeps working. Capabilities, scopes, events,
+     options, sources and facets are replaced by name; one deleted from the code stays until a UI reload;
    - pass `info` in the first file of the `.toc` only; the other files take the object with `Kit:Extension(id)` and
-     take nothing back. Load the whole addon (`{"target": "<Addon>"}`), not one of its files;
+     belong to the same run. Load the whole addon (`{"target": "<Addon>"}`), not one of its files;
    - hooks: `ext:Hook(target, "Method", fn)`, `ext:Hook("GlobalFunction", fn)` and
      `ext:HookScript(frame, "OnShow", fn)` hook once and call the `fn` of the last run, with the hooked function's or
      script's arguments, only while the extension is on (an error in `fn` is reported, the game's function is not
      affected). A plain `hooksecurefunc` or `HookScript` adds one more layer at every load and cannot be taken back;
-   - do not write guards of your own for any of this: no global registry (`_G.MY_REGISTERED`), no generation counter,
-     no `ns.hooked` flag;
+   - new code needs no guards of its own for any of this: no global registry (`_G.MY_REGISTERED`), no generation
+     counter, no `ns.hooked` flag. Code that has the template's `if not ns.hooked then ns.hooked = true ... end` still
+     works: the guard keeps the first run's handlers and timers, and they go on working;
    - `ext.loads` is how many times the files have run (1 the first time): above 1 is a hot reload. `setup` is not
      called again by a load.
 8. An adapter for an interface: the quest guide (section 13). The extension `route` (任务指引) takes the step the
