@@ -69,7 +69,7 @@ class Core(unittest.TestCase):
         self.assertEqual({k: (e["state"], e.get("builtin")) for k, e in exts.items()},
                          {"kit": ("on", True), "tune": ("on", True), "chat": ("on", True), "gate": ("on", True), "data": ("on", True),
                           "guide": ("on", True), "sense": ("on", True), "game": ("on", True), "codex": ("on", True),
-                          "route": ("on", True),
+                          "route": ("on", True), "lab": ("on", True),
                           "demo": ("on", None)})
         self.assertEqual((exts["demo"]["addon"], exts["demo"]["version"]), ("WxDemo", "1.2.3"))
         caps = {c["id"]: c for c in py(s.lua.eval(b"WuxianKit:Capabilities()"))}
@@ -207,10 +207,9 @@ class Core(unittest.TestCase):
         body = texts(w[b"body"])
         self.assertNotIn("Capabilities", body)
         self.assertEqual(sum(1 for t in body if t.startswith("#")), 8)
-        self.assertEqual(body[body.index("Lab") - 1], "... 4 more")              # (the lab's section comes after what ran)
+        self.assertEqual(body[-1], "... 4 more")                                 # (the lab's switches: on its own page)
         regions = [r for r in w[b"body"][b"__regions"].values() if r[b"shown"]]
-        lab = next(-r[b"point"][5] for r in regions if r[b"text"] == b"Lab")
-        self.assertLessEqual(max(-r[b"point"][5] + 14 for r in regions if -r[b"point"][5] < lab), 404)   # inside the page
+        self.assertLessEqual(max(-r[b"point"][5] + 14 for r in regions), 404)    # inside the page
         p = self.call(s, "kit.undo", "{ id = 12 }")
         self.assertEqual(p["steps"][0]["preview"], ["Undo proposal #12", "Undo: graphicsQuality: 1 → 2"])
         self.sessions = [s]
@@ -281,7 +280,7 @@ class Core(unittest.TestCase):
         items = w[b"items"]
         self.assertEqual([items[i][b"label"][b"text"].decode() for i in range(1, len(items) + 1) if items[i][b"shown"]],
                          ["扩展框架", "调校", "聊天", "远程", "数据", "界面指引", "角色信息", "游戏动态",
-                          "图鉴", "任务指引"])                                      # the kit's own: extensions, no app
+                          "图鉴", "任务指引", "实验室"])                            # the kit's own: extensions, no app
         proposal = s.g("WuxianKitProposal")
         self.assertEqual((proposal[b"run"][b"label"][b"text"].decode(), proposal[b"decline"][b"label"][b"text"].decode()),
                          ("执行", "拒绝"))

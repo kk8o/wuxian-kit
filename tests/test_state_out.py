@@ -551,7 +551,8 @@ class StateOut(unittest.TestCase):
 
     def test_off_there_is_nothing_of_it(self):
         s = self.start(lab=(), listen=True)
-        self.assertEqual(self.get(s, "{ Out.on, NS.sources.state, NS.emitted['kit.state'], NS.extensions.lab }"), {})
+        self.assertEqual(self.get(s, "{ Out.on, NS.sources.state, NS.emitted['kit.state'] }"), {})
+        self.assertEqual(self.get(s, "#NS.extensions.lab.capOrder"), 0)            # (the lab's row: nothing on it)
         self.assertEqual([c["id"] for c in self.get(s, "WuxianKit:Capabilities()") if "state" in c["id"]
                           and c["id"].startswith("lab.")], [])
         self.assertIn("no capability lab.state.get", self.get(s, "fails(call, 'lab.state.get', { path = 'demo.n' })"))

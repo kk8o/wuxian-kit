@@ -2,8 +2,8 @@
 -- interface of the core's before it is public (the state layer's `state`, and `sm` after it: the code is the core's,
 -- the module is a shell that hands it out), or, later, a candidate that is general and not settled (those will live in
 -- an addon of their own, WuxianKit_Lab; there is none while only previews exist). Every module is off until the
--- player switches it on, and only the player does: in the /wk window, on the core's page, under 实验室. No capability
--- changes a switch.
+-- player switches it on, and only the player does: in the /wk window, on the lab's own page (实验室, among the built-in
+-- extensions), under 模块. No capability changes a switch.
 --   WuxianKitDB.lab = { on = { [id] = true } }     the switches, the only thing kept
 --   ns.Lab.Module(id, spec)      registers a module (the core's files, at load): spec = { version (a whole number
 --                                from 1; one more for each change that breaks its users), status (试验, 候选, 毕业,
@@ -37,8 +37,9 @@
 -- The extension loads all the same; while a module it names is off, older than asked or unknown, its row
 -- (kit.extensions, the manifest, its page in the window) says so: lab = { [id] = version }, lab_unmet = [{ id, needs,
 -- has?, why }] (why: off, old, absent), and it decides for itself what to do without.
--- The lab's own extension ("lab") is made when the first module goes on (none on: no row, no capability), counts as
--- built in and stays on (ns.FIXED, Extension.lua): the modules' switches are the only ones. The ids lab, state and sm
+-- The lab's own extension ("lab") is made at load when there are modules (the core's are: always), after the built-in
+-- ones, counts as built in and stays on (ns.FIXED, Extension.lua): its page holds the modules' switches, the only ones;
+-- its capabilities are those of the modules that are on (none on: none). The ids lab, state and sm
 -- are reserved (ns.LIMITS["extension.reserved"], Kit.lua): no other addon's extension takes them.
 -- What the lab has to say for whoever debugs (a module that did not start, an addon that uses one undeclared, a
 -- module's host.log) goes to the core's log (ns.Log, Kit.lua) as part "lab".
@@ -48,6 +49,7 @@ local Kit, L = ns.Kit, ns.L
 local W = Kit:Words {
 	zhCN = {
 		LAB = "实验室", LAB_HINT = "预览中的接口，后续版本可能调整", LAB_LIST = "实验室模块列表",
+		MODULES = "模块", DECIDE_BY = "%s 版定型",
 		MODULE = "%s  |cff9c9ea6%s · 版本 %d|r", PENDING_OFF = "重载后关闭", USERS = "使用者：%s", NEEDS = "依赖：%s",
 		NEEDS_LAB = "需要实验室模块 %s %d", SWITCHED_ON = "已开启实验室模块：%s",
 		SWITCHED_OFF = "实验室模块「%s」重载后关闭",
@@ -55,11 +57,12 @@ local W = Kit:Words {
 		UNDECLARED = "%s 使用了实验室模块 %s，但 .toc 未声明 X-Wuxian-Lab",
 		FAILED = "实验室模块 %s 未能启动：%s",
 		STATUS = {},
-		STATE = "状态树", STATE_WHY = "内核状态层的公开写法：提供、读取、订阅、等待；0.11 定型",
-		SM = "状态机", SM_WHY = "内核状态机的公开写法：定义、开始、暂停、等待完成；0.11 定型",
+		STATE = "状态树", STATE_WHY = "内核状态层的公开写法：提供、读取、订阅、等待",
+		SM = "状态机", SM_WHY = "内核状态机的公开写法：定义、开始、暂停、等待完成",
 	},
 	enUS = {
 		LAB = "Lab", LAB_HINT = "Previews of interfaces that may still change", LAB_LIST = "Lab modules",
+		MODULES = "Modules", DECIDE_BY = "Settled in %s",
 		MODULE = "%s  |cff9c9ea6%s · v%d|r", PENDING_OFF = "Off after a reload", USERS = "Used by: %s", NEEDS = "Needs: %s",
 		NEEDS_LAB = "Needs lab module %s %d", SWITCHED_ON = "Lab modules on: %s",
 		SWITCHED_OFF = "Lab module %s goes off after a reload",
@@ -68,9 +71,9 @@ local W = Kit:Words {
 		FAILED = "The lab module %s did not start: %s",
 		STATUS = { ["试验"] = "Trial", ["候选"] = "Candidate", ["毕业"] = "Graduated", ["撤回"] = "Withdrawn" },
 		STATE = "State tree",
-		STATE_WHY = "The public form of the core's state layer: provide, read, subscribe, wait; settled in 0.11",
+		STATE_WHY = "The public form of the core's state layer: provide, read, subscribe, wait",
 		SM = "Machines",
-		SM_WHY = "The public form of the core's state machines: define, start, pause, wait for the end; settled in 0.11",
+		SM_WHY = "The public form of the core's state machines: define, start, pause, wait for the end",
 	},
 }
 
@@ -94,7 +97,7 @@ function Lab.Saved()
 	return db.lab.on
 end
 
--- the lab's own extension, made the first time a module goes on
+-- the lab's own extension, made at load (or the first time a module goes on, if that is sooner)
 function Lab.Ext()
 	local ext = Lab.ext
 	if ext then return ext end
@@ -346,6 +349,7 @@ end)
 
 ns.When("load", function()
 	Lab.loaded = true
+	if #Lab.order > 0 then Lab.Ext() end                -- its row is there from the start: its page has the switches
 	local on = Lab.Saved()
 	local again = true
 	while again do                                      -- a module whose need went off before the reload: off with it

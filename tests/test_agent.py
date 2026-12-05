@@ -85,7 +85,7 @@ class Agent(unittest.TestCase):
         self.assertEqual(set(ready), {"version", "revision"})                # (the extensions: kit.extensions)
         self.assertEqual(ready["revision"], self.call("kit.revision")["revision"])
         self.assertEqual({e["id"] for e in self.call("kit.extensions")},
-                         {"kit", "chat", "tune", "gate", "data", "guide", "sense", "game", "codex", "route"})
+                         {"kit", "chat", "tune", "gate", "data", "guide", "sense", "game", "codex", "route", "lab"})
         found = self.call("tune.cvar.find", {"text": "maxdistance", "limit": 1})
         self.assertEqual([c["name"] for c in found], ["nameplateMaxDistance"])
         s.slash("set hotLoad off")                                        # only data calls from here on

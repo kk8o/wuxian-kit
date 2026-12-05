@@ -1,5 +1,5 @@
 """The lab (Core/Lab.lua): the gate in front of what the core does not promise yet. Modules are off until the player
-switches them on in the /wk window (the core's page, 实验室); on is at once (the modules it needs with it), off after a
+switches them on in the /wk window (the lab's own page, 实验室); on is at once (the modules it needs with it), off after a
 reload (pending_off meanwhile); WuxianKit:Lab(id) is nil while a module is off; kit.lab.list and the manifest list
 them, and kit.changed tells a switch; no capability changes one; an extension's .toc names the modules it uses
 (## X-Wuxian-Lab) and its row says which are not there; one that asks without naming is logged; the ids lab, state and
@@ -74,8 +74,8 @@ class Lab(unittest.TestCase):
         self.assertEqual(self.get(s, "setups"), {})                                 # no setup ran
         for id in ("state", "sm", "alpha", "beta", "nosuch"):
             self.assertIsNone(self.get(s, f"WuxianKit:Lab({id!r})"), id)
-        self.assertIsNone(self.get(s, "NS.extensions.lab"))                          # no shell, no row, no capability
-        self.assertNotIn("lab", [e["id"] for e in self.get(s, "WuxianKit:Call('kit.extensions', {})")])
+        row = next(e for e in self.get(s, "WuxianKit:Call('kit.extensions', {})") if e["id"] == "lab")
+        self.assertEqual((row["state"], row["builtin"], row["capabilities"]), ("on", True, 0))   # its row, no capability
         self.assertEqual([c["id"] for c in self.get(s, "WuxianKit:Capabilities()") if c["id"].startswith("lab.")], [])
         info = self.info(s)
         self.assertEqual(list(info), ["state", "sm", "alpha", "beta"])
@@ -135,7 +135,8 @@ class Lab(unittest.TestCase):
         s2 = self.start(s.reload(locale="zhCN"))
         self.assertEqual(self.get(s2, "setups"), {})
         self.assertIsNone(self.get(s2, "WuxianKit:Lab('alpha')"))
-        self.assertIsNone(self.get(s2, "NS.extensions.lab"))
+        self.assertTrue(self.get(s2, "NS.extensions.lab.active"))                   # (its row stays)
+        self.assertIsNone(self.get(s2, "WuxianKit:Capability('lab.alpha.ping')"))
         m = self.info(s2)["alpha"]
         self.assertEqual((m["on"], m["pending_off"]), (False, False))
 
@@ -202,7 +203,8 @@ class Lab(unittest.TestCase):
         self.assertTrue(self.get(s, "NS.extensions.lab.active"))
         text, checks = self.page(s, "lab")
         self.assertIn("Ping", text)                                                  # its page: what it can do
-        self.assertEqual(checks, {})
+        self.assertNotIn("Enabled", checks)                                          # the modules' switches only
+        self.assertEqual(len(checks), 4)
 
     def test_the_ids_are_the_labs_own(self):
         s = self.start()
@@ -320,43 +322,57 @@ class Lab(unittest.TestCase):
 
     def test_the_settings_rows(self):
         s = self.start(locale="zhCN")
-        text, checks = self.page(s)
-        self.assertIn("实验室\n预览中的接口，后续版本可能调整", text)
+        text, checks = self.page(s)                                                  # the core's page: none of it
+        self.assertNotIn("实验室", text)
+        self.assertEqual([k for k in checks if "版本" in k], [])
+        text, checks = self.page(s, "lab")                                           # the lab's own page
+        self.assertIn("实验室", text)
+        self.assertIn("预览中的接口，后续版本可能调整\n模块\n", text)                       # its notes, then the switches
+        self.assertNotIn("启用", checks)                                               # no switch of its own
         alpha = "Alpha  |cff9c9ea6试验 · 版本 2|r"
         self.assertEqual([k for k in checks if "版本" in k],
                          ["状态树  |cff9c9ea6试验 · 版本 1|r", "状态机  |cff9c9ea6试验 · 版本 1|r", alpha,
                           "Beta  |cff9c9ea6试验 · 版本 1|r"])
-        self.assertIn("内核状态机的公开写法：定义、开始、暂停、等待完成；0.11 定型\n使用者：行为研究 · 依赖：状态树", text)
-        self.assertIn("the first one\n使用者：demo", text)
-        self.assertIn("依赖：Alpha", text)                                             # beta's
+        self.assertIn("内核状态机的公开写法：定义、开始、暂停、等待完成\n0.11 版定型\n使用者：行为研究 · 依赖：状态树", text)
+        self.assertIn("the first one\n0.11 版定型\n使用者：demo", text)
+        self.assertIn("依赖：Alpha", text)                                             # beta's (no decide_by: no line)
+        self.assertNotIn("版定型\n依赖：Alpha", text)
         self.assertIn("内核状态层的公开写法", text)
+        self.assertNotIn("能力", text)                                                 # none on: no capability
         self.assertFalse(checks[alpha][b"checked"])
         self.assertNotIn("重载后关闭", text)
         click(checks[alpha])                                                         # the player ticks it: on at once
         self.assertEqual(self.get(s, "setups"), ["alpha"])
-        text, checks = self.page(s)
+        text, checks = self.page(s, "lab")
         self.assertTrue(checks[alpha][b"checked"])
         self.assertNotIn("重载后关闭", text)
+        self.assertIn("Ping", text.split("依赖：Alpha", 1)[1])                          # its capability, after the switches
         click(checks[alpha])                                                         # and off: after a reload
-        text, checks = self.page(s)
+        text, checks = self.page(s, "lab")
         self.assertFalse(checks[alpha][b"checked"])
         self.assertIn("重载后关闭", text)
         self.assertEqual(self.get(s, "WuxianKit:Lab('alpha').Hello()"), "hi")
         click(checks["Beta  |cff9c9ea6试验 · 版本 1|r"])                                # beta: alpha stays with it
-        text, checks = self.page(s)
+        text, checks = self.page(s, "lab")
         self.assertTrue(checks[alpha][b"checked"])
         self.assertNotIn("重载后关闭", text)
         self.assertEqual(self.get(s, "setups"), ["alpha", "beta"])
 
     def test_the_settings_rows_in_english(self):
         s = self.start()
-        text, checks = self.page(s)
-        self.assertIn("Lab\nPreviews of interfaces that may still change", text)
+        text, checks = self.page(s, "lab")
+        self.assertIn("Previews of interfaces that may still change\nModules\n", text)
         self.assertIn("State tree  |cff9c9ea6Trial · v1|r", checks)
         self.assertIn("Machines  |cff9c9ea6Trial · v1|r", checks)
+        self.assertIn("define, start, pause, wait for the end\nSettled in 0.11\n", text)
         s.lab("alpha")
         s.lab("alpha", False)
-        self.assertIn("Off after a reload", self.page(s)[0])
+        self.assertIn("Off after a reload", self.page(s, "lab")[0])
+
+    def test_the_lab_is_among_the_built_in_ones(self):
+        s = self.start(locale="zhCN")
+        ids = [e["id"] for e in self.get(s, "WuxianKit:Call('kit.extensions', {})") if e.get("builtin")]
+        self.assertEqual(ids[-1], "lab")                                             # the last of them
 
 
 if __name__ == "__main__":

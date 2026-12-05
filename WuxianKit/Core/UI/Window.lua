@@ -441,17 +441,17 @@ local function BudgetText(g)
 	return text
 end
 
--- the lab (Lab.lua), on the core's page after what ran (only the background listeners come after it), under its
--- heading: a line of what it is, then each module with its switch (its title, status and version; ticked: switched
--- on), why it is there, who uses it, what it needs, and, switched off while it still runs, that it goes off after a
--- reload. Only here does a switch change (the "lab" action)
-local function LabSection()
+-- the lab's modules (Lab.lua), on the lab's own page before its capabilities: a line of what the lab is, then under
+-- 模块 each module with its switch (its title, status and version; ticked: switched on), and, switched off while
+-- it still runs, that it goes off after a reload; why it is there; the version by which it is settled, a line of its
+-- own; who uses it and what it needs. Only here does a switch change (the "lab" action)
+local function LabSwitches()
 	local Lab = ns.Lab
-	local list = Lab and Lab.Info() or {}
+	local list = Lab.Info()
 	if #list == 0 then return end
 	local LW = Lab.W
-	Heading(LW.LAB)
-	Put(0, C.muted, LW.LAB_HINT)
+	Put(0, C.muted, LW.LAB_HINT)                            -- (a built-in row has no notes: what the lab is, here)
+	Heading(LW.MODULES)
 	local saved = Lab.Saved() or {}
 	for _, m in ipairs(list) do
 		local id = m.id
@@ -459,6 +459,9 @@ local function LabSection()
 			function(on) ns.Act("lab", id, on) end)
 		if m.pending_off then Put(22, C.amber, LW.PENDING_OFF) end
 		if m.why ~= "" then Put(22, C.muted, ns.Escape(m.why)) end
+		if type(m.decide_by) == "string" and m.decide_by ~= "" then
+			Put(22, C.muted, LW.DECIDE_BY:format(ns.Escape(m.decide_by)))
+		end
 		local facts = {}
 		if #m.users > 0 then facts[#facts + 1] = LW.USERS:format(ns.Escape(table.concat(m.users, L.SEP))) end
 		if #m.needs > 0 then
@@ -679,6 +682,7 @@ local function Page(e)
 	if e.ext and not e.core and not ns.FIXED[e.id] and e.state ~= "disabled" and e.state ~= "missing" and not held then
 		PutCheck(0, L.ENABLED, ext ~= nil and ext.active == true, function(on) ns.Act("switch", e.id, on) end)
 	end
+	if ext and ns.Lab and ext == ns.Lab.ext then LabSwitches() end   -- the lab: its modules' switches, then the rest
 	if e.core then                                          -- the core: the language, the chosen one marked
 		local y = cv.y + 4
 		cv.y = y
@@ -770,8 +774,7 @@ local function Page(e)
 			end
 		end
 	end
-	LabSection()                                            -- the lab's modules and their switches, after all that was there
-	Listeners()                                             -- what listens in the background, whoever started it
+	Listeners()                                            -- what listens in the background, whoever started it
 end
 
 -- the page of an app an agent declared by itself: its title (a temporary one's capsule says so), who declared it, its
