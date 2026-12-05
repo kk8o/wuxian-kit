@@ -78,7 +78,9 @@
 -- client). An event for a run that is no longer the current one, or that ended, is dropped with a line.
 -- (An every's or an after's event has no data and is one table, posted again each time: a hook does not keep it.)
 -- An event (ev: { name, data, cause, run }) goes to the state the run is in: its on, else its parent state's; none:
--- nothing happens (declined and expired fail the run with those reasons). A transition, in this order: guard (false:
+-- nothing happens (declined and expired fail the run with those reasons). What a state posts by itself (its every,
+-- after and when, the answer to its confirmation) is that state's: one that waits its turn while the state is left is
+-- dropped with a line, not handled by the state the run is in by then. A transition, in this order: guard (false:
 -- nothing) -> exit, inner state first -> action -> enter, outer state first -> the batch on the tree -> the new
 -- states' timers, conditions, confirmation and activity. Leaving a state ends its every, after, when, its activity
 -- and its confirmation. To a sub-state of the state it is in, that state stays (its timers go on); to a state by its
@@ -231,6 +233,14 @@ function M.Handle(e)
 			M.Debug("dropped", def, e.run, ("the event %s: %s"):format(ns.Text(e.name),
 				m and m.run == e.run and "the run has ended" or ("the current run is %s"):format(m and m.run or "none")))
 		end
+		return
+	end
+	local sc = e.sc
+	if sc and e.n and (sc.n ~= e.n or not sc.live or sc.m ~= m) then
+		-- an event of a state's own (a timer's, a when's, a confirmation's answer) that waited its turn while the
+		-- state was left: leaving a state ends them, so the state the run is in now does not get it
+		M.Debug("dropped", def, e.run, ("the event %s: the state %s it came from was left"):format(ns.Text(e.name),
+			sc.st.path))
 		return
 	end
 	if int == "beat" then                               -- the heartbeat: the cell is written from here, so a mailbox that
@@ -427,30 +437,32 @@ function M.Enter(m, st, e)
 	if st.enter then M.Hook(m, st.enter, e) end
 end
 
--- a timer of a state's every or after came due. Its event has no data: one table for the timer and the run, posted
--- each time (an every of 0.1 s would make ten tables a second otherwise), so a hook neither keeps nor changes it
+-- a timer of a state's every or after came due. Its event has no data: one table for the timer, the run and the time
+-- the state was entered, posted each time (an every of 0.1 s would make ten tables a second otherwise), so a hook
+-- neither keeps nor changes it. sc, n: the state's scope and which entering of it this is (M.Handle drops the event
+-- once the state was left)
 function M.Timed(timer)
-	local e = timer.mev
-	if not e or e.run ~= timer.mrun then
-		e = { def = timer.mdef, run = timer.mrun, name = timer.mname }
+	local e, sc = timer.mev, timer.msc
+	if not e or e.run ~= timer.mrun or e.n ~= sc.n then
+		e = { def = timer.mdef, run = timer.mrun, name = timer.mname, sc = sc, n = sc.n }
 		timer.mev = e
 	end
 	M.Push(e)
 end
 
 -- the scope of a state: what runs while the run is in it. One per state, used again each time it is entered (a
--- machine runs one run at a time)
+-- machine runs one run at a time); sc.n counts the times it was entered
 function M.Scope(m, st)
 	local def = m.def
 	local sc = st.sc
 	if not sc then
-		sc = { st = st, tick = 0, watches = {}, who = { who = "sm " .. def.id .. " " .. st.path } }
+		sc = { st = st, tick = 0, n = 0, watches = {}, who = { who = "sm " .. def.id .. " " .. st.path } }
 		st.sc = sc
 		for _, w in ipairs(st.when) do
 			w.fn = function(holds, rec)
 				local run = sc.m
 				if holds and sc.live and run then
-					M.Push({ def = def, run = run.run, name = w.name, cause = rec and rec.seq or nil })
+					M.Push({ def = def, run = run.run, name = w.name, cause = rec and rec.seq or nil, sc = sc, n = sc.n })
 				end
 			end
 		end
@@ -462,7 +474,7 @@ function M.Arm(m, st, e)
 	if m.final or m.ending then return end              -- (a hook ended the run by defining its machine anew)
 	local def = m.def
 	local sc = M.Scope(m, st)
-	sc.m, sc.live = m, true
+	sc.m, sc.live, sc.n = m, true, sc.n + 1
 	if st.parent then m.scSub = sc else m.scTop = sc end
 	for _, t in ipairs(st.timers) do
 		local timer = t.timer
@@ -470,14 +482,16 @@ function M.Arm(m, st, e)
 			timer:Restart()
 		else
 			timer = t.every and Clock:Every(t.seconds, M.Timed) or Clock:After(t.seconds, M.Timed)
-			timer.mdef, timer.mname, t.timer = def, t.name, timer
+			timer.mdef, timer.mname, timer.msc, t.timer = def, t.name, sc, timer
 		end
 		timer.mrun = m.run
 	end
 	for i, w in ipairs(st.when) do
 		local token, holds = S:Watch(w.c, w.fn, sc.who)
 		sc.watches[i] = token
-		if holds then M.Push({ def = def, run = m.run, name = w.name }) end      -- true as the state is entered
+		if holds then                                    -- true as the state is entered
+			M.Push({ def = def, run = m.run, name = w.name, sc = sc, n = sc.n })
+		end
 	end
 	if st.confirm then M.Ask(m, st, sc) end
 	if st.activity then
@@ -716,9 +730,7 @@ function Run:Start(id, args)
 	local def = M.defs[id]
 	if not def then error(("m:Start(machine, args): no machine %s"):format(ns.Text(id)), 2) end
 	if self.def.cur ~= self or self.final then return nil, "ended" end
-	local run, why = M.Start(def, args, "parent", false, self, 2)
-	if run then self.children[#self.children + 1] = { def = def, run = run } end
-	return run, why
+	return M.Start(def, args, "parent", false, self, 2)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -735,6 +747,8 @@ function M.Start(def, args, by, restart, parent, level)
 	local m = setmetatable({ def = def, machine = def, run = def.runs, args = a, data = {}, by = by or "player",
 		parent = parent, phase = "starting", held = {}, children = {}, waiters = {} }, Run)
 	def.starting = m
+	-- (a child is its parent's before it starts: one started with the mailbox idle may have ended when Push returns)
+	if parent then parent.children[#parent.children + 1] = { def = def, run = m.run } end
 	M.Push({ def = def, int = "start", m = m, name = "start", data = a, by = m.by, run = m.run })
 	return m.run
 end
@@ -1485,7 +1499,7 @@ function M.ConfirmCap()
 				M.confirms[sc.proposal] = nil
 				sc.proposal = nil
 			end
-			M.Push({ def = m.def, run = m.run, name = "confirmed", data = { state = a.state } })
+			M.Push({ def = m.def, run = m.run, name = "confirmed", data = { state = a.state }, sc = sc, n = sc.n })
 			return { run = m.run }
 		end })
 	return M.confirmCap
@@ -1521,7 +1535,7 @@ Kit:On("kit.proposal", function(_, p)
 	if state == "done" or state == "undone" or not (sc.live and sc.m == m and sc.confirming) then return end
 	sc.confirming = nil
 	M.Push({ def = m.def, run = m.run, name = state == "expired" and "expired" or "declined",
-		data = { proposal = p.id, detail = state == "failed" and ns.Text(p.error) or nil } })
+		data = { proposal = p.id, detail = state == "failed" and ns.Text(p.error) or nil }, sc = sc, n = sc.n })
 end)
 
 ------------------------------------------------------------------------------------------------------------------------

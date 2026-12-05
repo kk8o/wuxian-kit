@@ -287,5 +287,85 @@ class S1Latches(Base):
         self.assertEqual(self.get(s, "{ S:Get('sm.demo.mb.beat'), M.queue.n }"), [10, 0])
 
 
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class S3LeftState(Base):
+    """what a state posts by itself is dropped once the state was left"""
+
+    def test_a_when_of_the_state_that_was_left(self):
+        s = self.start()
+        self.do(s, """
+            Mx = demo:Machine("mx", { initial = "a", states = {
+                a = { when = { stuck = { "demo.b", eq = true } },
+                    on = { poke = function(m) m:Post("go") p:Set("b", true, "x") end, go = "b",
+                        stuck = { fail = "blocked", detail = "a was stuck" } } },
+                b = { when = { stuck = { "demo.n", eq = 99 } },          -- b's own: never true here
+                    on = { stuck = { fail = "blocked", detail = "b was stuck" }, back = "a" } } } })
+            run = Mx:Start()
+            lines()
+            Mx:Post(run, "poke")
+        """)
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.mx.state'), S:Get('sm.demo.mx.phase') }"), ["b", "running"])
+        self.assertIn("the event stuck: the state a it came from was left", self.get(s, "NS.LogLines('sm')[1].text"))
+        self.assertEqual(self.get(s, "lines()"), ["dropped demo.mx#1"])
+        # b's own when still fails the run, and a entered again gets its own
+        self.do(s, "Mx:Post(run, 'back')")
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.mx.phase'), S:Get('sm.demo.mx.end').detail }"), ["failed", "a was stuck"])
+
+    def test_a_timer_of_the_state_that_was_left(self):
+        s = self.start()
+        self.do(s, """
+            -- more events than the budget in one go: the rest waits for the next frame, and a's after is due by then
+            My = demo:Machine("my", { initial = "a", states = {
+                a = { after = { timeout = 0.05 }, on = { spin = function() end, go = "b", again = "a",
+                    timeout = { fail = "timeout", detail = "a's 0.05 s" } } },
+                b = { after = { timeout = 60 }, on = { spin = function() end,
+                    timeout = { fail = "timeout", detail = "b's 60 s" } } } } })
+            run = My:Start()
+            M.draining = true                                -- (the mailbox busy: what comes waits its turn)
+            My:Post(run, "again")
+        """)
+        s.run(0.1)                                                                  # a's timeout is posted behind it
+        self.do(s, "lines() M.draining = false M.Drain()")
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.my.state'), S:Get('sm.demo.my.phase') }"), ["a", "running"])
+        self.assertEqual(self.get(s, "lines()"), ["dropped demo.my#1"])             # a was left and entered again
+        self.do(s, "M.draining = true My:Post(run, 'go')")
+        s.run(0.1)                                                                  # the timeout of a's second time
+        self.do(s, "M.draining = false M.Drain()")
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.my.state'), S:Get('sm.demo.my.phase') }"), ["b", "running"])
+        self.assertEqual(self.get(s, "lines()"), ["dropped demo.my#1"])
+        s.run(1)
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.my.state'), S:Get('sm.demo.my.phase') }"), ["b", "running"])
+        self.do(s, "run = My:Start(nil, nil, true)")                                # a state that is not left: its own timer
+        s.run(0.2)
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.my.phase'), S:Get('sm.demo.my.end').detail }"), ["failed", "a's 0.05 s"])
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class S4Child(Base):
+    """a child started while the mailbox is idle that ends at once still reaches its parent"""
+
+    def test_await_and_the_child_event(self):
+        s = self.start()
+        self.do(s, """
+            Child = demo:Machine("child", { initial = "x", states = { x = { when = { boom = { "nowhere.at.all", eq = 1 } },
+                on = { boom = { done = true } } } } })               -- its condition names nothing: it fails as it starts
+            Parent = demo:Machine("parent", { initial = "idle", states = {
+                idle = { on = { go = "work", child = function(m, ev) say("child event", ev.data.run, ev.data.phase) end } },
+                work = { activity = function(m)
+                        local info = m:Await(m.data.kid)
+                        say("await", info.phase, info.reason)
+                        m:Post("fin")
+                    end,
+                    on = { fin = { done = true } } } } })
+            run = Parent:Start()
+            local m = Parent.cur
+            m.data.kid = m:Start("demo.child")               -- outside the mailbox, as an extension's own handler would
+            say("child", m.data.kid, S:Get("sm.demo.child.phase"))
+            Parent:Post(run, "go")
+        """)
+        self.assertEqual(self.said(s), ["child event 1 failed", "child 1 failed", "await failed error"])
+        self.assertEqual(self.get(s, "S:Get('sm.demo.parent.phase')"), "done")
+
+
 if __name__ == "__main__":
     unittest.main()
