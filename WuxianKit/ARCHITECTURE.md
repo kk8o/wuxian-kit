@@ -1536,7 +1536,7 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 - **暂停**：计时冻结，活动不恢复，外层事件之外的事件先留着，继续时按原来的先后处理。
 - **外层事件**归运行时，状态的 `on` 不能写：`pause`、`resume`、`cancel`、`manual`（按 `on_manual`：暂停或以 `manual` 失败）、`preempted`（暂停）、`halted`（以 `halted` 失败）。spec 可给 `pause(m)`、`resume(m)`、`cancel(m)` 钩子。
 - **依赖 `needs`**：开始时不满足就停在 `waiting`，条件被监视着，满足了自己开始；`timeout` 秒内没满足以 `blocked` 失败。
-- **扩展停用**：正在跑的以 `cancelled` 结束（`detail = "extension"`），这个扩展所有机器的格删掉。
+- **扩展停用**：正在跑的以 `cancelled` 结束（`detail = "extension"`），这个扩展所有机器的格删掉。机器先于扩展自己的枝被清空收到停用，所以引用自己那一枝的 `when` 不会因为值被清掉而触发。
 
 确认：
 
@@ -1632,8 +1632,15 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 
 | 模块 | 对外表（冒号调用） | 打开后登记的 |
 |---|---|---|
-| `state`（状态树） | `State:Get`、`Cell`、`Snapshot`、`Changes`、`On`、`Tick`、`Off`、`Lease`、`Wait`、`Unwait`、`Watch`、`NONE`，以及 `State:Provide(ext, prefix, spec)`（即 `ext:Provide`） | 能力 `lab.state.get`、`changes`、`watch`、`wait`；事件 `kit.state`、`kit.state.waited`；来源 `state` |
+| `state`（状态树） | 读：`State:Get(path)`、`Cell(path)`、`Snapshot(prefix, depth)`、`Changes(since, prefixes)`、`NONE`；订阅（第一个参数是扩展）：`State:On(ext, prefix, fn, opts)`、`Tick(ext, path, seconds, fn)`、`Lease(ext, prefix, seconds, who)`、`Wait(ext, cond, seconds, fn, opts)`、`Watch(ext, cond, fn, opts)`；结束：`Off(token)`、`Unwait(id)`；以及 `State:Provide(ext, prefix, spec)`（即 `ext:Provide`） | 能力 `lab.state.get`、`changes`、`watch`、`wait`；事件 `kit.state`、`kit.state.waited`；来源 `state` |
 | `sm`（状态机，依赖 `state`） | `Sm:Machine(ext, name, spec)`（即 `ext:Machine`，返回机器对象）、`Sm:Get(id)`、`Sm:List()`、`Sm:Status(id)`、`Sm:Wait(id, run, fn)` | 能力 `lab.sm.list`、`status`、`pause`、`cancel`、`resume`、`wait`、`post`；各机器的开始能力 `<扩展>.<名字>.start` |
+
+**订阅归扩展**：经 `State` 拿到的订阅、节拍、租约、等待、监视都记在第一个参数那个扩展名下，和它的 `ext:On`、`ext:Every` 一样管：
+
+- 热载：新一轮文件里第一次登记时，收回前几轮登记的同一类（`On` 按前缀、`Tick` 按路径、`Lease` 按前缀；`Wait`、`Watch` 各按整类）。文件运行之外登记的（事件处理函数里、计时里）不参加轮次，留着。
+- 扩展停用：全部收回，回调不再跑，它要的枝不再因它在录。**再启用时不会自动恢复**：启用期间一直要有的订阅写在扩展的 `setup` 里（每次启用都跑）。玩家关着这个扩展时这几个方法答 `nil`，什么都不订。
+- 租约的 `who` 前面自动加 `ext:<扩展编号>`，两个扩展不会共用一份。
+- 内核自己和内置扩展直接用 `S:On` 等（第 18 节），没有归属，不受影响。
 
 接口的含义都在第 18 节。两个模块版本都是 1、状态「试验」，0.11 定型：那时 `state` 成为正式的状态树接口与 `kit.state.*`，`sm` 成为 `ext:Machine` 与 `kit.sm.*`，实验室里的旧名留一代作别名。
 

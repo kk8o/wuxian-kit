@@ -325,6 +325,7 @@ end
 local function Older(t, run)
 	return run ~= nil and t.run ~= nil and t.run < run
 end
+ns.Mark, ns.Older = Mark, Older                    -- (the state tree keeps what an extension subscribes the same way)
 
 function Extension:On(event, fn)
 	local h = Mark(self, { ext = self, fn = fn })

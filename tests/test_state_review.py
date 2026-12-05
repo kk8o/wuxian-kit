@@ -367,5 +367,114 @@ class S4Child(Base):
         self.assertEqual(self.get(s, "S:Get('sm.demo.parent.phase')"), "done")
 
 
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class S2Owned(Base):
+    """what an extension subscribes through the lab's facade is its own: replaced on a hot reload, gone when it goes off"""
+    lab = ("state",)
+
+    FILE = """
+        function file()                                  -- the extension's file, as 无限工坊's load runs it
+            local ext = WuxianKit:Extension("other", { title = "Other" })
+            local State = WuxianKit:Lab("state")
+            State:On(ext, "demo.n", function(rec) heard[#heard + 1] = "on" end)
+            State:Watch(ext, { "demo.n", gt = 100 }, function(holds) heard[#heard + 1] = "watch" end)
+            State:Wait(ext, { "demo.n", eq = 500 }, 60, function(r) heard[#heard + 1] = "wait" end)
+            State:Lease(ext, "demo.w", 60)
+            if State.Tick then State:Tick(ext, "demo.facing", 0.1, function() ticks = ticks + 1 end) end
+            if not kept then                             -- registered once, behind a guard of its own
+                kept = State:On(ext, "demo.s", function(rec) heard[#heard + 1] = "kept" end)
+            end
+        end
+        heard, ticks = {}, 0
+        p:Signal("facing", { read = function() return 1 end })
+        State = WuxianKit:Lab("state")
+        function took() local n = 0 for _, o in ipairs(S.owned[NS.extensions.other] or {}) do n = n + 1 end return n end
+    """
+
+    def take(self, s):
+        got = self.get(s, "heard") or []
+        self.do(s, "for i = #heard, 1, -1 do heard[i] = nil end")
+        return got
+
+    def test_a_hot_reload_replaces_and_going_off_gives_back(self):
+        s = self.start()
+        self.do(s, self.FILE + " file()")
+        s.run(0.1)                                                                  # (its window closes, it goes on)
+        self.do(s, "p:Set('n', 1, 'x') p:Set('s', 'a', 'x')")
+        self.assertEqual(self.take(s), ["on", "kept"])
+        self.assertEqual(self.get(s, "{ took(), #S.subs, #S.wants }"), [6, 4, 6])   # subs: on, the watch's, the wait's, kept; wants: + the lease, the tick
+        self.do(s, "file()")
+        s.run(0.1)
+        self.do(s, "file()")                                                        # two hot reloads
+        s.run(0.1)
+        self.do(s, "ticks = 0 p:Set('n', 2, 'x') p:Set('s', 'b', 'x')")
+        self.assertEqual(self.take(s), ["on", "kept"])                              # once each: the earlier runs' are gone
+        self.assertEqual(self.get(s, "{ took(), #S.subs, #S.wants }"), [6, 4, 6])
+        s.run(1)
+        self.assertEqual(self.get(s, "ticks"), 10)
+        self.do(s, "p:Set('n', 500, 'x')")
+        self.assertEqual(self.take(s), ["on", "watch", "wait"])                     # one watch, one wait
+        # what was registered at run time (in no run) stays through a reload
+        self.do(s, "p:Set('n', 4, 'x')")
+        self.assertEqual(self.take(s), ["on", "watch"])
+        self.do(s, "late = State:On(NS.extensions.other, 'demo.b', function() heard[#heard + 1] = 'late' end) file()")
+        s.run(0.1)
+        self.do(s, "p:Set('b', true, 'x')")
+        self.assertEqual(self.take(s), ["late"])
+        # its extension goes off: all of it is given back
+        self.do(s, "NS.Switch('other', false) ticks = 0 p:Set('n', 3, 'x') p:Set('s', 'c', 'x') p:Set('b', false, 'x')")
+        s.run(1)
+        self.assertEqual((self.take(s), self.get(s, "ticks")), ([], 0))
+        self.assertEqual(self.get(s, "{ took(), #S.subs, #S.wants, p:Wanted(), next(S.waits) == nil, next(S.leases) == nil, "
+                                     "Clock:Count() }"), [0, 0, 0, False, True, True, 0])
+        # while it is switched off nothing is taken; back on, its setup (or its file) subscribes again
+        self.assertEqual(self.get(s, "{ State:On(NS.extensions.other, 'demo.n', function() end) == nil, #S.subs }"), [True, 0])
+        self.do(s, "NS.Switch('other', true) file()")
+        s.run(0.1)
+        self.do(s, "p:Set('n', 5, 'x')")
+        self.assertEqual(self.take(s), ["on"])
+
+    def test_what_it_ended_itself_is_forgotten_and_the_owner_is_an_extension(self):
+        s = self.start()
+        self.do(s, self.FILE + """
+            other = WuxianKit:Extension("other", { title = "Other" })
+        """)
+        s.run(0.1)
+        self.do(s, """
+            for i = 1, 50 do
+                local t = State:On(other, "demo.n", function() end)
+                State:Off(t)
+                State:Wait(other, { "demo.n", eq = -1 }, 0.01)
+            end
+        """)
+        s.run(0.5)
+        self.do(s, "t = State:On(other, 'demo.n', function() end)")
+        self.assertEqual(self.get(s, "took()"), 1)
+        self.assertIn("ext is the extension that subscribes", self.get(s, "fails(State.On, State, 'demo.n', function() end)"))
+        self.assertIn("ext is the extension that subscribes", self.get(s, "fails(State.Watch, State, { 'demo.n', eq = 1 }, print)"))
+        # the core's own subscriptions have no owner and stay
+        self.do(s, "mine = S:On('demo.n', function() heard[#heard + 1] = 'core' end) NS.Switch('other', false) p:Set('n', 9, 'x')")
+        self.assertEqual(self.take(s), ["core"])
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class Smaller(Base):
+    """the review's optional items"""
+
+    def test_10_machines_hear_their_extension_going_off_before_its_branch_empties(self):
+        s = self.start()
+        self.do(s, """
+            p:Set("b", true, "init")
+            Mo = demo:Machine("mo", { initial = "a", states = { a = {
+                when = { lost = { "demo.b", ne = true } },
+                exit = function() say("exit") end,
+                on = { lost = function(m) say("lost handled", demo.active, m.phase) end } } } })
+            Mo:Start()
+            NS.Switch("demo", false)
+            say(S:Get("sm.demo.mo.phase"), Mo.cur.phase, Mo.cur.detail)
+        """)
+        self.assertEqual(self.said(s), ["exit", "nil cancelled extension"])
+
+
 if __name__ == "__main__":
     unittest.main()

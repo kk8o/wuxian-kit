@@ -134,6 +134,7 @@ local S = {
 	cells = {}, signals = {}, readers = {},  -- path -> cell, signal, reader
 	subs = {}, wants = {},                   -- the subscriptions (S:On) and what is wanted, in the order they came
 	tokens = {}, leases = {}, stales = {},   -- token -> what it stands for; who|prefix -> lease; cell -> true
+	owned = {}, offs = {},                   -- extension -> what it holds (S.Own); those told when one goes off (S.OnOff)
 	ring = { items = {}, froms = {}, head = 1, count = 0 },
 	log = { items = {}, head = 1, n = 0 }, orphan = { dn = 0, dseq = 0, gn = 0, gseq = 0 },
 	queue = { rec = {}, from = {}, subs = {}, n = 0, done = 0 },
@@ -1021,10 +1022,20 @@ function ns.Extension:Provide(prefix, spec)
 	return p
 end
 
--- an extension went on or off (Extension.lua's Enable and Disable): on, its providers hear what is wanted; off, their
--- branches are empty
+-- S.OnOff(fn): fn(ext) when an extension goes off, before its branches are emptied (the machines: its runs end first,
+-- so that none of them takes the values going for an event)
+function S.OnOff(fn)
+	S.offs[#S.offs + 1] = fn
+end
+
+-- an extension went on or off (Extension.lua's Enable and Disable): on, its providers hear what is wanted; off, those
+-- who asked hear of it (S.OnOff), what it subscribed is given back (S.Disown), and its branches are empty
 function ns.StateLive(ext)
 	local any = false
+	if not ext.active then
+		for i = 1, #S.offs do ns.Safe(S.offs[i], ext) end
+		S.Disown(ext)
+	end
 	for _, prefix in ipairs(S.providerOrder) do
 		local p = S.providers[prefix]
 		if p.ext == ext then
@@ -1184,6 +1195,44 @@ function S:Off(token)
 	end
 	if x.kind == "lease" then S.leases[x.key] = nil end
 	S.Want(x, false)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- what an extension holds: the subscriptions, leases, waits and watches it took through the lab's facade (Lab.lua)
+-- are its own, as its game events and timers are (Extension.lua): one that a file's run registers takes the place of
+-- the earlier runs' of the same key (a hot reload: ns.Mark, ns.Older), and all of them are given back when the
+-- extension goes off. S.owned: extension -> { { key, token | wait, run?, setup? }, ... }
+
+function S.Release(o)
+	if o.token then S:Off(o.token) elseif o.wait then S:Unwait(o.wait) end
+end
+
+-- token (S:On's, S:Tick's, S:Lease's, S:Watch's) or wait (S:Wait's id) is ext's, under key
+function S.Own(ext, key, token, wait)
+	local x = ns.Mark(ext, { key = key, token = token, wait = wait })
+	local old, list, n, gone = S.owned[ext], {}, 0, nil
+	S.owned[ext] = list
+	for i = 1, old and #old or 0 do
+		local o = old[i]
+		if (o.token and (S.tokens[o.token] == nil or o.token == token)) or (o.wait and S.waits[o.wait] == nil) then
+			-- (ended, taken back by its holder, or this very one again: a lease renewed)
+		elseif o.key == key and ns.Older(o, x.run) then
+			gone = gone or {}
+			gone[#gone + 1] = o
+		else
+			n = n + 1
+			list[n] = o
+		end
+	end
+	list[n + 1] = x
+	for i = 1, gone and #gone or 0 do S.Release(gone[i]) end
+end
+
+function S.Disown(ext)
+	local list = S.owned[ext]
+	if not list then return end
+	S.owned[ext] = nil
+	for i = 1, #list do S.Release(list[i]) end
 end
 
 ------------------------------------------------------------------------------------------------------------------------

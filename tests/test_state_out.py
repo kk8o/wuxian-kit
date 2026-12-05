@@ -577,25 +577,24 @@ class StateOut(unittest.TestCase):
         s = self.start()
         self.do(s, "State = WuxianKit:Lab('state')")
         self.assertTrue(self.get(s, "State.NONE == S.NONE"))
-        self.do(s, "heard = {} t = State:On('demo', function(rec, from) heard[#heard + 1] = { rec.path, rec.to, from } end)")
+        self.do(s, "heard = {} t = State:On(mine, 'demo', function(rec, from) heard[#heard + 1] = { rec.path, rec.to, from } end)")
         self.do(s, "pp = State:Provide(mine, 'mine', { shape = { v = 'number' } }) pp:Set('v', 1, 'x') p:Set('n', 4, 'x') "
                    "p:Set('n', 5, 'x')")
         self.assertEqual(self.get(s, "heard"), [["demo.n", 4], ["demo.n", 5, 4]])
         self.assertEqual(self.get(s, "{ State:Get('mine.v'), State:Cell('demo.n'):Get(), State:Snapshot('demo').n }"), [1, 5, 5])
         self.assertEqual(len(self.get(s, "State:Changes(0, 'demo').items")), 2)
-        self.do(s, "State:Off(t) State:Lease('other', 5, 'me')")
+        self.do(s, "State:Off(t) State:Lease(mine, 'other', 5, 'me')")
         self.assertTrue(self.get(s, "q:Cell('n'):Wanted()"))
+        self.assertTrue(self.get(s, "S.leases['ext:mine:me|other'] ~= nil"))        # the lease is the extension's own
         self.assertIn("ext is an extension", self.get(s, "fails(State.Provide, State, {}, 'x', { shape = {} })"))
-        # what the core does not have yet is not there; once it has it, the facade forwards
-        if not self.get(s, "S.Wait ~= nil"):
-            self.assertIsNone(self.get(s, "State.Wait"))
-            self.do(s, "function S:Wait(cond, seconds) return 'waited', self == S, cond, seconds end")
-        self.assertTrue(self.get(s, "type(State.Wait) == 'function'"))
-        if self.get(s, "S.Waits == nil"):                                           # the stand-in above
-            self.assertEqual(self.get(s, "{ State:Wait('c', 3) }"), ["waited", True, "c", 3])
-        else:                                                                        # K2's: met as things are
-            self.assertTrue(self.get(s, "select(2, State:Wait({ 'demo.n', eq = 5 }, 3))"))
-            self.assertTrue(self.get(s, "type(State.Watch) == 'function' and type(State.Unwait) == 'function'"))
+        # what subscribes takes the extension first (whose it is: tests/test_state_review.py)
+        for call in ("State.On, State, 'demo', function() end", "State.Lease, State, 'other', 5",
+                     "State.Wait, State, { 'demo.n', eq = 5 }, 3", "State.Watch, State, { 'demo.n', eq = 5 }, function() end",
+                     "State.Tick, State, 'demo.x', 1, function() end"):
+            self.assertIn("ext is the extension that subscribes", self.get(s, f"fails({call})"), call)
+        self.assertTrue(self.get(s, "select(2, State:Wait(mine, { 'demo.n', eq = 5 }, 3))"))   # met as things are
+        self.assertTrue(self.get(s, "select(2, State:Watch(mine, { 'demo.n', eq = 5 }, function() end))"))
+        self.assertFalse(self.get(s, "State:Unwait(999)"))
         self.assertIsNone(self.get(s, "State.Flush"))                                # the tree's insides are not handed out
 
 

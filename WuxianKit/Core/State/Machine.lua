@@ -1069,8 +1069,9 @@ function M.Off(def)
 	M.Clear(def, "off")
 end
 
-ns.OnChange(function(what, ext)
-	if what ~= "extension" or type(ext) ~= "table" or ext.active then return end
+-- (told before the extension's branches are emptied, S.OnOff: a when of its machine that reads its own branch does
+-- not come true by the values going)
+S.OnOff(function(ext)
 	for _, id in ipairs(M.order) do
 		local def = M.defs[id]
 		if def.ext == ext then

@@ -360,30 +360,69 @@ end)
 ------------------------------------------------------------------------------------------------------------------------
 -- the preview modules: shells over the core's own interfaces. A facade forwards and renames, no more
 
--- state: the state tree (State/Tree.lua) as its users will write it once it is public (WuxianKit:State then). Called
--- with a colon: State:Get(path). Wait, Unwait and Watch (State/Wait.lua) are there once the core has them: nil before
-local LATER = { Wait = true, Unwait = true, Watch = true }
-
+-- state: the state tree (State/Tree.lua, State/Wait.lua) as its users will write it once it is public
+-- (WuxianKit:State then). Called with a colon: State:Get(path).
+-- What subscribes takes the extension first, as Provide does: State:On(ext, prefix, fn, opts), State:Tick(ext, path,
+-- seconds, fn), State:Lease(ext, prefix, seconds, who), State:Wait(ext, cond, seconds, fn, opts), State:Watch(ext,
+-- cond, fn, opts); the rest is S's (the answers too). What it took is the extension's (S.Own, Tree.lua), as its game
+-- events and timers are: on a hot reload the first of a run takes the place of the earlier runs' (On: of that prefix;
+-- Tick: of that path; Lease: of that prefix; Wait, Watch: of all the waits, all the watches), and all of it is given
+-- back when the extension goes off: the callbacks no longer run, the branches are no longer wanted for it. It is not
+-- taken again when the extension is back on: what must be there whenever it is on is subscribed in its setup. While
+-- the player has the extension switched off these answer nil and subscribe nothing. A lease's who is the extension's
+-- own ("ext:<id>", ":<who>" after it when given): two extensions never share one. State:Off(token) and
+-- State:Unwait(id) end one before that
 function Lab.StateFacade(S)
 	local F = { NONE = S.NONE }
+	-- whether ext may subscribe now (an error when it is no extension)
+	local function Owns(ext, what)
+		if getmetatable(ext) ~= ns.Extension then
+			error(("State:%s: ext is the extension that subscribes (what it takes is given back when it goes off)")
+				:format(what), 3)
+		end
+		return ext.active or ns.IsOn(ext.id)
+	end
 	function F:Get(path) return S:Get(path) end
 	function F:Cell(path) return S:Cell(path) end
 	function F:Snapshot(prefix, depth) return S:Snapshot(prefix, depth) end
 	function F:Changes(since, prefixes) return S:Changes(since, prefixes) end
-	function F:On(prefix, fn, opts) return S:On(prefix, fn, opts) end
-	function F:Tick(path, seconds, fn) return S:Tick(path, seconds, fn) end
+	function F:On(ext, prefix, fn, opts)
+		if not Owns(ext, "On(ext, prefix, fn, opts)") then return nil end
+		local token = S:On(prefix, fn, opts)
+		S.Own(ext, "on:" .. prefix, token)
+		return token
+	end
+	function F:Tick(ext, path, seconds, fn)
+		if not Owns(ext, "Tick(ext, path, seconds, fn)") then return nil end
+		local token = S:Tick(path, seconds, fn)
+		S.Own(ext, "tick:" .. path, token)
+		return token
+	end
 	function F:Off(token) return S:Off(token) end
-	function F:Lease(prefix, seconds, who) return S:Lease(prefix, seconds, who) end
+	function F:Lease(ext, prefix, seconds, who)
+		if not Owns(ext, "Lease(ext, prefix, seconds, who)") then return nil end
+		local seq, token = S:Lease(prefix, seconds, "ext:" .. ext.id .. (who ~= nil and (":" .. ns.Text(who)) or ""))
+		if token then S.Own(ext, "lease:" .. prefix, token) end
+		return seq, token
+	end
+	function F:Wait(ext, cond, seconds, fn, opts)
+		if not Owns(ext, "Wait(ext, cond, seconds, fn, opts)") then return nil end
+		local id, ended, result = S:Wait(cond, seconds, fn, opts)
+		if not ended then S.Own(ext, "wait", nil, id) end
+		return id, ended, result
+	end
+	function F:Unwait(id) return S:Unwait(id) end
+	function F:Watch(ext, cond, fn, opts)
+		if not Owns(ext, "Watch(ext, cond, fn, opts)") then return nil end
+		local token, holds = S:Watch(cond, fn, opts)
+		S.Own(ext, "watch", token)
+		return token, holds
+	end
 	function F:Provide(ext, prefix, spec)
 		if getmetatable(ext) ~= ns.Extension then error("State:Provide(ext, prefix, spec): ext is an extension", 2) end
 		return ext:Provide(prefix, spec)
 	end
-	return setmetatable(F, { __index = function(t, k)
-		if not (LATER[k] and type(S[k]) == "function") then return nil end
-		local fn = function(_, ...) return S[k](S, ...) end
-		rawset(t, k, fn)
-		return fn
-	end })
+	return F
 end
 
 Lab.Module("state", {
