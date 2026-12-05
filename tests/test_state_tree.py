@@ -96,7 +96,7 @@ class StateTree(unittest.TestCase):
             else:
                 self.assertFalse(err, call)
         self.assertIn("lies over extension other's sm", self.get(s, "fails(function() demo:Provide('sm.demo.x', { shape = {} }) end)"))
-        self.assertEqual(self.get(s, "S.providerOrder"), ["demo", "sm"])
+        self.assertEqual(self.get(s, "S.providerOrder"), ["ui", "demo", "sm"])     # (ui: 界面指引's)
         self.do(s, "other:Provide('sm', nil)")                                      # taken back: free again
         self.assertFalse(self.get(s, "fails(function() demo:Provide('sm.demo', { shape = {} }) end)"))
 
