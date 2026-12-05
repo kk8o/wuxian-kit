@@ -242,7 +242,17 @@ local function TopicNames(list)
 	return table.concat(names, L.SEP)
 end
 
-game:Source("game", { title = L"TITLE", values = TOPICS,
+-- topic -> its kinds (what game:<kind> takes), from KINDS
+local function TopicKinds()
+	local out = {}
+	for kind, topic in pairs(KINDS) do
+		out[topic] = out[topic] or {}
+		table.insert(out[topic], kind)
+	end
+	return out
+end
+
+game:Source("game", { title = L"TITLE", values = TOPICS, kinds = TopicKinds,
 	doc = "game:<topic> (combat: fights, danger, kills (those of a second as one, with count; streak: the kills within 30 s, these too), deaths, big "
 		.. "cooldowns, notable targets; aura: buffs from other players, dispellable debuffs, out of combat; growth: xp "
 		.. "marks, levels, talents, new spells; quest: accepted, objective done, ready, turned in; travel: zones, flights, "

@@ -644,6 +644,9 @@ function ns.Commands() return commands end
 -- again when told). ext:Source(name, nil) takes it back (source.gone). spec:
 --   title, doc         doc: what <name>:<what> hears and what an item is (kit.app.declare's doc and the manifest show it)
 --   values             the known values of what (a list, or a function that gives one), for the docs
+--   kinds              optional: the names <name>:<what> takes besides values, under the value that covers each
+--                      (value -> list of names, or a function that gives that), for the manifest: 无限工坊 checks a hear
+--                      entry and finds what covers it there (game: topic -> its kinds, combat -> combat.start ...)
 --   check(what)        nil when <name>:<what> is an entry it takes, else why not (in the agent's words)
 --   covers(a, b)       whether <name>:a hears all that <name>:b does (chat:* covers chat:guild): an app hears b once
 --   on(self, what, fn) -> token   subscribes: fn(item) for each item heard, a new table each time (an app writes its
@@ -718,14 +721,40 @@ function ns.SourceValues(source)
 	return #out > 0 and out or nil
 end
 
--- an extension's sources as the manifest lists them: [{ name, title, doc, values? }]
+-- a source's kinds: value -> its names (strings, sorted), each value one of its values; or nil
+function ns.SourceKinds(source)
+	local v = source.spec.kinds
+	if type(v) == "function" then
+		local ok, got = pcall(v)
+		v = ok and got or nil
+	end
+	if type(v) ~= "table" then return nil end
+	local known = {}
+	for _, x in ipairs(ns.SourceValues(source) or {}) do known[x] = true end
+	local out, any = {}, false
+	for value, names in pairs(v) do
+		if type(value) == "string" and known[value] and type(names) == "table" then
+			local list = {}
+			for _, n in ipairs(names) do
+				if type(n) == "string" and n ~= "" then list[#list + 1] = n end
+			end
+			if #list > 0 then
+				table.sort(list)
+				out[value], any = list, true
+			end
+		end
+	end
+	return any and out or nil
+end
+
+-- an extension's sources as the manifest lists them: [{ name, title, doc, values?, kinds? }]
 function ns.SourceList(ext)
 	local out = {}
 	for _, name in ipairs(ext.sourceOrder) do
 		local s = sources[name]
 		if s and s.ext == ext then
 			out[#out + 1] = { name = name, title = ns.T(s.spec.title) or name, doc = ns.Text(ns.T(s.spec.doc) or ""),
-				values = ns.SourceValues(s) }
+				values = ns.SourceValues(s), kinds = ns.SourceKinds(s) }
 		end
 	end
 	return out

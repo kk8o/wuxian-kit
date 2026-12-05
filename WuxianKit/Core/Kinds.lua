@@ -326,7 +326,7 @@ local function Lists(entry, ext)
 		entry.events[#entry.events + 1] = { topic = v.topic, doc = v.doc, data = v.data,
 			quiet = v.forward and true or nil }
 	end
-	entry.sources = ns.SourceList(ext)                           -- [{ name, title, doc, values? }]
+	entry.sources = ns.SourceList(ext)                           -- [{ name, title, doc, values?, kinds? }]
 	entry.facets = ns.FacetList(ext)                             -- [{ name, title, doc, fields? }]
 	return entry
 end
@@ -345,7 +345,8 @@ local function Part(e)
 	end
 	for _, v in ipairs(e.events or {}) do parts[#parts + 1] = table.concat({ v.topic, v.doc, Specs(v.data) }, "\1") end
 	for _, v in ipairs(e.sources or {}) do
-		parts[#parts + 1] = table.concat({ "source", v.name, v.title or "", v.doc, table.concat(v.values or {}, ",") }, "\1")
+		parts[#parts + 1] = table.concat({ "source", v.name, v.title or "", v.doc, table.concat(v.values or {}, ","),
+			Flat(v.kinds) }, "\1")
 	end
 	for _, v in ipairs(e.facets or {}) do
 		parts[#parts + 1] = table.concat({ "facet", v.name, v.title or "", v.doc, Specs(v.fields) }, "\1")

@@ -2,9 +2,10 @@
 game:*), WuxianKit.Game:On / Off, the guild topic, and laziness (a topic's events are registered only while something
 hears it). The detectors of the other topics are in test_game_combat.py and test_game_progress.py, the facet today in
 test_game_today.py; GameTest here drives them all, through a temporary app (kit.app.open's temp) named probe."""
+import re
 import unittest
 
-from kitmock import Session, lupa, py
+from kitmock import KIT_DIR, Session, lupa, py
 
 
 class Game:
@@ -141,6 +142,39 @@ class Source(GameTest):
         [m] = g.moments()                                                        # once, though two entries match
         self.assertEqual(m["kind"], "quest.turnin")
         self.assertNotIn("me", m)                                                # the player is the facet me now
+
+    def test_the_manifest_lists_each_topics_kinds(self):
+        """extensions[game].sources[game].kinds: topic -> the kinds game:<kind> takes, as Game.KINDS has them, and each
+        kind one the detectors send (and none they send left out)"""
+        g = self.game()
+        m = py(g.lua.eval(b"WuxianKit:Manifest()"))
+        [ext] = [e for e in m["extensions"] if e["id"] == "game"]
+        [src] = [s for s in ext["sources"] if s["name"] == "game"]
+        kinds = src["kinds"]
+        self.assertEqual(sorted(kinds), sorted(src["values"]))
+        self.assertIn("combat.start", kinds["combat"])
+        self.assertIn("spell.new", kinds["growth"])
+        for topic, names in kinds.items():
+            self.assertEqual(names, sorted(names), topic)
+        table = py(g.lua.eval(b"WuxianKit.Game.KINDS"))
+        self.assertEqual({k: t for t, names in kinds.items() for k in names}, table)
+        folder = KIT_DIR / "Extensions" / "Game"
+        code = "\n".join((folder / f).read_text(encoding="utf-8") for f in
+                         ("Combat.lua", "Growth.lua", "Quest.lua", "Travel.lua", "Guild.lua"))
+        sent = set(re.findall(r'(?:Send|Moment)\("([a-z_.]+)"', code))
+        self.assertTrue(sent)
+        self.assertLessEqual(sent, set(table))                                  # none sent that is not listed
+        for kind in table:                                                      # none listed that is never sent
+            self.assertIn(f'"{kind}"', code, kind)
+        for other in ext, *[e for e in m["extensions"] if e["id"] != "game"]:  # no other source has kinds
+            for s in other.get("sources") or []:
+                if s["name"] != "game":
+                    self.assertNotIn("kinds", s, s["name"])
+        before = g.lua.eval(b"WuxianKit:Manifest().revision")                  # the revision counts them
+        g.lua.execute(b"WuxianKit.Game.KINDS['loot'] = 'combat'")
+        g.s.ns.Changed(b"source", g.s.ns.sources[b"game"])
+        self.assertNotEqual(g.lua.eval(b"WuxianKit:Manifest().revision"), before)
+        g.lua.execute(b"WuxianKit.Game.KINDS['loot'] = nil")
 
     def test_bad_topics_are_refused(self):
         g = self.game()
