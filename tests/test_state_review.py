@@ -493,9 +493,9 @@ class S5Feed(unittest.TestCase):
     """the bridge of the UI guide (Extensions/Guide/StateFeed.lua): it compares before it copies, and lingers before it
     stops"""
 
-    def start(self):
+    def start(self, lab=()):
         import test_state_feed as tsf
-        s = Session(self)
+        s = Session(self, lab=lab)
         s.lua.execute(tsf.SETUP)
         s.lua.execute(tsf.HELPERS, s.ns)
         s.login()
@@ -593,6 +593,22 @@ class S5Feed(unittest.TestCase):
         self.assertEqual(self.get(s, "{ T.changes.records, S:Get('ui.window.LooseFrame.open') == nil }"), [0, True])
         self.do(s, "log = {} hear('ui') LooseFrame:Show()")
         self.assertEqual(len([r for r in self.take(s) if r[0] == "window.LooseFrame.open"]), 1)   # fed once, by the new run
+
+    def test_a_read_from_outside_at_rest_is_right_and_leaves_no_cell(self):
+        s = self.start(lab=("state",))
+        self.do(s, """
+            function get(path) return WuxianKit:Call("lab.state.get", { path = path }) end
+            function count() local n, st = 0, 0 for _ in pairs(S.cells) do n = n + 1 end for _ in pairs(S.stales) do st = st + 1 end return n, st end
+            S:Get("ui.popup")                                -- (a read at rest: the windows that are open have their cells)
+            n0, st0 = count()
+            SpecialFrame:Show()                              -- opened at rest, never named before
+        """)
+        self.assertEqual(self.get(s, "T.changes.records"), 0)
+        self.assertEqual(self.get(s, "get('ui.window.SpecialFrame.open')"), {"value": True, "seq": self.get(s, "S.seq")})
+        s.run(0.1)
+        self.do(s, "n1, st1 = count() for i = 1, 300 do if get('ui.window.NoSuch' .. i .. '.open').none ~= true then error('none') end end "
+                   "n2, st2 = count()")
+        self.assertEqual(self.get(s, "{ n2 - n1, st2 - st1, T.changes.records }"), [0, 0, 0])
 
     def test_a_secret_value_is_judged_before_anything_is_asked_of_it(self):
         s = self.start()
@@ -695,6 +711,134 @@ class Smaller(Base):
             say(S:Get("sm.demo.mo.phase"), Mo.cur.phase, Mo.cur.detail)
         """)
         self.assertEqual(self.said(s), ["exit", "nil cancelled extension"])
+
+    def test_1_a_secret_value_is_asked_first(self):
+        s = self.start()
+        self.do(s, """
+            S:Hold("sm", "test")
+            Mz = demo:Machine("mz", { initial = "a", states = { a = { on = {
+                pub = function(m) m:Publish("hp", "<secret>120") m:Publish("gone", "<secret>1") m:Publish("gone", nil) end,
+                fin = function(m) m:Done("<secret>result", "<secret>detail") end } } } })
+            run = Mz:Start()
+            Mz:Post(run, "pub")
+            say(S:Get("sm.demo.mz.pub.hp").secret, S:Get("sm.demo.mz.pub.gone"))
+            Mz:Cancel(run, "<secret>why")                    -- a secret detail is none
+            say(S:Get("sm.demo.mz.phase"), S:Get("sm.demo.mz.end").detail)
+            run = Mz:Start()
+            Mz:Post(run, "fin")
+            local e = S:Get("sm.demo.mz.end")
+            say(e.reason, e.result.secret, e.detail.secret)
+            say(M.Detail({ data = { detail = "<secret>x" } }), M.Detail({ data = "plain" }), M.Detail({ data = { detail = "in" } }))
+            say(fails(Cond.Compile, { "demo.n", eq = "<secret>5" }))
+        """)
+        got = self.said(s)
+        self.assertEqual(got[:4], ["true nil", "cancelled nil", "done true true", "nil plain in"])
+        self.assertIn("eq is plain data (strings, numbers, true or false, tables of them), not a secret value", got[4])
+
+    def test_2_a_read_from_outside_leaves_no_cell(self):
+        s = self.start(lab=("state",))
+        self.do(s, """
+            function get(path) return WuxianKit:Call("lab.state.get", { path = path }) end
+            function stales() local n = 0 for _ in pairs(S.stales) do n = n + 1 end return n end
+            before, stale = cells(), stales()
+            for i = 1, 1000 do
+                local a = get("demo.w.Frame" .. i .. ".open")
+                if a.none ~= true or a.value ~= nil then error("no value expected") end
+            end
+            say(cells() - before, stales() - stale)
+            say(NS.StateOut.Top("demo.w.Other.open.inside"), NS.StateOut.Top("demo.w"), (S:Snapshot("demo.w.Snap.open")),
+                S:Shape("demo.w.Shape.open").cell, cells() - before)
+            say(fails(get, "demo.nope"), fails(get, "elsewhere.x"))
+            p:Set("w.Real.open", true, "x")
+            say(get("demo.w.Real.open").value, get("demo.t.a.b").none)
+            say(S:Get("demo.w.Game.open"), cells() - before)             -- (in the game a reader's cell is kept, as before)
+        """)
+        self.assertEqual(self.said(s), [
+            "0 0", "demo.w.Other.open demo.w nil demo.w.Shape.open 0",
+            "demo.nope is not in the shape of the state branch demo no state branch holds elsewhere.x",
+            "true true", "nil 2"])
+        # a provider that hears of cells a reader names (its read) may give one a value: asked, kept only with a value
+        self.do(s, """
+            world = { Mail = true }
+            mine = WuxianKit:Extension("mine", { title = "Mine" })
+        """)
+        s.run(0.1)
+        self.do(s, """
+            asked = 0
+            q = mine:Provide("mine", { shape = { ["w.*.open"] = "boolean" },
+                read = function(ext, cell)
+                    asked = asked + 1
+                    local name = cell.sub:match("^w%.(.+)%.open$")
+                    cell:Stale(function() return world[name] end, "read")
+                end })
+            before = cells()
+            for i = 1, 200 do get("mine.w.Frame" .. i .. ".open") end
+            say(asked, cells() - before, stales() - stale)
+            say(get("mine.w.Mail.open").value, cells() - before)
+        """)
+        self.assertEqual(self.said(s), ["200 0 0", "true 1"])
+
+    def test_3_a_write_before_the_extension_is_on_is_said_once(self):
+        s = self.start()
+        self.do(s, """
+            lines("state")
+            early = WuxianKit:Extension("early", { title = "Early" })    -- another addon's: on a frame later
+            q = early:Provide("early", { shape = { n = "number", msg = "note" } })
+            E = early:Machine("m", { initial = "a", states = { a = {} } })
+            say(early.active, q:Set("n", 1, "init"), q:Note("msg", {}, "x"), q:Patch({ n = 2 }, "x"), E:Start())
+            say(#NS.LogLines("state"), NS.LogLines("state")[1].text)
+            say(unpack(lines("sm")))
+        """)
+        got = self.said(s)
+        self.assertEqual(got[0], "nil false false 0 nil off")
+        self.assertTrue(got[1].startswith("1 state: a write to the branch early was not taken: its extension early is not on yet"), got[1])
+        self.assertEqual(got[2], "early early.m#nil")
+        s.run(0.1)
+        self.do(s, "lines('state') say(early.active, q:Set('n', 3, 'x'), S:Get('early.n'), E:Start())")
+        self.assertEqual(self.said(s), ["true true 3 1"])
+        # switched off by the player: not on by intent, nothing is said
+        self.do(s, "NS.Switch('early', false) lines('state') q.early, E.early = nil, nil "
+                   "say(q:Set('n', 4, 'x'), E:Start(), #NS.LogLines('state'), #NS.LogLines('sm'))")
+        self.assertEqual(self.said(s), ["false nil 0 0"])
+
+    def test_7_those_who_wait_for_a_run_that_never_begins_are_told(self):
+        s = self.start()
+        self.do(s, """
+            K = demo:Machine("k", { initial = "x", states = { x = { on = { fin = { done = true } } } } })
+            P = demo:Machine("par", { initial = "x", states = { x = {
+                enter = function(m)
+                    m:Fail("timeout")                       -- the parent's end comes first: the child never begins
+                    local run = m:Start("demo.k")
+                    say("wait", K:Wait(run, function(info) say("told", info.run, info.phase, info.reason, info.detail) end))
+                end } } })
+            P:Start()
+            say(S:Get("sm.demo.par.phase"), S:Get("sm.demo.k.phase"), K.starting, K:Wait(1, print))
+        """)
+        self.assertEqual(self.said(s), ["wait false", "told 1 cancelled cancelled parent", "failed nil nil nil no such run"])
+        # defined anew, and its extension going off, before the mailbox came to the start
+        self.do(s, """
+            M.draining = true
+            local run = K:Start()
+            K:Wait(run, function(info) say("told", info.run, info.phase, info.reason, info.detail) end)
+            K = demo:Machine("k", { initial = "x", states = { x = {} } })
+            run = K:Start()
+            K:Wait(run, function(info) say("told", info.run, info.phase, info.reason, info.detail) end)
+            M.draining = false
+            NS.Switch("demo", false)
+            M.Drain()
+        """)
+        self.assertEqual(self.said(s), ["told 2 cancelled replaced nil", "told 3 cancelled cancelled extension"])
+
+    def test_8_who_asks_for_a_module_is_looked_at_only_at_first(self):
+        s = self.start(lab=("state",))
+        self.do(s, """
+            stacks = 0
+            function debugstack() stacks = stacks + 1 return "Interface/AddOns/SomeAddon/Main.lua:5: in main chunk" end
+            for i = 1, 100 do facade = WuxianKit:Lab("state") end
+            say(facade ~= nil, stacks, #NS.LogLines("lab"))
+            debugstack = nil
+        """)
+        self.assertEqual(self.said(s), ["true 16 1"])
 
 
 if __name__ == "__main__":

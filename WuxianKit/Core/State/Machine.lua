@@ -54,7 +54,10 @@
 --   Machine:Post(run, event, data)              an event for that run (another run's is dropped)
 --   Machine:Pause(run), :Resume(run), :Cancel(run, detail)     the outer events (run not given: the current run)
 --   Machine:Wait(run, fn) -> ended              fn(info) once that run ended (at once when it has): info = { machine,
---                              run, phase, reason, detail, result }; nil, why for a run it does not know (an older one)
+--                              run, phase, reason, detail, result }; nil, why for a run it does not know (an older one).
+--                              A run that was started and never begins (its parent ended, its extension went off, the
+--                              machine was defined anew first) ends cancelled for those who wait: detail parent or
+--                              extension, or reason replaced
 --   Machine:Status() -> info or nil             the current (or last) run
 -- The run (m, what every hook gets; m.run, m.args, m.state, m.phase, m.machine; m.data is the behaviour's own table,
 -- new with each run; every other field is the runtime's):
@@ -90,7 +93,8 @@
 -- m:WaitFor(cond, seconds) (no seconds: no timeout) and m:Await(run) give way until then; the coroutine goes on
 -- through the mailbox (an event of the runtime's), never from inside a callback of the tree. Leaving the state drops
 -- the coroutine where it waits: nothing of it runs again, so what must be put back is written in exit. An error in it
--- fails the run (reason error, the message in detail; the stack goes to the core's log). Lua 5.1: a coroutine cannot
+-- fails the run (reason error, the message in detail) and is reported as a hook's is: to the error handler, with the
+-- coroutine's stack after the message (the stack goes to the core's log too). Lua 5.1: a coroutine cannot
 -- give way from inside pcall, a table.sort comparison, a gsub callback or a metamethod: the three waits raise an error
 -- there. A coroutine is about 1 KB: a state entered several times a second uses after, not an activity.
 --
@@ -102,7 +106,7 @@
 --
 -- Asking the player: a machine with confirm or args has the capability <ext>.<name>.start (a Do: a proposal, queued
 -- in combat as any; args plus restart). When it runs the run starts and the step answers { run }; undoing the
--- proposal cancels that run while it is still the current one (later: nothing). Without either it starts from Lua
+-- proposal cancels that run while it is still the current one (later: the undo fails and says the run is over). Without either it starts from Lua
 -- only. These capabilities exist while M.Open() says so (the lab module sm, once Lab.lua is there). A state with
 -- confirm proposes the step kit.sm.confirm { machine, run, state } when it is entered and stays; the outcome comes as
 -- the event confirmed, declined or expired (the state has on.confirmed); leaving the state takes the proposal back.
@@ -127,10 +131,11 @@ local Kit, S, Clock, Cond, Schema = ns.Kit, ns.State, ns.Clock, ns.Cond, ns.Sche
 local W = Kit:Words {
 	zhCN = { SM = "状态机", CONFIRM = "步骤确认", LIST = "状态机列表", STATUS = "状态机现状", PAUSE = "状态机暂停",
 		CANCEL = "状态机取消", RESUME = "状态机继续", WAIT = "状态机等待", POST = "状态机回报", RESUME_LINE = "继续：%s",
-		STEP_LINE = "%s：%s" },
+		STEP_LINE = "%s：%s", OVER = "%s 的这次运行已结束，无法撤销" },
 	enUS = { SM = "Machines", CONFIRM = "Step confirmation", LIST = "Machines", STATUS = "A machine's state",
 		PAUSE = "Pause a machine", CANCEL = "Cancel a machine", RESUME = "Resume a machine", WAIT = "Wait for a machine",
-		POST = "Report to a machine", RESUME_LINE = "Resume: %s", STEP_LINE = "%s: %s" },
+		POST = "Report to a machine", RESUME_LINE = "Resume: %s", STEP_LINE = "%s: %s",
+		OVER = "That run of %s is over: nothing to undo" },
 }
 
 local M = {
@@ -161,8 +166,9 @@ Machine.__index, Run.__index = Machine, Run
 M.Machine, M.Run = Machine, Run
 
 -- a line in the core's log (ns.Log, part "sm": { t, time, text, part, what, machine, run, stack? }): what is "dropped"
--- (an event for a run that is not, or no longer, the current one), "budget" (more events than BUDGET in one go),
--- "activity" (an activity failed: stack), "claims", "write" (the tree refused a value)
+-- (an event for a run that is not, or no longer, the current one, or of a state that was left), "budget" (more events
+-- than BUDGET in one go), "activity" (an activity failed: stack), "claims", "write" (the tree refused a value),
+-- "early" (started before its extension was on)
 function M.Debug(what, def, run, text, stack)
 	local line = ("sm %s %s#%s: %s"):format(what, def and def.id or "-", run and tostring(run) or "-", ns.Text(text))
 	ns.Log(line, "sm", { what = what, machine = def and def.id or nil, run = run, stack = stack })
@@ -340,6 +346,11 @@ function M.Plain(v, depth)
 	end
 end
 
+-- whether v does as a detail: none, or a string (a secret one too: asked first, the tree keeps the mark for it)
+function M.Words(v)
+	return S.IsSecret(v) or v == nil or type(v) == "string"
+end
+
 -- every cell of the machine gone (its extension went off)
 function M.Clear(def, by)
 	if not def.wrote then return end
@@ -364,11 +375,17 @@ function M.Hook(m, fn, e)
 	return true, a
 end
 
--- an event's detail: its data when a string, or its data's detail
+-- an event's detail: its data when a string, or its data's detail (a secret value is none: judged before anything
+-- else is asked of it)
 function M.Detail(e)
 	local d = e and e.data
-	if type(d) == "table" then d = d.detail end
-	return type(d) == "string" and d or nil
+	if S.IsSecret(d) then return nil end
+	if type(d) == "table" then
+		d = d.detail
+		if S.IsSecret(d) then return nil end
+	end
+	if type(d) == "string" then return d end
+	return nil
 end
 
 function M.Info(m)
@@ -400,7 +417,7 @@ function M.End(m, phase, reason, detail, result, by, cause, e, action)
 	for _, c in ipairs(m.children) do
 		local child, coming = c.def.cur, c.def.starting
 		if coming and coming.run == c.run then             -- (started and not begun yet: it never does)
-			coming.dead, c.def.starting = true, nil
+			M.Unborn(coming, "cancelled", "parent")
 		elseif child and child.run == c.run and not child.final then
 			M.Push({ def = c.def, run = c.run, name = "cancel", data = "parent" })
 		end
@@ -411,6 +428,22 @@ function M.End(m, phase, reason, detail, result, by, cause, e, action)
 	for _, fn in ipairs(waiters) do ns.Safe(fn, info) end
 	local parent = m.parent
 	if parent and parent.def.cur == parent and not parent.final then M.ChildEnded(parent, m, info) end
+end
+
+-- a run that was started and will not begin (its parent ended, its extension went off, its machine was defined anew
+-- before the mailbox came to it): it counts as cancelled, and those who wait for it hear so (no cell is written: it
+-- never was the machine's run)
+function M.Unborn(m, reason, detail)
+	local def = m.def
+	if def.starting == m then def.starting = nil end
+	if m.dead then return end
+	m.dead, m.final, m.phase, m.reason, m.detail = true, true, "cancelled", reason, detail
+	local info = M.Info(m)
+	local waiters = m.waiters
+	m.waiters = {}
+	for _, fn in ipairs(waiters) do ns.Safe(fn, info) end
+	local parent = m.parent
+	if parent and parent.def.cur == parent and not (parent.final or parent.ending) then M.ChildEnded(parent, m, info) end
 end
 
 function M.ChildEnded(parent, m, info)
@@ -609,8 +642,11 @@ function M.Resume(m, sc, a, b)
 		return
 	end
 	if sc.co == co then sc.co = nil end
-	local text = ns.Text(err)
-	M.Debug("activity", m.def, m.run, text, M.Stack(co))
+	local text, stack = ns.Text(err), M.Stack(co)
+	M.Debug("activity", m.def, m.run, text, stack)
+	-- as a hook's error: to the error handler too, with the coroutine's own stack (the handler's is the mailbox's)
+	local handler = geterrorhandler and geterrorhandler()
+	if handler then pcall(handler, stack ~= "" and (text .. "\n" .. stack) or text) end
 	if not m.fault then m.fault = text end
 end
 
@@ -713,8 +749,8 @@ function Run:Publish(key, value)
 	if type(key) ~= "string" or not key:match("^[%w_]+$") then
 		error("m:Publish(key, value): key is letters, digits and _", 2)
 	end
-	if value == S.NONE then value = nil end
-	local why = value ~= nil and M.Plain(value, 1)
+	local none = not S.IsSecret(value) and (value == nil or value == S.NONE)   -- (a secret value: asked first)
+	local why = not none and M.Plain(value, 1)
 	if why then error(("m:Publish(%s, value): %s"):format(key, why), 2) end
 	local def = self.def
 	if def.cur ~= self or (self.final and not self.ending) then return false end
@@ -727,16 +763,16 @@ function Run:Publish(key, value)
 		def.pubsub[key], def.pubkey[sub] = sub, key
 	end
 	def.pubs[key] = true
-	if value == nil then value = S.NONE end
+	if none then value = S.NONE end
 	M.Pend(self)[sub] = value
 	if M.now ~= self and not self.ending then M.Write(self, "publish") end   -- (else with the event's batch)
 	return true
 end
 
 function Run:Done(result, detail)
-	local why = result ~= nil and M.Plain(result, 1)
+	local why = (S.IsSecret(result) or result ~= nil) and M.Plain(result, 1)
 	if why then error("m:Done(result, detail): " .. why, 2) end
-	if detail ~= nil and type(detail) ~= "string" then error("m:Done(result, detail): detail is a string", 2) end
+	if not M.Words(detail) then error("m:Done(result, detail): detail is a string", 2) end
 	return M.Push({ def = self.def, run = self.run, int = "end", name = "done", phase = "done", reason = "done",
 		detail = detail, result = result, by = "done" })
 end
@@ -746,7 +782,7 @@ function Run:Fail(reason, detail)
 		error(("m:Fail(reason, detail): reason is one of %s (the behaviour's own words go in detail)")
 			:format(M.Keys(M.REASONS, "done")), 2)
 	end
-	if detail ~= nil and type(detail) ~= "string" then error("m:Fail(reason, detail): detail is a string", 2) end
+	if not M.Words(detail) then error("m:Fail(reason, detail): detail is a string", 2) end
 	return M.Push({ def = self.def, run = self.run, int = "end", name = "fail", phase = "failed", reason = reason,
 		detail = detail, by = "fail" })
 end
@@ -765,7 +801,14 @@ function M.Start(def, args, by, restart, parent, level)
 	if by ~= nil and type(by) ~= "string" then error("Machine:Start(args, by, restart): by is a string", level + 1) end
 	local ok, a = pcall(Schema.Check, def.schema, args)
 	if not ok then error(ns.Text(a), level + 1) end
-	if not (def.ext.active and M.kit.active) then return nil, "off" end
+	if not (def.ext.active and M.kit.active) then
+		if not def.early and not def.ext.active and ns.IsOn(def.ext.id) then    -- (not on yet: said once)
+			def.early = true
+			M.Debug("early", def, nil, "started before its extension is on (a file's body runs before it is): not "
+				.. "started; start it from the extension's setup or later")
+		end
+		return nil, "off"
+	end
 	local cur = def.cur
 	if not restart and (def.starting or (cur and not cur.final)) then return nil, "running" end
 	def.runs = def.runs + 1
@@ -1099,7 +1142,7 @@ S.OnOff(function(ext)
 	for _, id in ipairs(M.order) do
 		local def = M.defs[id]
 		if def.ext == ext then
-			if def.starting then def.starting.dead, def.starting = true, nil end
+			if def.starting then M.Unborn(def.starting, "cancelled", "extension") end
 			if def.wrote or (def.cur and not def.cur.final) then M.Push({ def = def, int = "off" }) end
 		end
 	end
@@ -1396,7 +1439,7 @@ function ns.Extension:Machine(name, spec)
 	if def then                                         -- again (a hot reload): the run of the old definition ends
 		local m = def.cur
 		if m and not m.final then M.End(m, "cancelled", "replaced", nil, nil, "reload") end
-		if def.starting then def.starting.dead, def.starting = true, nil end
+		if def.starting then M.Unborn(def.starting, "replaced") end
 		if def.beatTimer then def.beatTimer:Cancel() end
 		def.beatTimer = nil
 	else
@@ -1439,7 +1482,8 @@ function M.StartCap(def)
 		doc = ("proposes to start the machine %s%s. When the proposal runs the run starts: the step answers {run}, "
 			.. "and the proposal done says no more than that it started (how the run goes: the state tree's "
 			.. "sm.%s.phase, .state and .end). restart = true replaces a run under way (it ends cancelled, reason "
-			.. "replaced); without it a machine that runs refuses. Undoing the proposal cancels that run"):format(def.id,
+			.. "replaced); without it a machine that runs refuses. Undoing the proposal cancels that run (once the run "
+			.. "is over the undo fails)"):format(def.id,
 			spec.doc and spec.doc ~= "" and (": " .. spec.doc) or "", def.id),
 		check = function(_, a)
 			local m = def.cur
@@ -1462,7 +1506,10 @@ function M.StartCap(def)
 			local m = def.cur
 			if type(snap) == "table" and snap.epoch == S.epoch and m and m.run == snap.run and not m.final then
 				M.Push({ def = def, run = m.run, name = "cancel", data = "undone" })
+				return
 			end
+			-- over, replaced by a later run, or of a session before a reload: nothing was put back, and the undo says so
+			error(W.OVER:format(ns.T(def.spec.title) or def.id), 0)
 		end,
 	})
 	return def.cap

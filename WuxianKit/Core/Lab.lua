@@ -18,7 +18,9 @@
 --                                and for a preview host.state (ns.State) and host.machines (ns.Machines)
 --   WuxianKit:Lab(id)            the module's facade, or nil while it is off or there is no such module: its users
 --                                handle nil. An addon that asks without ## X-Wuxian-Lab naming the module in its
---                                .toc still gets it, and the core's log gets a line (once for the addon and module)
+--                                .toc still gets it, and the core's log gets a line (once for the addon and module;
+--                                who asks is looked at the first 16 times a module is asked for: take the facade
+--                                once and keep it)
 --   WuxianKit:LabInfo()          the modules, as kit.lab.list answers
 --   kit.lab.list (See)           [{ id, version, status, title, why, users, decide_by, on, pending_off, needs }]
 --   ns.Changed("lab", module)    a switch changed (on, or off: pending_off). The modules are part of the manifest
@@ -72,8 +74,8 @@ local W = Kit:Words {
 	},
 }
 
-local Lab = { W = W, modules = {}, order = {}, live = {}, facades = {}, pending = {}, callers = {}, told = {},
-	ID_MAX = 24, VERSION_DIGITS = 6 }
+local Lab = { W = W, modules = {}, order = {}, live = {}, facades = {}, pending = {}, callers = {}, told = {}, asked = {},
+	ID_MAX = 24, VERSION_DIGITS = 6, ASKS = 16 }
 ns.Lab = Lab
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -307,11 +309,17 @@ end
 
 function Kit:Lab(id)
 	if not Lab.live[id] then return nil end
-	local addon = Lab.Caller()
-	if addon and not Lab.told[addon .. "\1" .. id] then
-		Lab.told[addon .. "\1" .. id] = true               -- (asked once for the addon and module, declared or not)
-		local needs = Lab.Needs(addon)
-		if not (needs and needs[id]) then ns.Log(W.UNDECLARED:format(addon, id), "lab") end
+	-- who asks is looked at the first ASKS times a module is asked for (the call stack's text is made each time: one
+	-- who asks every frame would make garbage for nothing); an addon that first asks later than that is not logged
+	local asked = Lab.asked[id] or 0
+	if asked < Lab.ASKS then
+		Lab.asked[id] = asked + 1
+		local addon = Lab.Caller()
+		if addon and not Lab.told[addon .. "\1" .. id] then
+			Lab.told[addon .. "\1" .. id] = true           -- (asked once for the addon and module, declared or not)
+			local needs = Lab.Needs(addon)
+			if not (needs and needs[id]) then ns.Log(W.UNDECLARED:format(addon, id), "lab") end
+		end
 	end
 	return Lab.facades[id]
 end

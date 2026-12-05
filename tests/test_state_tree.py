@@ -548,7 +548,7 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.take(s, "made"), [])
         self.assertIsNone(self.get(s, "S:Get('x.r.w.Bank.open')"))
         self.assertTrue(self.get(s, "S:Shape('x.r.n') ~= nil and S:Cell('x.r.w.Shop.open') ~= nil"))
-        self.assertEqual(self.take(s, "made"), ["w.Bank.open true x", "n true x", "w.Shop.open true x"])
+        self.assertEqual(self.take(s, "made"), ["w.Bank.open true x", "w.Shop.open true x"])   # (S:Shape makes no cell)
         self.assertIsNone(self.get(s, "S:Get('x.r.zzz')"))                          # not in the shape: nothing made
         self.assertEqual(self.take(s, "made"), [])
         self.do(s, "NS.Switch('x', false) S:Get('x.r.w.Off.open')")                 # its extension off: not asked

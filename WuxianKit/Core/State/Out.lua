@@ -65,7 +65,7 @@ local Out = {
 	COPY = 16,                   -- levels of tables copied of a value handed out
 	WHO = 40,                    -- bytes of the name a caller gives itself
 	PASSIVE = { passive = true },
-	watches = {},                -- who|prefix -> { key, prefix, timer }: the leases taken here (S.leases has them too)
+	watches = {},                -- who|prefix -> { key, prefix, lease (its token), timer }: the leases taken here
 	subs = {},                   -- prefix -> { n, token }: one passive subscription for each watched prefix
 	items = {}, n = 0, last = 0, -- the records of this frame; the seq of the last one taken
 }
@@ -84,19 +84,7 @@ function Out.Known(prefix)
 	for other, p in pairs(S.providers) do
 		if other == prefix or other:find(dot, 1, true) == 1 then return nil end
 		if prefix:find(p.dot, 1, true) == 1 then
-			local from = #p.segs + 1
-			local left = #segs - from + 1
-			for _, d in ipairs(p.decls) do
-				local hit = true
-				for k = 1, math.min(d.n, left) do
-					local x = d.segs[k]
-					if x ~= "*" and x ~= segs[from + k - 1] then
-						hit = false
-						break
-					end
-				end
-				if hit then return nil end
-			end
+			if S.Under(p.decls, segs, #p.segs + 1) then return nil end
 			return ("%s is not in the shape of the state branch %s"):format(prefix, other)
 		end
 	end
@@ -119,10 +107,11 @@ function Out.List(prefixes, name)
 	return prefixes
 end
 
--- the cell a prefix lies in (its path), else the prefix: two prefixes inside one cell hear the same records
+-- the cell a prefix lies in (its path), else the prefix: two prefixes inside one cell hear the same records. (By the
+-- shapes alone: no cell is made for the asking)
 function Out.Top(prefix)
-	local node, _, kind = S.Resolve(prefix)
-	if node and kind == "cell" then return node.path end
+	local p, sub = S.Locate(prefix)
+	if p and sub then return p.dot .. sub end
 	return prefix
 end
 
@@ -205,8 +194,7 @@ end
 
 -- the watch's time is up: gone with its lease (the lease's timer is set first and for the same moment, so it has run)
 function Out.Expired(w)
-	local lease = S.leases[w.key]
-	local left = lease and lease.timer:Left()
+	local left = S:Left(w.lease)
 	if left then
 		w.timer:Restart(left)
 	else
@@ -216,8 +204,8 @@ end
 
 -- who watches prefix for seconds from now (0: no longer)
 function Out.Watch(prefix, seconds, who)
-	S:Lease(prefix, seconds, who)
-	local key = who .. "|" .. prefix                       -- (S.leases' key)
+	local _, lease = S:Lease(prefix, seconds, who)
+	local key = who .. "|" .. prefix                       -- (one watch for a caller and a prefix, as the lease)
 	local w = Out.watches[key]
 	if seconds <= 0 then
 		if w then Out.Unwatch(w) end
@@ -227,7 +215,7 @@ function Out.Watch(prefix, seconds, who)
 		w.timer:Restart(seconds)
 		return
 	end
-	w = { key = key, prefix = prefix }
+	w = { key = key, prefix = prefix, lease = lease }
 	Out.watches[key] = w
 	w.timer = Clock:After(seconds, function() Out.Expired(w) end)
 	Out.Sub(prefix, true)
@@ -268,9 +256,9 @@ function Out.Start(host)
 		run = function(_, a)
 			if (a.path == nil) == (a.prefix == nil) then error("give path (a cell) or prefix (a branch), one of them", 0) end
 			if a.path ~= nil then
-				local node, rest, kind = S.Resolve(a.path)
-				if not node then error(ns.Text(rest), 0) end
-				local value = S.Copy(S.Read(node, rest, kind), Out.COPY)
+				local found, value = S:Look(a.path)            -- (no cell is made for the asking)
+				if not found then error(ns.Text(value), 0) end
+				value = S.Copy(value, Out.COPY)
 				return { value = value, none = value == nil or nil, seq = S:Told() }
 			end
 			if a.prefix ~= "" then

@@ -37,7 +37,9 @@
 --   that are the by of the records the values go with.
 --   read: S:Get, a condition, a snapshot of one cell or anything else that looks a path up (S.Resolve) made a cell
 --   the shape declares and the provider never touched. The tree asks nobody for a value: a provider whose cells are
---   read on demand marks the new one stale here (cell:Stale), or writes it.
+--   read on demand marks the new one stale here (cell:Stale), or writes it. A cell made for a reader that keeps
+--   nothing (S:Look: a capability's answer) and left without a value is dropped again, its handle dead: the provider
+--   does not keep the handle read gave it, and asks p:Cell when it has something to write.
 --   Types: string, number, boolean, table, any, note. No cell may lie inside another. One provider for a prefix: an
 --   extension that provides a prefix again replaces its own (as a hot reload does): the old spec's off, every value of
 --   the branch gone, the cells the new shape no longer has dead, then the new spec's on; the provider and the cells it
@@ -110,6 +112,11 @@
 --   S.Resolve(path) -> node, rest, kind    kind "cell" or "signal"; rest: the segments inside the value, or nil. A
 --                               cell declared and not written yet is made (the provider's read hears of it). nil,
 --                               why when the path names neither
+--   S:Look(path) -> true, value            the same read for one who keeps nothing (a capability's answer): a cell
+--                               that is not there is not made, unless its provider has a read (which may give it a
+--                               value), and then it is not kept when it has none. nil, why when the path names neither
+--   S.Locate(path) -> p, sub, rest, decl   where the shapes say the path leads, nothing made (a signal: p, nil, rest,
+--                               the signal); nil, why
 --   S.Read(node, rest, kind)    the value there now
 --   S:Shape(path) -> { kind, type, settle?, cell, rest?, branch }   what the shape says of it; nil, why
 --   S:Count(), S:At(i) -> rec, from    the ring, 1 the oldest; S:Place(since): the place of the first record after
@@ -570,8 +577,22 @@ function S.Unsettle(cell)
 	cell.timer:Cancel()
 end
 
+-- a write that is not taken because the provider's extension is not on yet (a file's body runs before it is: a
+-- frame for another addon's extension): said once for the branch, in the core's log (part "state"). One the player
+-- switched off is not on by intent: nothing is said
+function S.Early(p)
+	if p.early or p.gone or p.ext.active or not ns.IsOn(p.ext.id) then return end
+	p.early = true
+	ns.Log(("state: a write to the branch %s was not taken: its extension %s is not on yet (a file's body runs before it "
+		.. "is; write in the extension's setup, or when the branch is wanted: the spec's on)"):format(p.prefix, p.ext.id),
+		"state", { what = "early", branch = p.prefix })
+end
+
 function S.Write(cell, value, by, cause, level)
-	if cell.dead or not cell.p.ext.active then return false end
+	if cell.dead or not cell.p.ext.active then
+		if not cell.dead then S.Early(cell.p) end
+		return false
+	end
 	local ok, v = S.Take(cell, value)
 	if not ok then error(v, level) end
 	if cell.stale then S.Fresh(cell) end
@@ -612,7 +633,10 @@ function Cell:Set(value, by, cause)
 end
 
 function Cell:Note(data, by, cause)
-	if self.dead or not self.p.ext.active then return false end
+	if self.dead or not self.p.ext.active then
+		if not self.dead then S.Early(self.p) end
+		return false
+	end
 	data = S.Guard(data)                                -- (first: a secret value is not even compared with nil)
 	if data == nil then data = true end
 	if S.audit then S.audit(self, data) end
@@ -740,10 +764,31 @@ function S.Decl(decls, segs, from, exact)
 	end
 end
 
+-- the first declaration that the segments from place `from` on name, lie above or lead into (as far as both go, they
+-- agree), or nil
+function S.Under(decls, segs, from)
+	local left = #segs - from + 1
+	for i = 1, #decls do
+		local d = decls[i]
+		local ds, hit = d.segs, true
+		for k = 1, math.min(d.n, left) do
+			local x = ds[k]
+			if x ~= "*" and x ~= segs[from + k - 1] then
+				hit = false
+				break
+			end
+		end
+		if hit then return d end
+	end
+end
+
 -- p's cell at sub (made when it is not there), or nil and why not
 function S.CellOf(p, sub)
 	local cell = p.cells[sub]
-	if cell then return cell end
+	if cell then
+		if cell.made then cell.made = nil end           -- (asked for by its provider: kept, S.Unmake)
+		return cell
+	end
 	if p.gone then return nil, ("the state branch %s was taken back"):format(p.prefix) end
 	if type(sub) ~= "string" or sub == "" then return nil, ("%s: a cell's sub-path is a string"):format(p.prefix) end
 	local path = p.dot .. sub
@@ -794,7 +839,10 @@ end
 
 function Provider:Patch(map, by, cause)
 	if type(map) ~= "table" then error("p:Patch(map, by, cause): map is { [sub] = value or S.NONE }", 2) end
-	if self.gone or not self.ext.active then return 0 end
+	if self.gone or not self.ext.active then
+		S.Early(self)
+		return 0
+	end
 	local X = S.scratch
 	local subs, cells, vals, n = X.subs, X.cells, X.vals, 0
 	S.Unscratch(0)
@@ -867,18 +915,8 @@ function Provider:Signal(sub, spec)
 	if type(spec) ~= "table" or type(spec.read) ~= "function" then
 		error("p:Signal(sub, spec): spec has read()", 2)
 	end
-	local from = #self.segs + 1
-	for _, d in ipairs(self.decls) do                   -- no cell at it, above it or inside it
-		local hit = true
-		for k = 1, math.min(d.n, #segs - from + 1) do
-			local x = d.segs[k]
-			if x ~= "*" and x ~= segs[from + k - 1] then
-				hit = false
-				break
-			end
-		end
-		if hit then error(("p:Signal(sub, spec): %s is where the shape has the cell %s"):format(path, d.key), 2) end
-	end
+	local d = S.Under(self.decls, segs, #self.segs + 1)   -- no cell at it, above it or inside it
+	if d then error(("p:Signal(sub, spec): %s is where the shape has the cell %s"):format(path, d.key), 2) end
 	local sig = { signal = true, path = path, dot = path .. ".", sub = sub, p = self, read = spec.read, spec = spec }
 	self.signals[sub], S.signals[path] = sig, sig
 	S.gen = S.gen + 1
@@ -1246,6 +1284,12 @@ function S:Off(token)
 	S.Want(x, false)
 end
 
+-- the seconds a lease (or a tick: until its next sample) has left, by its token; nil when it is no more
+function S:Left(token)
+	local x = S.tokens[token]
+	return x and x.timer and x.timer:Left() or nil
+end
+
 -- a tick's sampling stands still (on = false) or goes on; it stays subscribed all the while
 function S:Sample(token, on)
 	local x = S.tokens[token]
@@ -1302,11 +1346,10 @@ function S.Rest(segs, from)
 	return rest
 end
 
-function S.Resolve(path)
-	local cell = S.cells[path]
-	if cell then return cell, nil, "cell" end
-	local sig = S.signals[path]
-	if sig then return sig, nil, "signal" end
+-- where the shapes say a path leads, nothing made: its provider, the sub-path of the cell it names or leads into,
+-- the segments inside the value (nil: none), and that cell's declaration; a signal: the provider, nil, the segments
+-- inside its value, the signal. nil, why when the path names neither
+function S.Locate(path)
 	local segs, err = S.Segs(path)
 	if not segs or #segs == 0 then return nil, err or "a path names a cell or a signal" end
 	local p, at, prefix
@@ -1323,19 +1366,61 @@ function S.Resolve(path)
 	local sub
 	for i = at + 1, #segs do
 		sub = sub and (sub .. "." .. segs[i]) or segs[i]
-		sig = p.signals[sub]
-		if sig then return sig, S.Rest(segs, i + 1), "signal" end
+		local sig = p.signals[sub]
+		if sig then return p, nil, S.Rest(segs, i + 1), sig end
 	end
 	local d = S.Decl(p.decls, segs, at + 1, false)
 	if not d then return nil, ("%s is not in the shape of the state branch %s"):format(path, p.prefix) end
-	sub = table.concat(segs, ".", at + 1, at + d.n)
-	cell = p.cells[sub]
-	if not cell then                                    -- made by this reader: the provider hears of it (its read)
-		cell, err = S.CellOf(p, sub)
-		if not cell then return nil, err end
-		if p.spec.read and p.ext.active then ns.Safe(p.spec.read, p.ext, cell, p) end
+	return p, table.concat(segs, ".", at + 1, at + d.n), S.Rest(segs, at + d.n + 1), d
+end
+
+-- look: for a reader that keeps nothing of it (S:Look). A cell the shape declares and nobody made yet is made only
+-- for a provider that hears of such (its read: it may have a value to give), marked made; else the answer is false,
+-- rest, "cell": the path names a cell, and it has no value
+function S.Resolve(path, look)
+	local cell = S.cells[path]
+	if cell then
+		if cell.made and not look then cell.made = nil end
+		return cell, nil, "cell"
 	end
-	return cell, S.Rest(segs, at + d.n + 1), "cell"
+	local sig = S.signals[path]
+	if sig then return sig, nil, "signal" end
+	local p, sub, rest, x = S.Locate(path)
+	if not p then return nil, sub end
+	if not sub then return x, rest, "signal" end
+	cell = p.cells[sub]
+	if cell then
+		if cell.made and not look then cell.made = nil end
+		return cell, rest, "cell"
+	end
+	local hears = p.spec.read and p.ext.active
+	if look and not hears then return false, rest, "cell" end
+	local err
+	cell, err = S.CellOf(p, sub)                        -- made by this reader: the provider hears of it (its read)
+	if not cell then return nil, err end
+	if look then cell.made = true end
+	if hears then ns.Safe(p.spec.read, p.ext, cell, p) end
+	return cell, rest, "cell"
+end
+
+-- a cell made for a look has no value after it, and nobody else asked for it meanwhile (S.CellOf and S.Resolve take
+-- the mark off): it is not kept. Readers from outside that name path after path leave no cells behind
+function S.Unmake(cell)
+	cell.made = nil
+	if cell.v ~= nil or cell.pend or cell.dead then return end
+	if cell.stale then S.Fresh(cell) end
+	S.Bury(cell)
+end
+
+-- S:Look(path) -> true, value: the value at path, as S:Get reads it, for a reader that keeps nothing (a capability, a
+-- snapshot of one cell): no cell is left behind for it. nil, why when the path names neither a cell nor a signal
+function S:Look(path)
+	local node, rest, kind = S.Resolve(path, true)
+	if node == nil then return nil, rest end
+	if not node then return true, nil end
+	local v = S.Read(node, rest, kind)
+	if node.made then S.Unmake(node) end
+	return true, v
 end
 
 function S.Read(node, rest, kind)
@@ -1349,17 +1434,21 @@ function S.Read(node, rest, kind)
 		if node.stale then S.Refresh(node, true) end
 		v = node.v
 	end
-	if rest then
-		for i = 1, #rest do
-			if type(v) ~= "table" then return nil end
-			local k = rest[i]
-			local x = v[k]
-			if x == nil then                             -- (a list's place: "2")
-				local index = tonumber(k)
-				if index then x = v[index] end
-			end
-			v = x
+	if rest then return S.Into(v, rest) end
+	return v
+end
+
+-- a value inside a table: the segments one by one ("2": a list's place too)
+function S.Into(v, rest)
+	for i = 1, #rest do
+		if type(v) ~= "table" then return nil end
+		local k = rest[i]
+		local x = v[k]
+		if x == nil then
+			local index = tonumber(k)
+			if index then x = v[index] end
 		end
+		v = x
 	end
 	return v
 end
@@ -1396,11 +1485,10 @@ function Reader:Get()
 end
 
 function S:Shape(path)
-	local node, rest, kind = S.Resolve(path)
-	if not node then return nil, rest end
-	local out = { kind = kind, cell = node.path, rest = rest, branch = node.p.prefix }
-	if kind == "cell" then out.type, out.settle = node.decl.type, node.decl.settle end
-	return out
+	local p, sub, rest, x = S.Locate(path)
+	if not p then return nil, sub end
+	if not sub then return { kind = "signal", cell = x.path, rest = rest, branch = p.prefix } end
+	return { kind = "cell", cell = p.dot .. sub, rest = rest, branch = p.prefix, type = x.type, settle = x.settle }
 end
 
 -- a copy of plain data, `left` levels of tables deep; a table below that is { more = true }
@@ -1417,8 +1505,8 @@ function S:Snapshot(prefix, depth)
 	if not segs then error(("S:Snapshot(prefix, depth): %s"):format(err), 2) end
 	depth = ns.Finite(depth) and depth >= 1 and math.floor(depth) or 2 * S.DEPTH
 	if prefix ~= "" then
-		local node, rest, kind = S.Resolve(prefix)
-		if node then return S.Copy(S.Read(node, rest, kind), depth), S:Told() end
+		local found, v = S:Look(prefix)
+		if found then return S.Copy(v, depth), S:Told() end
 	end
 	local dot, stale = prefix == "" and "" or prefix .. ".", nil
 	for cell in pairs(S.stales) do

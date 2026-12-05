@@ -560,7 +560,7 @@ class Activities(Machines):
         self.assertEqual((self.take(s), self.get(s, "Clock:Count() - base"), self.lines(s)), ([], 0, []))
 
     def test_an_activity_that_fails_fails_the_run(self):
-        s = self.start()                                                            # (not the error handler's: the log's)
+        s = self.start(errors=1)                                                    # reported as a hook's error is
         self.do(s, """
             T = demo:Machine("t", { initial = "a", states = {
                 a = { exit = hook("a-"), activity = function(m)
@@ -582,6 +582,10 @@ class Activities(Machines):
         self.assertEqual((line["what"], line["machine"], line["run"]), ("activity", "demo.t", 1))
         self.assertIn("attempt to index local 't'", line["text"])
         self.assertIn("in function", line["stack"])                                 # where it failed
+        told = s.errors()[0]                                                        # the error handler: the message, then
+        first, _, stack = told.partition(chr(10))
+        self.assertIn("attempt to index local 't' (a nil value)", first)
+        self.assertIn("in function", stack)                                         # the coroutine's own stack
 
     def test_a_hook_that_fails_fails_the_run(self):
         s = self.start(errors=1)                                                    # reported, as every callback's

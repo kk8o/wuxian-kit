@@ -214,11 +214,14 @@ class Proposed(Machines):
                          ("undone", {"run": 1, "phase": "cancelled", "state": "a",
                                      "end": {"reason": "cancelled", "detail": "undone"}}))
         self.assertEqual(self.take(s), ["a+", "a-"])
-        # a run that is no longer the current one is left alone
+        # a run that is no longer the current one is left alone, and the undo says it did nothing
         self.do(s, "pr = call({ route = 'north' }) NS.Act('run', pr.id) D:Post(2, 'fin') D:Start({ route = 'mine' })")
-        self.assertTrue(self.get(s, "NS.Act('undo', pr.id)"))
+        self.assertEqual(self.get(s, "{ NS.Act('undo', pr.id) }"), [False, "That run of Drive is over: nothing to undo"])
         self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('drive').run"), self.get(s, "cells('drive').phase")),
-                         ("undone", 3, "running"))
+                         ("done", 3, "running"))
+        self.assertIn("That run of Drive is over: nothing to undo", s.chat())
+        self.do(s, "D:Post(3, 'fin')")                                              # over, and no other run since: the same
+        self.assertEqual(self.get(s, "{ NS.Act('undo', pr.id) }"), [False, "That run of Drive is over: nothing to undo"])
 
     def test_in_combat_the_start_waits(self):
         s = self.start()

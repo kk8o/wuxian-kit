@@ -72,6 +72,7 @@ end
 
 -- nil when v is plain data (strings, numbers, booleans, tables of them), else what it is
 function Cond.Plain(v, depth)
+	if S.IsSecret(v) then return "a secret value" end   -- (first: nothing else is asked of one)
 	local t = type(v)
 	if t == "string" or t == "number" or t == "boolean" then return end
 	if t ~= "table" then return "a " .. t end
@@ -83,20 +84,7 @@ function Cond.Plain(v, depth)
 	end
 end
 
--- a value inside a table: the segments one by one ("2": a list's place too)
-function Cond.Into(v, rest)
-	for i = 1, #rest do
-		if type(v) ~= "table" then return nil end
-		local k = rest[i]
-		local x = v[k]
-		if x == nil then
-			local index = tonumber(k)
-			if index then x = v[index] end
-		end
-		v = x
-	end
-	return v
-end
+Cond.Into = S.Into                                  -- a value inside a table: the segments one by one
 
 function Cond.Eq(a, b)
 	if a == b then return true end
