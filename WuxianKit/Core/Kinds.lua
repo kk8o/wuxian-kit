@@ -68,14 +68,17 @@ function Extension:Point(name, spec) return Declare(self, "point", name, spec) e
 function Extension:Say(name, spec) return Declare(self, "say", name, spec) end
 function Extension:Do(name, spec) return Declare(self, "do", name, spec) end
 
--- the scope a step falls under: the extension's scope its spec names, else the capability's own id
+-- the scope a step falls under: the extension's scope its spec names, else the capability's own id. A scope function
+-- of the core's own (the extension kit) may answer a second value, the extension whose scope it is: a step the core
+-- proposes for an extension (a machine's state that asks, kit.sm.confirm) falls under that extension's category
 function ns.ScopeOf(cap, args)
-	local s = cap.spec.scope
+	local s, owner = cap.spec.scope, nil
 	if type(s) == "function" then
-		local ok, v = pcall(s, cap.ext, args)
+		local ok, v, whose = pcall(s, cap.ext, args)
 		s = ok and v or nil
+		if ok and cap.ext.id == "kit" and getmetatable(whose) == ns.Extension then owner = whose end
 	end
-	if type(s) == "string" and s ~= "" then return cap.ext.id .. "." .. s end
+	if type(s) == "string" and s ~= "" then return (owner or cap.ext).id .. "." .. s end
 	return cap.id
 end
 

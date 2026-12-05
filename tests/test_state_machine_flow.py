@@ -154,6 +154,7 @@ class Children(Machines):
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Proposed(Machines):
+    lab = ("state", "sm")                                  # (the start capabilities are the lab module sm's)
     DRIVE = """
         D = demo:Machine("drive", { title = "Drive", doc = "walks a route", args = { route = "string" },
             confirm = { title = "Walk the route", category = "move" },
@@ -255,7 +256,7 @@ class Proposed(Machines):
         step = pr["steps"][0]
         self.assertEqual((pr["title"], pr["source"], step["cap"], step["args"], step["scope"], step["preview"][0]),
                          ("Buy it", "addon:demo", "kit.sm.confirm", {"machine": "demo.buy", "run": 1, "state": "ask"},
-                          "kit.sm.demo.spend", "Buying: Buy it"))
+                          "demo.spend", "Buying: Buy it"))             # the extension's own category
         self.assertEqual((self.get(s, "cells('buy').state"), self.take(s)), ("ask", ["ask+"]))   # it stays in the state
         self.do(s, "id = open().id NS.Act('run', id)")
         self.assertEqual((self.get(s, "state(id)"), self.get(s, "cells('buy').state"), self.take(s)),
@@ -289,11 +290,49 @@ class Proposed(Machines):
         # only a run that waits in that state can be confirmed
         self.assertEqual(self.get(s, "WuxianKit:Check('kit.sm.confirm', { machine = 'demo.buy', run = 5, state = 'ask3' })"),
                          "demo.buy is not waiting for this confirmation (run 5, state ask3)")
-        # its category pre-approved (kit.sm.<ext>.<category>): confirmed as it is entered
+        # no category: a scope of the step's own that nobody can tick (kit.sm.<ext>.<name>)
+        self.do(s, "B:Start() B:Post(6, 'maybe')")
+        self.assertEqual(self.get(s, "open().steps[1].scope"), "kit.sm.demo.buy")
+        self.do(s, "B:Cancel()")
+        # its category pre-approved (the extension's, <ext>.<category>): confirmed as it is entered
         self.take(s)
-        self.do(s, "NS.Act('grant', 'kit.sm.demo.spend', true) B:Start() B:Post(6, 'found')")
+        self.do(s, "NS.Act('grant', 'demo.spend', true) B:Start() B:Post(7, 'found')")
         self.assertEqual((self.get(s, "cells('buy').state"), self.take(s), self.get(s, "open()")),
                          ("pay", ["ask+", "ask-", "pay+"], None))
+
+    def test_one_category_for_the_start_and_the_way(self):
+        """a state's confirm.category is the scope the start capability has: ticked once, the player is asked neither
+        to start nor on the way"""
+        s = self.start()
+        self.do(s, """
+            D = demo:Machine("trip", { title = "Trip", confirm = { title = "Go", category = "move" },
+                initial = "walk", states = {
+                    walk = { on = { gate = "ask" } },
+                    ask = { confirm = { title = "Through the gate", category = "move" }, on = { confirmed = "on" } },
+                    on = { on = { fin = { done = true } } } } })
+            function pending()
+                local n = 0
+                for _, pr in ipairs(WuxianKit:Proposals()) do
+                    if pr.state == "pending" then n = n + 1 end
+                end
+                return n
+            end
+        """)
+        self.do(s, "pr = WuxianKit:Call('demo.trip.start', {}, { source = 'agent' })")
+        self.assertEqual((self.get(s, "pr.state"), self.get(s, "pr.steps[1].scope")), ("pending", "demo.move"))
+        self.do(s, "NS.Act('run', pr.id) D:Post(1, 'gate')")
+        self.assertEqual((self.get(s, "pending()"), self.get(s, "cells('trip').state")), (1, "ask"))   # not ticked: asked
+        self.do(s, "D:Cancel() NS.Act('grant', 'demo.move', true)")                 # the player ticks Moving
+        self.do(s, "pr = WuxianKit:Call('demo.trip.start', {}, { source = 'agent' }) D:Post(2, 'gate')")
+        self.assertEqual((self.get(s, "pr.auto"), self.get(s, "pending()"), self.get(s, "cells('trip').state")),
+                         (True, 0, "on"))
+        # only the core's own capability may name another extension's category
+        self.do(s, """
+            other = WuxianKit:Extension("other", { title = "Other" })
+            cap = other:Do("ride", { title = "Ride", scope = function() return "move", demo end, apply = function() end })
+        """)
+        s.run(0.1)
+        self.assertEqual(self.get(s, "WuxianKit:Call('other.ride', {}).steps[1].scope"), "other.move")
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
@@ -355,6 +394,8 @@ class Outer(Machines):
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Replaced(Machines):
+    lab = ("state", "sm")
+
     def test_its_extension_goes_off(self):
         s = self.start()
         self.do(s, """
@@ -438,7 +479,7 @@ class Replaced(Machines):
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Gate(Machines):
     def test_the_capabilities_for_the_lab(self):
-        s = self.start()
+        s = self.start(lab=("state", "sm"))                # (declared here on an extension of the test's own)
         self.do(s, "labx = WuxianKit:Extension('labx', { title = 'Lab' })")
         s.run(0.1)
         self.do(s, """

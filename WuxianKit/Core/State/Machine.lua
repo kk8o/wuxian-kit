@@ -75,6 +75,7 @@
 -- waits its turn, and the outermost post returns when the mailbox is empty. At most M.BUDGET (200) events in one go:
 -- the rest at the next frame, with a line in the log (machines that post to each other without end would freeze the
 -- client). An event for a run that is no longer the current one, or that ended, is dropped with a line.
+-- (An every's or an after's event has no data and is one table, posted again each time: a hook does not keep it.)
 -- An event (ev: { name, data, cause, run }) goes to the state the run is in: its on, else its parent state's; none:
 -- nothing happens (declined and expired fail the run with those reasons). A transition, in this order: guard (false:
 -- nothing) -> exit, inner state first -> action -> enter, outer state first -> the batch on the tree -> the new
@@ -86,7 +87,7 @@
 -- m:WaitFor(cond, seconds) (no seconds: no timeout) and m:Await(run) give way until then; the coroutine goes on
 -- through the mailbox (an event of the runtime's), never from inside a callback of the tree. Leaving the state drops
 -- the coroutine where it waits: nothing of it runs again, so what must be put back is written in exit. An error in it
--- fails the run (reason error, the message in detail; the stack goes to the log, M.log). Lua 5.1: a coroutine cannot
+-- fails the run (reason error, the message in detail; the stack goes to the core's log). Lua 5.1: a coroutine cannot
 -- give way from inside pcall, a table.sort comparison, a gsub callback or a metamethod: the three waits raise an error
 -- there. A coroutine is about 1 KB: a state entered several times a second uses after, not an activity.
 --
@@ -102,14 +103,20 @@
 -- only. These capabilities exist while M.Open() says so (the lab module sm, once Lab.lua is there). A state with
 -- confirm proposes the step kit.sm.confirm { machine, run, state } when it is entered and stays; the outcome comes as
 -- the event confirmed, declined or expired (the state has on.confirmed); leaving the state takes the proposal back.
+-- A state's confirm.category is the machine's extension's own scope, as the start capability's is (<ext>.<category>:
+-- the player who ticked it for the start is not asked again on the way); with none the step's scope is
+-- kit.sm.<ext>.<name>, which nobody can tick: asked each time. kit.sm.confirm is not behind the lab's gate (it is
+-- declared the first time a machine with such a state is defined, and proposed by the core alone).
 --
 -- Needs, before a run begins: when (a condition), machines ({ ["<ext>.<name>"] = "done" }: that machine's phase),
 -- timeout. Not met: phase waiting, the cell waiting says what is missing ({ when = true, machines = { ids } }); the
 -- conditions are watched and the run begins by itself; timeout seconds later it fails with reason blocked. (claims is
 -- a later lab module's: taken and ignored, with a line.)
 --
--- For the lab gate (K5b): M.Declare(ext, prefix) declares list, status, pause, cancel, resume, wait and post on ext as
--- <prefix><name>; M.Open and M.Refresh gate the start capabilities; M.OnWaited(data) hears a wait capability's end.
+-- For the lab gate (the module sm: Out.Machines, State/Out.lua): M.Declare(ext, prefix) declares list, status, pause,
+-- cancel, resume, wait and post on ext as <prefix><name>; M.Open and M.Refresh gate the start capabilities;
+-- M.OnWaited(data) hears a wait capability's end.
+-- What the runtime has to say for whoever debugs goes to the core's log (ns.Log, Kit.lua) as part "sm": M.Debug.
 -- Everything hangs on tables (no pile of file-level locals: Lua 5.1 lets a function have 200 locals and 60 upvalues).
 local _, ns = ...
 local Kit, S, Clock, Cond, Schema = ns.Kit, ns.State, ns.Clock, ns.Cond, ns.Schema
@@ -126,7 +133,6 @@ local W = Kit:Words {
 local M = {
 	W = W,
 	BUDGET = 200,                -- events handled in one go; more wait for the next frame
-	LOG = 50,                    -- lines kept in M.log
 	REASONS = { done = true, blocked = true, lost = true, manual = true, preempted = true, halted = true, timeout = true,
 		cancelled = true, declined = true, expired = true, replaced = true, reload = true, error = true },
 	PHASES = { waiting = true, running = true, paused = true, done = true, failed = true, cancelled = true },
@@ -143,7 +149,6 @@ local M = {
 	CONFIRM = { title = true, category = true, preview = true, ttl = true },
 	defs = {}, order = {},       -- "<ext>.<name>" -> machine; the ids as defined
 	queue = { at = 0, n = 0 },   -- the mailbox: queue[at + 1 .. n] wait
-	log = {},                    -- the last LOG lines: { t, what, machine, run, text, stack? }
 	confirms = {},               -- proposal id -> { m, sc }: the confirmations the player has not answered
 }
 ns.Machines = M
@@ -152,18 +157,16 @@ local Machine, Run = {}, {}
 Machine.__index, Run.__index = Machine, Run
 M.Machine, M.Run = Machine, Run
 
--- a line in the log: what is "dropped" (an event for a run that is not, or no longer, the current one), "budget" (more
--- events than BUDGET in one go), "activity" (an activity failed: stack), "claims", "write" (the tree refused a value)
+-- a line in the core's log (ns.Log, part "sm": { t, time, text, part, what, machine, run, stack? }): what is "dropped"
+-- (an event for a run that is not, or no longer, the current one), "budget" (more events than BUDGET in one go),
+-- "activity" (an activity failed: stack), "claims", "write" (the tree refused a value)
 function M.Debug(what, def, run, text, stack)
 	local line = ("sm %s %s#%s: %s"):format(what, def and def.id or "-", run and tostring(run) or "-", ns.Text(text))
-	local log = M.log
-	log[#log + 1] = { t = GetTime(), what = what, machine = def and def.id or nil, run = run, text = line, stack = stack }
-	if #log > M.LOG then table.remove(log, 1) end
-	if ns.Log then ns.Log(stack and stack ~= "" and (line .. "\n" .. stack) or line) end
+	ns.Log(line, "sm", { what = what, machine = def and def.id or nil, run = run, stack = stack })
 end
 
--- whether the start capabilities exist: always until there is a lab (Lab.lua), then only when K5b says so (it replaces
--- this function, and calls M.Refresh() when the answer turns true)
+-- whether the start capabilities exist: always until there is a lab (Lab.lua), then only once the lab module sm is on
+-- (Out.Machines, State/Out.lua, replaces this function and calls M.Refresh())
 function M.Open()
 	return ns.Lab == nil
 end
@@ -405,9 +408,15 @@ function M.Enter(m, st, e)
 	if st.enter then M.Hook(m, st.enter, e) end
 end
 
--- a timer of a state's every or after came due
+-- a timer of a state's every or after came due. Its event has no data: one table for the timer and the run, posted
+-- each time (an every of 0.1 s would make ten tables a second otherwise), so a hook neither keeps nor changes it
 function M.Timed(timer)
-	M.Push({ def = timer.mdef, run = timer.mrun, name = timer.mname })
+	local e = timer.mev
+	if not e or e.run ~= timer.mrun then
+		e = { def = timer.mdef, run = timer.mrun, name = timer.mname }
+		timer.mev = e
+	end
+	M.Push(e)
 end
 
 -- the scope of a state: what runs while the run is in it. One per state, used again each time it is entered (a
@@ -1396,7 +1405,7 @@ function M.StartCap(def)
 	return def.cap
 end
 
--- the start capabilities as M.Open() says now (K5b calls it when the lab module sm goes on)
+-- the start capabilities as M.Open() says now (called when the lab module sm goes on)
 function M.Refresh()
 	for _, id in ipairs(M.order) do
 		local def = M.defs[id]
@@ -1425,11 +1434,13 @@ function M.ConfirmCap()
 		doc = "the core proposes this by itself, not an agent: a machine reached a state that asks the player before it "
 			.. "goes on ({machine, run, state}). When the proposal runs the machine gets the event confirmed; declined or "
 			.. "expired, those events. Refused unless that run waits in that state",
-		scope = function(_, a)                              -- kit.sm.<ext>.<category>, or kit.sm.<ext>.<name>
+		-- the machine's extension's own category, <ext>.<category>, as its start capability's (ns.ScopeOf takes the
+		-- extension as a second answer from the core's capabilities); with none: kit.sm.<ext>.<name>
+		scope = function(_, a)
 			local def = M.defs[a.machine]
 			local st = def and def.byPath[a.state]
 			local category = st and st.confirm and st.confirm.category
-			if def and category then return "sm." .. def.ext.id .. "." .. category end
+			if def and category then return category, def.ext end
 			return "sm." .. ns.Text(a.machine)
 		end,
 		check = function(_, a)
@@ -1490,7 +1501,7 @@ Kit:On("kit.proposal", function(_, p)
 end)
 
 ------------------------------------------------------------------------------------------------------------------------
--- the capabilities, for the lab gate to declare (K5b): M.Declare(ext, prefix) declares each on ext as <prefix><name>
+-- the capabilities, for the lab gate to declare: M.Declare(ext, prefix) declares each on ext as <prefix><name>
 
 -- the machine of that id, or an error in the agent's words
 function M.Named(id, base)
@@ -1509,6 +1520,15 @@ function M.Running(def, run)
 	return m
 end
 
+-- the machines of the extensions that are on, as the list capability answers
+function M.List()
+	local out = {}
+	for _, id in ipairs(M.order) do
+		if M.defs[id].ext.active then out[#out + 1] = M.About(M.defs[id]) end
+	end
+	return out
+end
+
 function M.About(def)
 	local spec, m = def.spec, def.cur
 	local args, accepts, states = {}, {}, {}
@@ -1523,7 +1543,8 @@ function M.About(def)
 		reason = m and m.reason or nil, detail = m and m.detail or nil }
 end
 
--- a wait capability's wait ended: K5b sets M.OnWaited(data) to tell it (the event kit.state.waited)
+-- a wait capability's wait ended: M.OnWaited(data), set by the lab module sm, tells it (the event kit.state.waited;
+-- Out.Waited adds the session's epoch)
 function M.Waited(def, run, r)
 	local data = { wait = r.id, ok = r.ok, seq = r.seq, timeout = r.timeout, machine = def.id, run = run }
 	local m = def.cur
@@ -1543,13 +1564,7 @@ function M.Caps(base)
 				.. "accepts (the events %spost takes), states, and of its current or last run: run, phase (waiting, running, "
 				.. "paused, done, failed, cancelled), state, reason, detail}]. A machine's cells are on the state tree under "
 				.. "sm.<machine>"):format(base),
-			run = function()
-				local out = {}
-				for _, id in ipairs(M.order) do
-					if M.defs[id].ext.active then out[#out + 1] = M.About(M.defs[id]) end
-				end
-				return out
-			end } },
+			run = function() return M.List() end } },
 		{ kind = "See", name = "status", spec = { title = W"STATUS", args = { machine = "string" },
 			doc = ("a machine's branch of the state tree, sm.<machine>, now: {machine, seq (the tree's last record number), "
 				.. "run, phase, state, end? {reason, detail?, result?}, waiting? {when?, machines?}, parent? {machine, run}, "
@@ -1608,7 +1623,7 @@ function M.Caps(base)
 			doc = ("waits for a machine's run to end (run not given: its current run). Ended already: answers {ended = "
 				.. "true, machine, run, phase, reason, detail?, result?} at once. Else {wait, seq}: when the run ends, or "
 				.. "timeout seconds passed (%d when not given, at most %d), the event kit.state.waited tells {wait, ok, seq, "
-				.. "timeout?, machine, run, phase?, reason?, detail?, result?} (ok false: the timeout, or another run took "
+				.. "epoch, timeout?, machine, run, phase?, reason?, detail?, result?} (ok false: the timeout, or another run took "
 				.. "its place). A hint as every event: %sstatus reads how it is. %s"):format(S.WAIT_DEFAULT, S.WAIT_MOST, base,
 				machine),
 			run = function(_, a)

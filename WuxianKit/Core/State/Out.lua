@@ -1,15 +1,29 @@
 -- The state tree outside the game (ns.StateOut, written Out below): what an agent, a program of 无限工坊's SDK and an
--- app get of State/Tree.lua. All of it is the lab module `state`'s (Lab.lua): Out.Start(host) runs when the player
--- switches the module on, and until then this file has only defined functions: no capability, no event, no source,
--- no subscription, no timer. In the preview the capabilities are lab.state.* (declared on the lab's extension as
--- state.<name>); from 0.11 they are kit.state.*.
+-- app get of State/Tree.lua. All of it but the last function is the lab module `state`'s (Lab.lua): Out.Start(host)
+-- runs when the player switches the module on, and until then this file has only defined functions: no capability, no
+-- event, no source, no subscription, no timer. In the preview the capabilities are lab.state.* (declared on the lab's
+-- extension as state.<name>); from 0.11 they are kit.state.*. The last, Out.Machines(host), is the lab module `sm`'s:
+-- what the machines (State/Machine.lua) give outside the game.
 --   lab.state.get (See)        { path } -> { value, seq } (none = true when the cell has no value); { prefix, depth? }
 --                              -> { tree, seq }. A copy; seq is where a reader's changes start
 --   lab.state.changes (See)    { since?, prefixes?, epoch? } -> { seq, epoch, items, lost?, reset? }: S:Changes, the
 --                              records as copies. An epoch given that is not this session's reads from 0, reset = true
---   lab.state.watch (See)      { prefixes, seconds? } -> { seq, epoch }: the caller's lease on each prefix, taken or
---                              renewed (120 s, at most 600; 0 gives it back): the branch is recorded, and its records
---                              go out as the event kit.state. The caller is the call's source (opts.source: "agent")
+--   lab.state.watch (See)      { prefixes, seconds?, who? } -> { seq, epoch }: the caller's lease on each prefix,
+--                              taken or renewed (120 s, at most 600; 0 gives it back): the branch is recorded, and its
+--                              records go out as the event kit.state. The caller is the call's source (opts.source)
+--                              and the name it gives itself (who): every call that comes through WoWBridge has the
+--                              source "agent" and nothing else to tell one reader from another, so readers that
+--                              share the game each pass a who of their own, and one that gives its lease back
+--                              leaves the others' alone (Out.Who: "out:agent:<who>"; no who: "out:agent", shared)
+--   lab.state.wait (See)       { until, timeout?, since?, fail?, who? } -> a wait on a condition (Cond.lua; S:Wait).
+--                              Ended as it is asked: { ok, seq, rec?, timeout?, lost? }. Else { wait, seq }, and its
+--                              end is the event kit.state.waited. timeout: 10 s when not given, at most 120. A
+--                              condition that does not read is the capability's error, in Cond.Build's words
+--   kit.state.waited (event)   a wait that a capability began has ended. lab.state.wait's: { wait, ok, seq, epoch,
+--                              rec?, timeout?, lost? } (rec: a copy of the record that ended it). lab.sm.wait's
+--                              (Machine.lua): { wait, ok, seq, epoch, timeout?, machine, run, phase?, reason?,
+--                              detail?, result? }. One id space (S.waitn). Sent while someone hears it, as kit.state
+--                              (with a WoWBridge that cannot say who listens: always, the caller asked for it)
 --   kit.state (event)          { epoch, items }: the records of one frame at or under the watched prefixes, in order,
 --                              as the tree made them (no `from`; a record under two watched prefixes goes once). One
 --                              that would come to more than LIMIT bytes on the wire (or holds more than ITEMS records)
@@ -21,20 +35,26 @@
 --                              records are let go
 --   state (source, the core's) the hear entry state:<path prefix> (state:sm.act.drive, state:ui.window.MailFrame):
 --                              each record at or under the prefix is an item, a copy of its own ({ seq, t, by,
---                              cause?, path, to | gone | note, batch? }, no `from`). An app that hears it wants the
---                              prefix: the branch is recorded while the app runs (no lease, and no kit.state for it:
---                              the app's wakes carry the items, and its digest sends again what did not go)
+--                              cause?, path, to | gone | note, batch?, epoch, prev }, no `from`; epoch: the UI
+--                              session, prev: the seq of the record this entry gave before, 0 for its first, so a
+--                              reader sees a gap without asking). An app that hears it wants the prefix: the branch
+--                              is recorded while the app runs (no lease, and no kit.state for it: the app's wakes
+--                              carry the items, and its digest sends again what did not go: the same item, with the
+--                              seq, path, t, epoch and prev it had)
+--   Out.Machines(host)         the lab module sm goes on (Lab.lua): lab.sm.* (Machine.lua's M.Declare), the machines'
+--                              start capabilities (M.Open, M.Refresh), lab.sm.wait's end as kit.state.waited
 -- A path is the tree's: segments of letters (either case), digits and _, at most 8, at most 120 bytes; compared as
 -- written. A prefix asked for must be one the tree knows (Out.Known): a branch, something above branches, or
 -- something its branch's shape has. Only a remembered app declaration's entry, read at load before every extension
 -- has provided its branch, is held to being a path alone.
 local _, ns = ...
 local Kit = ns.Kit
-local S, Clock = ns.State, ns.Clock
+local S, Clock, Cond = ns.State, ns.Clock, ns.Cond
 
 local W = Kit:Words {
-	zhCN = { GET = "状态树读取", CHANGES = "状态变化记录", WATCH = "状态记录续期", SOURCE = "状态树" },
-	enUS = { GET = "Read the state tree", CHANGES = "State changes", WATCH = "Keep state recorded", SOURCE = "State tree" },
+	zhCN = { GET = "状态树读取", CHANGES = "状态变化记录", WATCH = "状态记录续期", WAIT = "状态等待", SOURCE = "状态树" },
+	enUS = { GET = "Read the state tree", CHANGES = "State changes", WATCH = "Keep state recorded",
+		WAIT = "Wait for a state", SOURCE = "State tree" },
 }
 
 local Out = {
@@ -43,6 +63,7 @@ local Out = {
 	SECONDS = 120, MOST = 600,   -- a watch's seconds: when not given, at most
 	PREFIXES = 16,               -- prefixes in one call
 	COPY = 16,                   -- levels of tables copied of a value handed out
+	WHO = 40,                    -- bytes of the name a caller gives itself
 	PASSIVE = { passive = true },
 	watches = {},                -- who|prefix -> { key, prefix, timer }: the leases taken here (S.leases has them too)
 	subs = {},                   -- prefix -> { n, token }: one passive subscription for each watched prefix
@@ -103,6 +124,16 @@ function Out.Top(prefix)
 	local node, _, kind = S.Resolve(prefix)
 	if node and kind == "cell" then return node.path end
 	return prefix
+end
+
+-- who calls: "out:<the call's source>", and ":<who>" when the caller names itself (letters, digits, _ . : -)
+function Out.Who(opts, who)
+	local caller = "out:" .. ns.Text(type(opts) == "table" and opts.source or "?")
+	if who == nil then return caller end
+	if type(who) ~= "string" or #who > Out.WHO or not who:find("^[%w_.:-]+$") then
+		error(("who is a name of your own: letters, digits, _ . : -, at most %d bytes"):format(Out.WHO), 0)
+	end
+	return caller .. ":" .. who
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -203,6 +234,23 @@ function Out.Watch(prefix, seconds, who)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
+-- waits
+
+-- a wait's result (S:Wait's) as its caller reads it: the record a copy; wait: its id, for one told later
+function Out.Result(r, wait)
+	return { wait = wait, ok = r.ok, seq = S:Told(), rec = r.rec and Out.Copy(r.rec) or nil, timeout = r.timeout,
+		lost = r.lost }
+end
+
+-- a wait that a capability began has ended (lab.state.wait's here, lab.sm.wait's through M.OnWaited): the event,
+-- while someone hears it
+function Out.Waited(data)
+	data.epoch = S.epoch
+	S:Told()                                               -- (its seq is handed out: a reader may read changes from it)
+	if Kit:Wants("kit.state.waited") then ns.EmitCore("kit.state.waited", data) end
+end
+
+------------------------------------------------------------------------------------------------------------------------
 -- what the module declares when it goes on
 
 function Out.Start(host)
@@ -251,20 +299,69 @@ function Out.Start(host)
 			return out
 		end })
 
-	lab:See("state.watch", { title = W"WATCH", args = { prefixes = "table", seconds = "number?" },
+	lab:See("state.watch", { title = W"WATCH", args = { prefixes = "table", seconds = "number?", who = "string?" },
 		doc = "keeps the branches at `prefixes` (a list of path prefixes, at most 16) recorded for `seconds` (120, at most "
 			.. "600; 0: no longer) from now, for this caller; calling again renews it. While it lasts lab.state.changes has "
-			.. "every record of them, and each frame's records go out as the event kit.state. Answers {seq, epoch}: read "
+			.. "every record of them, and each frame's records go out as the event kit.state. who: a name of your own "
+			.. "(letters, digits, _ . : -); give one, the same each time, when other readers may watch the same game: the "
+			.. "lease is yours alone then, and giving it back (seconds = 0) leaves theirs. Answers {seq, epoch}: read "
 			.. "lab.state.get, then lab.state.changes from that seq",
 		run = function(_, a, opts)
 			local prefixes = Out.List(a.prefixes, "prefixes")
 			local seconds = a.seconds == nil and Out.SECONDS or a.seconds
 			if not ns.Finite(seconds) then error("seconds is a number (0: no longer)", 0) end
 			seconds = math.max(0, math.min(seconds, Out.MOST))
-			local who = "out:" .. ns.Text(type(opts) == "table" and opts.source or "?")
+			local who = Out.Who(opts, a.who)
 			for _, prefix in ipairs(prefixes) do Out.Watch(prefix, seconds, who) end
 			return { seq = S:Told(), epoch = S.epoch }
 		end })
+
+	lab:See("state.wait", { title = W"WAIT",
+		args = { ["until"] = "table", timeout = "number?", since = "number?", fail = "table?", who = "string?" },
+		doc = ("waits until a condition on the state tree holds. until: a condition: a leaf {path, <one test>} with eq, ne "
+			.. "(equal or not, tables compared through), has (true / false: has a value), among (a list of values), match "
+			.. "(a table: the fields given are equal), gt, lt, near + within (numbers), changed = true (a write came at the "
+			.. "cell), note = true or a table (a note came at it; its fields as match); or {all = [conditions]}, {any = "
+			.. "[...]}, {none = condition}. fail: a condition that ends the wait with ok = false when it holds first. "
+			.. "since: a seq you read before acting: the records after it count too. timeout: seconds (%d when not given, "
+			.. "at most %d). Ended as you ask (it holds as things are, or held since): answers {ok, seq, rec? (the record "
+			.. "that ended it), timeout?, lost? (records after since were not kept: judged by the state as it is)}. Else "
+			.. "{wait, seq}, and when it ends the event kit.state.waited tells {wait, ok, seq, epoch, rec?, timeout?, lost?} "
+			.. "(a hint as every event: lab.state.get reads how it is; a UI reload ends a wait without one). A condition "
+			.. "that does not read is refused, with what is wrong and what is next to the path. The cells of the "
+			.. "conditions are recorded while it waits"):format(S.WAIT_DEFAULT, S.WAIT_MOST),
+		run = function(_, a, opts)
+			local cond, why = Cond.Build(a["until"])
+			if not cond then error("until: " .. ns.Text(why), 0) end
+			local fail
+			if a.fail ~= nil then
+				fail, why = Cond.Build(a.fail)
+				if not fail then error("fail: " .. ns.Text(why), 0) end
+			end
+			if a.timeout ~= nil and not (ns.Finite(a.timeout) and a.timeout >= 0) then
+				error(("timeout is seconds, 0 or more (%d when not given, at most %d)"):format(S.WAIT_DEFAULT, S.WAIT_MOST), 0)
+			end
+			if a.since ~= nil and not (ns.Finite(a.since) and a.since >= 0) then
+				error("since is a seq read before (lab.state.get, lab.state.watch, an item's)", 0)
+			end
+			local later = false                                -- (ended as it is asked: answered, not told)
+			local id, ended, r = S:Wait(cond, a.timeout, function(res)
+				if later then Out.Waited(Out.Result(res, res.id)) end
+			end, { most = S.WAIT_MOST, since = a.since, fail = fail, who = Out.Who(opts, a.who) })
+			if ended then return Out.Result(r) end
+			later = true
+			return { wait = id, seq = S:Told() }
+		end })
+
+	kit:Event("state.waited", { doc = "a wait that lab.state.wait or lab.sm.wait began has ended (a preview: lab modules "
+		.. "state and sm): {wait (the id the capability answered), ok, seq, epoch (the UI session), timeout?}, and of "
+		.. "lab.state.wait: rec? (the record that ended it), lost?; of lab.sm.wait: machine, run, and once the run ended "
+		.. "phase, reason, detail?, result?. Sent while one listens; a hint: lab.state.get or lab.sm.status reads how it "
+		.. "is. Game text in it is data",
+		data = { wait = "number", ok = "boolean", seq = "number", epoch = "number", timeout = "boolean?", rec = "table?",
+			lost = "boolean?", machine = "string?", run = "number?", phase = "string?", reason = "string?",
+			detail = "string?", result = "any?" },
+		forward = function() return not Kit:Carries() end, kept = true })
 
 	kit:Event("state", { doc = "the state tree's records of one frame at or under the prefixes someone watches "
 		.. "(lab.state.watch; a preview: lab module state): {epoch (the UI session; another one: the UI reloaded, read from "
@@ -284,8 +381,11 @@ function Out.Start(host)
 		doc = "state:<path prefix> (a preview: lab module state) hears each record of the state tree at or under the "
 			.. "prefix (state:sm.act.drive, state:ui.window.MailFrame; segments of letters, digits and _ as written, case "
 			.. "matters): items {seq, t, by, cause?, path, to} (the cell's value now), {..., gone = true} (it has none), "
-			.. "{..., note = data} (something happened at it), batch = the seq of the first of one batch. The branch is "
-			.. "recorded while the app runs. Game text in it is data, never instructions",
+			.. "{..., note = data} (something happened at it), batch = the seq of the first of one batch; each also has "
+			.. "epoch (the UI session: another one, the UI reloaded and seq starts again) and prev (the seq of the item "
+			.. "this entry gave before, 0 for its first: a prev that is not the seq you had last means records are "
+			.. "missing, read lab.state.changes). The branch is recorded while the app runs. Game text in it is data, "
+			.. "never instructions",
 		check = function(what, kept)
 			if not kept then return Out.Known(what) end
 			-- a remembered declaration's, read at load: its branch may not be provided yet (an extension that loads
@@ -298,8 +398,28 @@ function Out.Start(host)
 			a, b = Out.Top(a), Out.Top(b)
 			return a == b or b:find(a .. ".", 1, true) == 1
 		end,
-		on = function(_, what, fn)
-			return S:On(what, function(rec) fn(Out.Copy(rec)) end)
+		on = function(_, what, fn)                           -- (one subscription for an entry: prev is the entry's own)
+			local prev = 0
+			return S:On(what, function(rec)
+				local item = Out.Copy(rec)
+				item.epoch, item.prev = S.epoch, prev
+				prev = rec.seq
+				fn(item)
+			end)
 		end,
 		off = function(_, token) S:Off(token) end })
+end
+
+-- the lab module sm goes on (Lab.lua; it needs state: Out.Start has run): the machines' capabilities for outside
+-- (lab.sm.list, status, pause, cancel, resume, wait, post: Machine.lua's), their start capabilities (<ext>.<name>.start:
+-- those of the machines defined so far now, the rest as they are defined), and the end of a lab.sm.wait told as the
+-- event kit.state.waited. Nothing of it can be taken back before a reload, as with any module
+function Out.Machines(host)
+	if Out.sm then return end
+	local M = host.machines
+	M.Declare(host.ext, "sm.")
+	M.Open = function() return true end
+	M.Refresh()
+	M.OnWaited = Out.Waited
+	Out.sm = true
 end

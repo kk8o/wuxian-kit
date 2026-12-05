@@ -49,11 +49,12 @@ function record()
 end
 -- a machine's cells now
 function cells(name) return (S:Snapshot("sm.demo." .. name)) end
--- the lines of the machines' log since the last look: what they are about
+-- the machines' lines in the core's log (ns.Log, part "sm"); lines(): since the last look, what they are about
+function smlog() return NS.LogLines("sm") end
 function lines()
 	local out = {}
-	for i, l in ipairs(M.log) do out[i] = l.what .. " " .. tostring(l.machine) .. "#" .. tostring(l.run) end
-	for i = #M.log, 1, -1 do M.log[i] = nil end
+	for i, l in ipairs(smlog()) do out[i] = l.what .. " " .. tostring(l.machine) .. "#" .. tostring(l.run) end
+	for i = #NS.logs, 1, -1 do NS.logs[i] = nil end
 	return out
 end
 -- a -go-> b -fin-> done, b -back-> a; every hook noted
@@ -71,9 +72,10 @@ end
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Machines(unittest.TestCase):
     setup = SETUP
+    lab = ()                                               # the lab modules that are on (the start capabilities: sm)
 
-    def start(self, errors=0):
-        s = Session(self)
+    def start(self, errors=0, lab=None):
+        s = Session(self, lab=self.lab if lab is None else lab)
         s.login()
         s.run(1)
         s.lua.execute(self.setup, s.ns)
@@ -347,6 +349,24 @@ class Events(Machines):
         s.run(5)
         self.assertEqual(self.take(s), [])
 
+    def test_a_timers_event_is_one_table_for_a_run(self):
+        """an every at 0.1 s would make ten tables a second: its event (no data) is the same table each time it is
+        posted, and another one for another run (one still in the mailbox must not turn into the new run's)"""
+        s = self.start()
+        self.do(s, """
+            seen = {}
+            T = demo:Machine("t", { initial = "a", states = {
+                a = { every = { steer = 0.1 }, on = { steer = function(m, ev) seen[#seen + 1] = ev end } } } })
+            T:Start()
+        """)
+        s.run(0.55)
+        self.assertEqual(self.get(s, "{ #seen, seen[1] == seen[2] and seen[2] == seen[5], seen[1].run, seen[1].name, "
+                                     "seen[1].data == nil }"), [5, True, 1, "steer", True])
+        self.do(s, "first = seen[1] seen = {} T:Start(nil, nil, true)")
+        s.run(0.25)
+        self.assertEqual(self.get(s, "{ #seen, seen[1] == seen[2], seen[1] ~= first, seen[1].run, first.run }"),
+                         [2, True, True, 2, 1])
+
     def test_when_posts_each_time_its_condition_comes_true(self):
         s = self.start()
         self.do(s, """
@@ -418,7 +438,7 @@ class Events(Machines):
             T:Post(1, "ping")
         """)
         self.assertEqual((self.get(s, "n"), self.get(s, "M.BUDGET")), (100, 200))   # 200 events, then it gives way
-        self.assertEqual(self.get(s, "M.log[1].text"), "sm budget -#-: more than 200 events in one go (machines that post "
+        self.assertEqual(self.get(s, "smlog()[1].text"), "sm budget -#-: more than 200 events in one go (machines that post "
                          "to each other?): 1 wait for the next frame")
         self.assertEqual(self.lines(s), ["budget nil#nil"])
         self.do(s, "T:Post(1, 'mark')")                                             # nothing more is handled in this frame
@@ -448,7 +468,7 @@ class Events(Machines):
         """)
         self.assertEqual(self.take(s), ["a+", "a-", "b+", "b-", "ended done", "a+"])
         self.assertEqual(self.get(s, "cells('t')"), {"run": 2, "phase": "running", "state": "a"})
-        self.assertEqual(self.get(s, "(function() local out = {} for i, l in ipairs(M.log) do out[i] = l.text end return out end)()"),
+        self.assertEqual(self.get(s, "(function() local out = {} for i, l in ipairs(smlog()) do out[i] = l.text end return out end)()"),
                          ["sm dropped demo.t#1: the event back: the run has ended",
                           "sm dropped demo.t#1: the event go: the current run is 2",
                           "sm dropped demo.t#3: the event go: the current run is 2"])
@@ -556,7 +576,7 @@ class Activities(Machines):
         self.assertEqual((self.get(s, "cells('t').phase"), end["reason"], self.take(s)), ("failed", "error", ["a-"]))
         self.assertIn("attempt to index local 't' (a nil value)", end["detail"])
         self.assertEqual(self.get(s, "ended.detail"), end["detail"])
-        line = self.get(s, "M.log[1]")
+        line = self.get(s, "smlog()[1]")
         self.assertEqual((line["what"], line["machine"], line["run"]), ("activity", "demo.t", 1))
         self.assertIn("attempt to index local 't'", line["text"])
         self.assertIn("in function", line["stack"])                                 # where it failed

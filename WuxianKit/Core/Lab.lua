@@ -15,7 +15,7 @@
 --   host                         what setup gets, and all it gets: host.kit (WuxianKit), host.ext (the lab's own
 --                                extension, id "lab": a module declares its capabilities on it as "<module>.<name>",
 --                                so their ids are lab.<module>.<name>), host.log(text) (a line in the core's log),
---                                and for a preview host.state (ns.State)
+--                                and for a preview host.state (ns.State) and host.machines (ns.Machines)
 --   WuxianKit:Lab(id)            the module's facade, or nil while it is off or there is no such module: its users
 --                                handle nil. An addon that asks without ## X-Wuxian-Lab naming the module in its
 --                                .toc still gets it, and the core's log gets a line (once for the addon and module)
@@ -38,7 +38,8 @@
 -- The lab's own extension ("lab") is made when the first module goes on (none on: no row, no capability), counts as
 -- built in and stays on (ns.FIXED, Extension.lua): the modules' switches are the only ones. The ids lab, state and sm
 -- are reserved (ns.LIMITS["extension.reserved"], Kit.lua): no other addon's extension takes them.
--- ns.Log(text) keeps the core's last LOG_MOST log lines in memory ({ t, text }: ns.LogLines()); nothing shows them yet.
+-- What the lab has to say for whoever debugs (a module that did not start, an addon that uses one undeclared, a
+-- module's host.log) goes to the core's log (ns.Log, Kit.lua) as part "lab".
 local addonName, ns = ...
 local Kit, L = ns.Kit, ns.L
 
@@ -53,6 +54,7 @@ local W = Kit:Words {
 		FAILED = "实验室模块 %s 未能启动：%s",
 		STATUS = {},
 		STATE = "状态树", STATE_WHY = "内核状态层的公开写法：提供、读取、订阅、等待；0.11 定型",
+		SM = "状态机", SM_WHY = "内核状态机的公开写法：定义、开始、暂停、等待完成；0.11 定型",
 	},
 	enUS = {
 		LAB = "Lab", LAB_HINT = "Previews of interfaces that may still change", LAB_LIST = "Lab modules",
@@ -65,26 +67,14 @@ local W = Kit:Words {
 		STATUS = { ["试验"] = "Trial", ["候选"] = "Candidate", ["毕业"] = "Graduated", ["撤回"] = "Withdrawn" },
 		STATE = "State tree",
 		STATE_WHY = "The public form of the core's state layer: provide, read, subscribe, wait; settled in 0.11",
+		SM = "Machines",
+		SM_WHY = "The public form of the core's state machines: define, start, pause, wait for the end; settled in 0.11",
 	},
 }
 
 local Lab = { W = W, modules = {}, order = {}, live = {}, facades = {}, pending = {}, callers = {}, told = {},
 	ID_MAX = 24, VERSION_DIGITS = 6 }
 ns.Lab = Lab
-
-------------------------------------------------------------------------------------------------------------------------
--- the core's log: the last lines, in memory
-
-local LOG_MOST = 100
-ns.logs = ns.logs or {}
-
-ns.Log = ns.Log or function(text)
-	local logs = ns.logs
-	logs[#logs + 1] = { t = time and time() or 0, text = ns.Text(text) }
-	if #logs > LOG_MOST then table.remove(logs, 1) end
-end
-
-ns.LogLines = ns.LogLines or function() return ns.logs end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- modules
@@ -159,14 +149,14 @@ function Lab.Start(m)
 	if ok then
 		ok, facade = ns.Try(function()
 			local host = { kit = Kit, ext = Lab.Ext(),
-				log = function(text) ns.Log(("lab.%s: %s"):format(m.id, ns.Text(text))) end }
-			if m.preview then host.state = ns.State end
+				log = function(text) ns.Log(("lab.%s: %s"):format(m.id, ns.Text(text)), "lab") end }
+			if m.preview then host.state, host.machines = ns.State, ns.Machines end
 			return m.setup(host)
 		end)
 	end
 	m.starting = nil
 	if not ok then
-		ns.Log(W.FAILED:format(m.id, ns.Text(facade)))
+		ns.Log(W.FAILED:format(m.id, ns.Text(facade)), "lab")
 		return false, ns.Text(facade)
 	end
 	Lab.live[m.id] = true
@@ -321,7 +311,7 @@ function Kit:Lab(id)
 	if addon and not Lab.told[addon .. "\1" .. id] then
 		Lab.told[addon .. "\1" .. id] = true               -- (asked once for the addon and module, declared or not)
 		local needs = Lab.Needs(addon)
-		if not (needs and needs[id]) then ns.Log(W.UNDECLARED:format(addon, id)) end
+		if not (needs and needs[id]) then ns.Log(W.UNDECLARED:format(addon, id), "lab") end
 	end
 	return Lab.facades[id]
 end
@@ -405,7 +395,35 @@ Lab.Module("state", {
 	end,
 })
 
--- K5b: the preview module `sm` (the machines, State/Machine.lua) is registered here, after `state`:
---   Lab.Module("sm", { version = 1, status = "试验", title = W"SM", why = W"SM_WHY", users = { ... }, decide_by = "0.11",
---       preview = true, needs = { "state" },
---       setup = function(host) <declare lab.sm.* on host.ext> return <the facade: Machine, ...> end })
+-- sm: the machines (State/Machine.lua, loaded after this file: ns.Machines is there by the time a setup runs) as their
+-- users will write them once they are public (ext:Machine then). Called with a colon: Sm:Machine(ext, "drive", spec).
+-- Machine gives the machine itself (Start, Post, Pause, Resume, Cancel, Wait, Status); Get finds one by its id
+-- ("<extension>.<name>"), List is what lab.sm.list answers, Status and Wait are the machine's by its id
+function Lab.SmFacade(M)
+	local F = {}
+	function F:Machine(ext, name, spec)
+		if getmetatable(ext) ~= ns.Extension then error("Sm:Machine(ext, name, spec): ext is an extension", 2) end
+		return ext:Machine(name, spec)
+	end
+	function F:Get(id) return M.Get(id) end
+	function F:List() return M.List() end
+	function F:Status(id)
+		local def = M.Get(id)
+		if def then return def:Status() end
+	end
+	function F:Wait(id, run, fn)
+		local def = M.Get(id)
+		if not def then return nil, ("no machine %s"):format(ns.Text(id)) end
+		return def:Wait(run, fn)
+	end
+	return F
+end
+
+Lab.Module("sm", {
+	version = 1, status = "试验", title = W"SM", why = W"SM_WHY", users = { "行为研究" }, decide_by = "0.11",
+	preview = true, needs = { "state" },
+	setup = function(host)
+		ns.StateOut.Machines(host)                       -- lab.sm.*, the machines' start capabilities (State/Out.lua)
+		return Lab.SmFacade(host.machines)
+	end,
+})

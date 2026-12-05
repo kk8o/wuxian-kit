@@ -3,12 +3,12 @@ switches them on in the /wk window (the core's page, 实验室); on is at once (
 reload (pending_off meanwhile); WuxianKit:Lab(id) is nil while a module is off; kit.lab.list and the manifest list
 them, and kit.changed tells a switch; no capability changes one; an extension's .toc names the modules it uses
 (## X-Wuxian-Lab) and its row says which are not there; one that asks without naming is logged; the ids lab, state and
-sm are the lab's own."""
+sm are the lab's own (ui the state tree's)."""
 import unittest
 
 from kitmock import Session, click, lupa, py, texts
 
-# two modules for the tests beside the core's `state`: alpha (version 2, a capability, a facade), beta (needs alpha),
+# two modules for the tests beside the core's `state` and `sm`: alpha (version 2, a capability, a facade), beta (needs alpha),
 # and gamma, whose setup fails. setups: which ran, in order; HOST: what alpha's setup got
 MODULES = rb"""
 local ns = ...
@@ -72,13 +72,13 @@ class Lab(unittest.TestCase):
     def test_everything_is_off_until_switched_on(self):
         s = self.start()
         self.assertEqual(self.get(s, "setups"), {})                                 # no setup ran
-        for id in ("state", "alpha", "beta", "nosuch"):
+        for id in ("state", "sm", "alpha", "beta", "nosuch"):
             self.assertIsNone(self.get(s, f"WuxianKit:Lab({id!r})"), id)
         self.assertIsNone(self.get(s, "NS.extensions.lab"))                          # no shell, no row, no capability
         self.assertNotIn("lab", [e["id"] for e in self.get(s, "WuxianKit:Call('kit.extensions', {})")])
         self.assertEqual([c["id"] for c in self.get(s, "WuxianKit:Capabilities()") if c["id"].startswith("lab.")], [])
         info = self.info(s)
-        self.assertEqual(list(info), ["state", "alpha", "beta"])
+        self.assertEqual(list(info), ["state", "sm", "alpha", "beta"])
         for m in info.values():
             self.assertEqual(set(m) - {"decide_by"}, KEYS - {"decide_by"}, m)
             self.assertEqual((m["on"], m["pending_off"]), (False, False), m)
@@ -87,6 +87,8 @@ class Lab(unittest.TestCase):
                                          "pending_off": False, "needs": {}})
         self.assertEqual((info["beta"]["version"], info["beta"]["needs"]), (1, ["alpha"]))
         self.assertEqual((info["state"]["version"], info["state"]["status"], info["state"]["decide_by"]), (1, "试验", "0.11"))
+        self.assertEqual((info["sm"]["version"], info["sm"]["status"], info["sm"]["needs"], info["sm"]["users"]),
+                         (1, "试验", ["state"], ["行为研究"]))
         self.assertEqual(self.get(s, "WuxianKit:LabInfo()"), list(info.values()))
         self.assertEqual(self.get(s, "WuxianKit:Manifest().lab"), list(info.values()))
 
@@ -97,14 +99,16 @@ class Lab(unittest.TestCase):
         self.assertEqual(self.get(s, "WuxianKit:Lab('alpha').Hello()"), "hi")
         self.assertEqual(self.get(s, "WuxianKit:Call('lab.alpha.ping', {})"), {"pong": True})   # declared, and there
         self.assertTrue(self.get(s, "HOST.kit == WuxianKit and HOST.ext == NS.extensions.lab and HOST.state == nil"))
+        self.assertTrue(self.get(s, "HOST.machines == nil"))
         self.assertEqual(self.get(s, "NS.Lab.modules.state.preview"), True)          # (a preview's host has the state layer)
         s.lua.execute(b"HOST.log('a line')")
         self.assertEqual(self.get(s, "NS.LogLines()[#NS.LogLines()].text"), "lab.alpha: a line")
+        self.assertEqual(self.get(s, "NS.LogLines('lab')[1].part"), "lab")           # the core's log, the lab's part
         row = next(e for e in self.get(s, "WuxianKit:Call('kit.extensions', {})") if e["id"] == "lab")
         self.assertEqual((row["state"], row["builtin"], row["official"], row["capabilities"]), ("on", True, True, 1))
         self.assertEqual(self.get(s, "WuxianKitDB.lab.on"), {"alpha": True})
         info = self.info(s)
-        self.assertEqual([(m["on"], m["pending_off"]) for m in info.values()], [(False, False), (True, False), (False, False)])
+        self.assertEqual([(m["on"], m["pending_off"]) for m in info.values()], [(False, False), (False, False), (True, False), (False, False)])
         self.assertIn("Lab modules on: Alpha", s.chat())
         self.assertEqual(s.lab("alpha"), (True, None))                                              # again: nothing more
         self.assertEqual(self.get(s, "setups"), ["alpha"])
@@ -165,7 +169,7 @@ class Lab(unittest.TestCase):
         s2 = self.start(s.reload())
         self.assertEqual(self.get(s2, "setups"), {})                                 # beta went off with what it needs
         self.assertEqual(self.get(s2, "WuxianKitDB.lab.on"), {})
-        self.assertEqual([m["on"] for m in self.info(s2).values()], [False, False, False])
+        self.assertEqual([m["on"] for m in self.info(s2).values()], [False, False, False, False])
 
     def test_a_setup_that_fails(self):
         s = self.start(errors=1, more=GAMMA)
@@ -205,6 +209,10 @@ class Lab(unittest.TestCase):
         for id in ("lab", "state", "sm"):
             self.assertIn(f"{id} is the lab's own", self.fails(s, f"WuxianKit:Extension({id!r}, {{ title = 'Mine' }})"))
             self.assertIn(id, self.get(s, "WuxianKit:Manifest().limits['extension.reserved']"))
+        # ui: the state tree's branch of the UI is the guide's (id guide), no extension's of that id
+        self.assertIn("ui is the state tree's branch of the UI", self.fails(s, "WuxianKit:Extension('ui', { title = 'Mine' })"))
+        self.assertEqual(self.get(s, "WuxianKit:Manifest().limits['extension.reserved']"), ["app", "lab", "state", "sm", "ui"])
+        self.assertTrue(self.get(s, "NS.extensions.guide.active and NS.State.providers.ui.ext == NS.extensions.guide"))
         self.assertIn("app is the apps' own", self.fails(s, "WuxianKit:Extension('app', {})"))
         s.lab("alpha")
         self.assertIn("lab is the lab's own", self.fails(s, "WuxianKit:Extension('lab', { title = 'Mine' })"))
@@ -227,7 +235,7 @@ class Lab(unittest.TestCase):
         m = self.get(s, "WuxianKit:Manifest()")
         self.assertEqual(m["revision"], off)
         self.assertEqual([(x["id"], x["on"], x["pending_off"]) for x in m["lab"]],
-                         [("state", False, False), ("alpha", True, True), ("beta", False, False)])
+                         [("state", False, False), ("sm", False, False), ("alpha", True, True), ("beta", False, False)])
         s.lab("alpha")                                                               # back on: told again
         s.run(1)
         self.assertEqual(self.get(s, "__changed"), [on, off, on])
@@ -316,7 +324,9 @@ class Lab(unittest.TestCase):
         self.assertIn("实验室\n预览中的接口，后续版本可能调整", text)
         alpha = "Alpha  |cff9c9ea6试验 · 版本 2|r"
         self.assertEqual([k for k in checks if "版本" in k],
-                         ["状态树  |cff9c9ea6试验 · 版本 1|r", alpha, "Beta  |cff9c9ea6试验 · 版本 1|r"])
+                         ["状态树  |cff9c9ea6试验 · 版本 1|r", "状态机  |cff9c9ea6试验 · 版本 1|r", alpha,
+                          "Beta  |cff9c9ea6试验 · 版本 1|r"])
+        self.assertIn("内核状态机的公开写法：定义、开始、暂停、等待完成；0.11 定型\n使用者：行为研究 · 依赖：状态树", text)
         self.assertIn("the first one\n使用者：demo", text)
         self.assertIn("依赖：Alpha", text)                                             # beta's
         self.assertIn("内核状态层的公开写法", text)
@@ -343,6 +353,7 @@ class Lab(unittest.TestCase):
         text, checks = self.page(s)
         self.assertIn("Lab\nPreviews of interfaces that may still change", text)
         self.assertIn("State tree  |cff9c9ea6Trial · v1|r", checks)
+        self.assertIn("Machines  |cff9c9ea6Trial · v1|r", checks)
         s.lab("alpha")
         s.lab("alpha", False)
         self.assertIn("Off after a reload", self.page(s)[0])

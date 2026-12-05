@@ -1,12 +1,14 @@
-"""The state tree outside the game (Core/State/Out.lua), all of it the lab module `state`'s: the capabilities
-lab.state.get, lab.state.changes and lab.state.watch; the event kit.state (the watched records of one frame as one
-event, { more } when they are too many, nothing without a watch or a listener); the source state (state:<path prefix>,
-paths as written, upper case too) that apps hear, which keeps the branch recorded; and nothing at all of it while the
-module is off."""
+"""The state tree outside the game (Core/State/Out.lua), the lab module `state`'s: the capabilities lab.state.get,
+lab.state.changes, lab.state.watch (a lease for each caller) and lab.state.wait (ended as it is asked, or told later
+by the event kit.state.waited); the event kit.state (the watched records of one frame as one event, { more } when they
+are too many, nothing without a watch or a listener); the source state (state:<path prefix>, paths as written, upper
+case too) that apps hear, which keeps the branch recorded, its items with epoch and prev; and nothing at all of it
+while the module is off. (The lab module sm's part of the file: tests/test_state_sm.py.)"""
 import unittest
 
 from kitmock import Session, lupa, py
 from test_carry import CARRIER
+from test_delivery import TAKE
 from test_standalone import bridge
 
 # two extensions that provide the branches demo and other; bus: the kit.state events an addon on the bus hears (when
@@ -21,9 +23,10 @@ p = demo:Provide("demo", { title = "Demo", shape = {
 other = WuxianKit:Extension("other", { title = "Other" })     -- (a branch is its extension's own: by its first segment)
 q = other:Provide("other", { title = "Other", shape = { n = "number" } })
 mine = WuxianKit:Extension("mine", { title = "Mine" })        -- (provides nothing till a test does, through the facade)
-bus = {}
+bus, waited = {}, {}
 function listen()
 	WuxianKit:On("kit.state", function(topic, data) bus[#bus + 1] = data end)
+	WuxianKit:On("kit.state.waited", function(topic, data) waited[#waited + 1] = data end)
 end
 function call(id, args, opts) return WuxianKit:Call(id, args, opts) end
 function fails(fn, ...)
@@ -152,6 +155,152 @@ class StateOut(unittest.TestCase):
         self.do(s, "call('lab.state.watch', { prefixes = { 'demo' }, seconds = 0 }, { source = 'addon:x' })")
         self.assertEqual(self.get(s, "{ Clock:Count(), #S.subs, #S.wants }"), idle)
 
+    def test_a_lease_for_each_caller(self):
+        """every call through WoWBridge has the source agent: a reader names itself (who), and its lease is its own"""
+        s = self.start()
+        idle = self.get(s, "{ Clock:Count(), #S.subs, #S.wants }")
+        agent = "{ source = 'agent' }"
+        self.do(s, f"call('lab.state.watch', {{ prefixes = {{ 'demo' }}, who = 'mirror-1' }}, {agent}) "
+                   f"call('lab.state.watch', {{ prefixes = {{ 'demo' }}, who = 'mirror-2', seconds = 30 }}, {agent}) "
+                   f"call('lab.state.watch', {{ prefixes = {{ 'demo' }} }}, {agent})")
+        self.assertEqual(sorted(self.get(s, "Out.watches")),
+                         ["out:agent:mirror-1|demo", "out:agent:mirror-2|demo", "out:agent|demo"])
+        self.assertEqual(self.get(s, "S.leases['out:agent:mirror-1|demo'].who"), "out:agent:mirror-1")
+        self.assertEqual(self.get(s, "Out.subs.demo.n"), 3)                         # one subscription for the three
+        # one gives its lease back: the others' stay, the branch is still recorded
+        self.do(s, f"call('lab.state.watch', {{ prefixes = {{ 'demo' }}, who = 'mirror-1', seconds = 0 }}, {agent})")
+        self.assertEqual(sorted(self.get(s, "Out.watches")), ["out:agent:mirror-2|demo", "out:agent|demo"])
+        self.assertTrue(self.get(s, "p:Cell('n'):Wanted()"))
+        self.do(s, f"call('lab.state.watch', {{ prefixes = {{ 'demo' }}, seconds = 0 }}, {agent})")   # the unnamed one
+        self.assertEqual(sorted(self.get(s, "Out.watches")), ["out:agent:mirror-2|demo"])
+        self.do(s, f"call('lab.state.watch', {{ prefixes = {{ 'demo' }}, who = 'mirror-2', seconds = 60 }}, {agent})")
+        self.assertEqual(self.get(s, "S.leases['out:agent:mirror-2|demo'].timer:Left()"), 60)   # renewed, its own
+        s.run(61)
+        self.assertEqual((self.get(s, "Out.watches"), self.get(s, "{ Clock:Count(), #S.subs, #S.wants }")), ({}, idle))
+        for who in ("''", "'a b'", "'x|demo'", "('n'):rep(41)"):
+            self.assertIn("who is a name of your own: letters, digits, _ . : -, at most 40 bytes",
+                          self.get(s, f"fails(call, 'lab.state.watch', {{ prefixes = {{ 'demo' }}, who = {who} }})"), who)
+        self.assertIn("who is a string", self.get(s, "fails(call, 'lab.state.watch', { prefixes = { 'demo' }, who = 5 })"))
+
+    # ------------------------------------------------------------------------------------------------ lab.state.wait
+
+    def waited(self, s):
+        got = self.get(s, "waited") or []
+        self.do(s, "waited = {}")
+        return got
+
+    def test_a_wait_that_ends_as_it_is_asked(self):
+        s = self.start()
+        self.do(s, "p:Set('n', 5, 'x') p:Set('w.MailFrame.open', true, 'MAIL_SHOW')")
+        idle = self.get(s, "{ Clock:Count(), #S.subs, #S.wants }")
+        got = self.get(s, "call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 5 } })")
+        self.assertEqual(got, {"ok": True, "seq": self.get(s, "S.seq")})            # holds as things are: no record
+        self.assertEqual(self.get(s, "call('lab.state.wait', { ['until'] = { all = { { path = 'demo.n', gt = 4 }, "
+                                     "{ 'demo.w.MailFrame.open', eq = true } } } }).ok"), True)
+        # fail holds as things are: ok false
+        got = self.get(s, "call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 6 }, "
+                          "fail = { path = 'demo.w.MailFrame.open', eq = true } })")
+        self.assertEqual(got, {"ok": False, "seq": self.get(s, "S.seq")})
+        # since: what came after that seq counts, and the record that made it so is told (a copy)
+        self.do(s, "call('lab.state.watch', { prefixes = { 'demo' } })")
+        seq = self.get(s, "S.seq")
+        self.do(s, "p:Set('n', 6, 'first') p:Set('n', 7, 'second')")
+        got = self.get(s, f"call('lab.state.wait', {{ ['until'] = {{ path = 'demo.n', eq = 6 }}, since = {seq} }})")
+        self.assertEqual((got["ok"], got["rec"]["path"], got["rec"]["to"], got["rec"]["by"], got["seq"], "wait" in got),
+                         (True, "demo.n", 6, "first", self.get(s, "S.seq"), False))
+        self.assertNotIn("from", got["rec"])
+        self.do(s, f"r = call('lab.state.wait', {{ ['until'] = {{ path = 'demo.n', eq = 6 }}, since = {seq} }}) "
+                   "r.rec.to = 99")
+        self.assertEqual(self.get(s, f"S:Changes({seq}, 'demo').items[1].to"), 6)    # the ring's own is untouched
+        # records after since that were not kept: judged by the state as it is, and said
+        self.do(s, "call('lab.state.watch', { prefixes = { 'demo' }, seconds = 0 }) p:Set('n', 8, 'x')")
+        got = self.get(s, f"call('lab.state.wait', {{ ['until'] = {{ path = 'demo.n', eq = 8 }}, since = {seq} }})")
+        self.assertEqual((got["ok"], got["lost"], "rec" in got), (True, True, False))
+        s.run(0.05)                                                                 # (the frame's kit.state has gone)
+        self.assertEqual((self.waited(s), self.get(s, "{ Clock:Count(), #S.subs, #S.wants }"), self.get(s, "S:Waits()")),
+                         ([], idle, {}))                                            # nothing told, nothing left
+
+    def test_a_wait_that_ends_later_is_told(self):
+        s = self.start()
+        self.do(s, "p:Set('n', 1, 'x')")
+        idle = self.get(s, "{ Clock:Count(), #S.subs, #S.wants }")
+        w = self.get(s, "call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 3 }, who = 'me' }, { source = 'agent' })")
+        self.assertEqual(w, {"wait": w["wait"], "seq": self.get(s, "S.seq")})
+        waits = self.get(s, "S:Waits()")
+        self.assertEqual((waits[0]["id"], waits[0]["who"], waits[0]["timeout"]), (w["wait"], "out:agent:me", 10))
+        self.assertTrue(self.get(s, "p:Cell('n'):Wanted()"))                         # recorded while it waits
+        self.do(s, "p:Set('n', 2, 'x')")
+        self.assertEqual(self.waited(s), [])
+        self.do(s, "p:Set('n', 3, 'DONE')")
+        got = self.waited(s)
+        self.assertEqual(len(got), 1)
+        rec = got[0].pop("rec")
+        self.assertEqual(got[0], {"wait": w["wait"], "ok": True, "seq": self.get(s, "S.seq"), "epoch": self.get(s, "S.epoch")})
+        self.assertEqual((rec["path"], rec["to"], rec["by"], rec["seq"], "from" in rec), ("demo.n", 3, "DONE", got[0]["seq"], False))
+        self.assertTrue(self.get(s, "waited ~= nil and S:At(S:Count()) ~= nil"))
+        self.assertEqual((self.get(s, "{ Clock:Count(), #S.subs, #S.wants }"), self.get(s, "S:Waits()")), (idle, {}))
+        # fail comes first: ok false, with its record
+        w = self.get(s, "call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 9 }, "
+                        "fail = { path = 'demo.msg', note = { level = 'error' } } })")
+        self.do(s, "p:Note('msg', { level = 'info' }, 'x') p:Note('msg', { level = 'error', text = 'Bag full' }, 'UI_ERROR_MESSAGE')")
+        got = self.waited(s)
+        self.assertEqual([(g["wait"], g["ok"], g["rec"]["note"], g.get("timeout")) for g in got],
+                         [(w["wait"], False, {"level": "error", "text": "Bag full"}, None)])
+        # the timeout: 10 s when not given, as asked, at most 120
+        w = self.get(s, "call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 9 } })")
+        s.run(9.9)
+        self.assertEqual(self.waited(s), [])
+        s.run(0.2)
+        self.assertEqual(self.waited(s), [{"wait": w["wait"], "ok": False, "timeout": True, "seq": self.get(s, "S.seq"),
+                                           "epoch": self.get(s, "S.epoch")}])
+        self.do(s, "a = call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 9 }, timeout = 2 }) "
+                   "b = call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 9 }, timeout = 9999 })")
+        self.assertEqual([x["timeout"] for x in self.get(s, "S:Waits()")], [2, 120])
+        s.run(2.1)
+        self.assertEqual([(g["wait"], g["timeout"]) for g in self.waited(s)], [(self.get(s, "a.wait"), True)])
+        s.run(118)
+        self.assertEqual([(g["wait"], g["timeout"]) for g in self.waited(s)], [(self.get(s, "b.wait"), True)])
+        self.assertEqual(self.get(s, "{ Clock:Count(), #S.subs, #S.wants }"), idle)
+        events = next(e for e in self.get(s, "WuxianKit:Manifest().extensions") if e["id"] == "kit")["events"]
+        event = next(e for e in events if e["topic"] == "kit.state.waited")
+        self.assertEqual((event["quiet"], self.get(s, "NS.emitted['kit.state.waited'].kept")), (True, True))
+
+    def test_a_condition_that_does_not_read_is_the_error(self):
+        s = self.start()
+        for args, why in (
+                ("{}", "until is missing"),
+                ("{ ['until'] = 'demo.n' }", "until is a table"),
+                ("{ ['until'] = {} }", "until: a condition is a table: a test of one cell such as"),
+                ("{ ['until'] = { path = 'demo.w.Mail.opn', eq = true } }",
+                 "until: demo.w.Mail.opn names no cell or signal: the state branch demo has nothing there. Next to it: "),
+                ("{ ['until'] = { path = 'nosuch.n', eq = 1 } }", "until: nosuch.n names no cell or signal"),
+                ("{ ['until'] = { path = 'demo.n', eq = '5' } }", "never holds"),
+                ("{ ['until'] = { path = 'demo.n', eq = 1, gt = 0 } }", "until: "),
+                ("{ ['until'] = { any = { { path = 'demo.n', eq = 1 }, { path = 'demo.zzz', has = true } } } }", "until: any[2]: "),
+                ("{ ['until'] = { path = 'demo.n', eq = 1 }, fail = { path = 'demo.zzz', has = true } }", "fail: demo.zzz"),
+                ("{ ['until'] = { path = 'demo.n', eq = 1 }, timeout = -1 }", "timeout is seconds, 0 or more (10 when not given, at most 120)"),
+                ("{ ['until'] = { path = 'demo.n', eq = 1 }, since = -1 }", "since is a seq read before"),
+                ("{ ['until'] = { path = 'demo.n', eq = 1 }, who = 'a b' }", "who is a name of your own")):
+            self.assertIn(why, self.get(s, f"fails(call, 'lab.state.wait', {args})"), args)
+        self.assertEqual((self.get(s, "S:Waits()"), self.waited(s)), ({}, []))
+
+    def test_waited_goes_while_someone_hears(self):
+        wait = "w = call('lab.state.wait', { ['until'] = { path = 'demo.n', eq = 3 } }) p:Set('n', 3, 'x') p:Set('n', 0, 'x')"
+        # a WoWBridge that says who listens decides
+        s = self.start(listen=False, saved={"WoWBridge": CARRIER})
+        sent = lambda: [e for e in self.get(s, "__sent") or [] if e["topic"] == "kit.state.waited"]
+        self.do(s, wait)
+        self.assertEqual((sent(), self.get(s, "S:Waits()")), ([], {}))               # ended, and 无限工坊 does not listen
+        self.do(s, "__listening['kit.state.waited'] = true " + wait)
+        got = sent()
+        self.assertEqual([(e["keep"], e["data"]["wait"], e["data"]["ok"]) for e in got], [(True, self.get(s, "w.wait"), True)])
+        self.assertIn("lab.state.wait", self.get(s, "__exposed"))
+        # an older one cannot say: the caller asked for it, it goes
+        emit = "__sent = __sent or {} __sent[#__sent + 1] = { topic = topic, data = data } return true"
+        s = self.start(listen=False, saved={"WoWBridge": bridge("0.10.0", online=True, emit=emit)})
+        self.do(s, "__sent = {} " + wait)
+        self.assertEqual([e["data"]["ok"] for e in self.get(s, "__sent") if e["topic"] == "kit.state.waited"], [True])
+
     # ---------------------------------------------------------------------------------------------------- kit.state
 
     def test_one_event_for_the_records_of_a_frame(self):
@@ -269,7 +418,8 @@ class StateOut(unittest.TestCase):
                            ("demo.t.a", "demo.t", True), ("demo.t", "demo.t.a.b", True),     # in one cell: the same records
                            ("demo", "other", False)):
             self.assertEqual(self.get(s, f"src.covers({a!r}, {b!r})"), want, (a, b))
-        self.assertEqual(self.get(s, "NS.SourceValues(NS.sources.state)"), ["demo", "other", "ui"])   # (ui: the guide's)
+        self.assertEqual(self.get(s, "NS.SourceValues(NS.sources.state)"),
+                         ["demo", "other", "sm", "ui"])                              # (sm: the core's, ui: the guide's)
         kit = next(e for e in self.get(s, "WuxianKit:Manifest().extensions") if e["id"] == "kit")
         self.assertIn("state", [x["name"] for x in kit["sources"]])
 
@@ -305,6 +455,47 @@ class StateOut(unittest.TestCase):
             ok, err = s.lua.eval(f"pcall(__fns['kit.app.declare'], {{ app = 'bad', hear = {{ {hear!r} }} }})".encode())
             self.assertFalse(ok)
             self.assertIn(why, err.decode())
+
+    def test_an_item_says_its_session_and_the_one_before_it(self):
+        """epoch and prev: a reader sees a gap, or a reload, without asking; prev counts for each hear entry by itself,
+        and an item sent again is the one it was"""
+        s = self.start(saved={"WoWBridge": bridge("0.9.7", emit=TAKE)})
+        st = self.get(s, "__fns['kit.app.open']({ app = 'mir', lease = 0, temp = { hear = { 'state:demo.w', 'state:demo.n' } } })")
+        self.assertEqual(st["hear"], ["state:demo.w", "state:demo.n"])
+        got = lambda: [i for w in self.get(s, "__got") or [] if w["app"] == "mir" for i in w["items"]]
+        self.do(s, "p:Set('n', 1, 'x') p:Set('w.MailFrame.open', true, 'MAIL_SHOW') p:Set('s', 'unheard', 'x') "
+                   "p:Set('n', 2, 'x') p:Patch({ ['w.MailFrame.open'] = false, ['w.Bank.open'] = true }, 'y')")
+        s.run(1.5)
+        items = got()
+        epoch = self.get(s, "S.epoch")
+        self.assertEqual([(i["path"], i["to"]) for i in items],
+                         [("demo.n", 1), ("demo.w.MailFrame.open", True), ("demo.n", 2), ("demo.w.Bank.open", True),
+                          ("demo.w.MailFrame.open", False)])
+        self.assertTrue(all(i["epoch"] == epoch and i["source"] == "state" for i in items))
+        n = [i for i in items if i["path"] == "demo.n"]
+        w = [i for i in items if i["path"].startswith("demo.w.")]
+        self.assertEqual([i["prev"] for i in n], [0, n[0]["seq"]])                  # each entry's own chain, from 0
+        self.assertEqual([i["prev"] for i in w], [0, w[0]["seq"], w[1]["seq"]])
+        self.assertEqual(w[1]["batch"], w[1]["seq"])                                # (a batch: the items of it in a row)
+        # an item whose wake did not go is sent again as it was: the same seq, path, t, epoch and prev
+        self.do(s, "__take = false p:Set('n', 3, 'x')")
+        s.run(2.5)
+        self.assertGreaterEqual(self.get(s, "__refused"), 1)
+        self.assertEqual(len(got()), 5)
+        held = self.get(s, "__fns['kit.app.recent']({ app = 'mir', since = 0 }).items")[-1]
+        self.do(s, "__take = nil")
+        s.run(1.5)
+        again = got()[-1]
+        self.assertEqual(again, held)
+        self.assertEqual((again["path"], again["to"], again["prev"], again["epoch"], again["seq"], again["t"]),
+                         ("demo.n", 3, n[1]["seq"], epoch, self.get(s, "S.seq"), again["t"]))
+        self.assertEqual(again["t"], self.get(s, "S:At(S:Count()).t"))
+        # the app subscribed anew (stopped and opened again): its entries begin at 0 again
+        self.get(s, "__fns['kit.app.stop']({ app = 'mir' })")
+        self.get(s, "__fns['kit.app.open']({ app = 'mir', lease = 0, temp = { hear = { 'state:demo.n' } } })")
+        self.do(s, "p:Set('n', 4, 'x')")
+        s.run(1.5)
+        self.assertEqual((got()[-1]["to"], got()[-1]["prev"]), (4, 0))
 
     def test_a_long_path_is_an_entry(self):
         """a state path may be 120 bytes: longer than what another source's entry may say (64)"""

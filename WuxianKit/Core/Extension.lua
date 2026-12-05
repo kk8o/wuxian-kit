@@ -46,8 +46,13 @@
 --   ext.loads                              how many times its file has run (1, then 1 more for each hot reload)
 --   ext:Source(name, spec) -> source       what apps hear: the hear entries <name>:<what> (see "sources" below)
 --   ext:Facet(name, spec) -> facet         what apps see: a state each of their wakes carries (see "facets" below)
---   ext:Provide(prefix, spec) -> provider  a branch of the state tree it owns and writes (State/Tree.lua; the core's own
---                                          parts and the built-in extensions for now)
+--   ext:Provide(prefix, spec) -> provider  a branch of the state tree it owns and writes (State/Tree.lua): cells
+--                                          (states, recorded) and signals (read when asked). A preview: the core's own
+--                                          parts and the built-in extensions use it; another addon's extension goes
+--                                          through the lab module state (WuxianKit:Lab("state"), Lab.lua)
+--   ext:Machine(name, spec) -> machine     a state machine of its own, "<id>.<name>" (State/Machine.lua): its run stands
+--                                          on the state tree under sm.<id>.<name>. A preview likewise: the lab module
+--                                          sm (WuxianKit:Lab("sm")) for another addon's extension
 -- A hot reload (无限工坊's load runs its addon's files again). Files run in a window: any WuxianKit:Extension(id[, info])
 -- opens one for that extension (its files call it first), and it closes when the frame ends (C_Timer.After(0)).
 -- WuxianKit:Extension(id, info) while its window is closed starts a new run (ext.loads + 1); with info again in the
@@ -241,6 +246,9 @@ function Kit:Extension(id, info)
 		if id == word and ns.own ~= id then                 -- (ns.own: the core makes one of its own, Lab.lua's lab)
 			if id == "app" then
 				error("WuxianKit:Extension(id, info): app is the apps' own (their wakes are app.<id>)", 2)
+			end
+			if id == "ui" then
+				error("WuxianKit:Extension(id, info): ui is the state tree's branch of the UI (the UI guide provides it)", 2)
 			end
 			error(("WuxianKit:Extension(id, info): %s is the lab's own (its capabilities are lab.<module>.<name>, state "
 				.. "and sm its modules)"):format(word), 2)

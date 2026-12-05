@@ -7,7 +7,9 @@
 --   Kit.lua        the public table WuxianKit: words, the bus, the load / login / logout hooks, small helpers
 --   Schema.lua     argument specs
 --   Extension.lua  the extension object and its life (defined, on, off), storage, game events, timers
---   State/         the state layer: Clock.lua (one timer driver), Tree.lua (the state tree and its record: ns.State)
+--   State/         the state layer: Clock.lua (one timer driver), Tree.lua (the state tree and its record: ns.State),
+--                  Cond.lua and Wait.lua (conditions, waits and watches over it), Out.lua (what goes outside the game),
+--                  Machine.lua (state machines: ns.Machines, ext:Machine; loaded after the apps)
 --   Kinds.lua      the five kinds of capability and the pattern built on them, Setting; Call / Propose; the manifest
 --   Digest.lua     the digest: items gathered into wakes, for apps
 --   Proposals.lua  the proposal pipeline: preview, the player's Run, combat, undo, what goes without asking
@@ -15,6 +17,7 @@
 --   Bridge.lua     the AI agent, through 无限工坊's WoWBridge when it is there
 --   UI/            the proposal window, the core's window (/wk) and OptionsPanel, the copy box (WuxianKit:Copy)
 --   Builtins.lua   the core's own extension, "kit"
+--   Lab.lua        the lab's gate: previews of interfaces that are not public yet, each off until the player says so
 --   Apps/          the apps: declarations, runs, what they hear (through the extensions' sources), kit.app.*
 -- Extensions/<Name>/<Name>.lua are the built-in extensions (on unless the player turned one off). Another addon becomes
 -- an extension with the same calls; its .toc says ## Dependencies: WuxianKit, ## X-WuxianKit-Extension: <id> and
@@ -256,8 +259,9 @@ end
 ns.LIMITS = {
 	["name.bytes"] = 64,                     -- an event's topic, a capability's id (NAME_MAX)
 	["extension.id"] = "[a-z][a-z0-9_]*",
-	-- (app.<id> are the apps' wakes; lab is the lab's own extension, state and sm its modules: Lab.lua)
-	["extension.reserved"] = { "app", "lab", "state", "sm" },
+	-- (app.<id> are the apps' wakes; lab is the lab's own extension, state and sm its modules: Lab.lua; ui is the
+	-- state tree's branch of the UI, the guide's: an extension of that id could provide no branch, State/Tree.lua)
+	["extension.reserved"] = { "app", "lab", "state", "sm", "ui" },
 	["app.id"] = "[a-z][a-z0-9_]*", ["app.id.bytes"] = 24,
 	-- ["app.reserved"]: /wk's own words (UI/Window.lua's ns.SLASH_WORDS), filled in by ns.Limits
 	["app.title.bytes"] = 48, ["app.hint.bytes"] = 120, ["app.label.bytes"] = 24, ["app.word.bytes"] = 32,
@@ -607,6 +611,31 @@ local function Safe(fn, ...)
 	return (Try(fn, ...))
 end
 ns.Safe = Safe
+
+-- the core's log: ns.Log(text, part, more) keeps the last LOG_MOST lines in memory, for whoever debugs the core (the
+-- lab's gate, the machines; nothing shows them yet). A line is { t = GetTime() (as the state tree's records), time =
+-- time(), text, part? (whose line it is: "lab", "sm"), and the fields of more (the machines': what, machine, run,
+-- stack) }. ns.LogLines(part) -> the lines, oldest first (part: those of that part only, a new list)
+local LOG_MOST = 100
+ns.logs = {}
+
+function ns.Log(text, part, more)
+	local line = type(more) == "table" and more or {}
+	line.t, line.time, line.text, line.part = GetTime and GetTime() or 0, time and time() or 0, ns.Text(text), part
+	local logs = ns.logs
+	logs[#logs + 1] = line
+	if #logs > LOG_MOST then table.remove(logs, 1) end
+	return line
+end
+
+function ns.LogLines(part)
+	if part == nil then return ns.logs end
+	local out = {}
+	for _, line in ipairs(ns.logs) do
+		if line.part == part then out[#out + 1] = line end
+	end
+	return out
+end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- hooks: the core's parts hear of its moments (its saved variables are there, login, logout) and of what changed (an

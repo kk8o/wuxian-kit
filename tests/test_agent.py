@@ -143,7 +143,7 @@ class Agent(unittest.TestCase):
                       b"__p = demo:Provide('demo', { shape = { n = 'number', ['w.*.open'] = 'boolean' } })")
         s.run(4)
         self.assertGreater(len(self.events("kit.changed")), changed)
-        self.assertEqual([(m["id"], m["on"]) for m in self.call("kit.lab.list")], [("state", True)])
+        self.assertEqual([(m["id"], m["on"]) for m in self.call("kit.lab.list")], [("state", True), ("sm", False)])
         for want in ("lab.state.get", "lab.state.changes", "lab.state.watch"):
             self.assertIn(want, names())
         self.assertIn("lab", {e["id"] for e in self.call("kit.extensions")})
@@ -166,6 +166,73 @@ class Agent(unittest.TestCase):
         heard = self.events("app.mail")[-1]["data"]["items"][-1]
         self.assertEqual((heard["source"], heard["path"], heard["to"], heard["by"]),
                          ("state", "demo.w.MailFrame.open", False, "MAIL_CLOSED"))
+        self.assertEqual(py(s.lua.eval(b"__errors")) or [], [])
+
+    def test_a_machine_started_and_followed_from_outside(self):
+        """the lab modules state and sm through the real link: the player switches sm on, an extension defines a machine
+        (through the facade), the agent starts it by its start capability (its category pre-approved: no click), an app
+        hears the machine's records as state:sm.<machine> items (epoch, prev), lab.sm.post reports to it, and the
+        lab.sm.wait ends with the event kit.state.waited"""
+        s = self.s
+        names = lambda: [e["name"] for e in asyncio.run(self.svc.addon_api("WuxianKit"))["exposed"]]
+        self.assertTrue(self.ns[b"Act"](b"lab", b"sm", True)[0])          # the player ticks it: state goes on with it
+        s.lua.execute(b"""
+            local demo = WuxianKit:Extension("demo", { title = "Demo" })
+            demo:Scope("move", "Moving")
+            __walk = WuxianKit:Lab("sm"):Machine(demo, "walk", {
+                title = "Walk", doc = "walks a route", args = { route = "string" },
+                confirm = { title = "Walk the route", category = "move" }, accepts = { "arrived" },
+                initial = "walking", states = {
+                    walking = { enter = function(m) m:Publish("keys", { W = true }) end,
+                        exit = function(m) m:Publish("keys", {}) end,
+                        on = { arrived = { done = "arrived" } } } } })
+        """)
+        s.run(4)
+        self.assertEqual([(m["id"], m["on"]) for m in self.call("kit.lab.list")], [("state", True), ("sm", True)])
+        for want in ("lab.sm.list", "lab.sm.status", "lab.sm.wait", "lab.sm.post", "lab.state.wait", "demo.walk.start"):
+            self.assertIn(want, names())
+        row = next(m for m in self.call("lab.sm.list") if m["machine"] == "demo.walk")
+        self.assertEqual((row["start"], row["accepts"], row["states"]), ("demo.walk.start", ["arrived"], ["walking"]))
+        self.assertTrue(self.ns[b"Act"](b"grant", b"demo.move", True))    # the player lets Moving go without asking
+        st = self.call("kit.app.open", {"app": "legs", "minutes": 5, "temp": {"hear": ["state:sm.demo.walk"]}})
+        self.assertEqual(st["hear"], ["state:sm.demo.walk"])
+        res = self.call("demo.walk.start", {"route": "north"})
+        self.assertEqual((res["state"], res["auto"], res["steps"][0]["scope"], res["steps"][0]["result"]),
+                         ("done", True, "demo.move", {"run": 1}))
+        s.run(4)
+        items = [i for e in self.events("app.legs") for i in e["data"]["items"]]
+        cells = {i["path"][len("sm.demo.walk."):]: i.get("to") for i in items}
+        self.assertEqual(cells, {"run": 1, "phase": "running", "state": "walking", "pub.keys": {"W": True}})
+        epoch = self.call("lab.state.get", {"path": "sm.demo.walk.run"})
+        self.assertEqual(epoch["value"], 1)
+        self.assertEqual({i["epoch"] for i in items}, {self.call("lab.state.watch", {"prefixes": ["sm"], "seconds": 0})["epoch"]})
+        self.assertEqual([i["prev"] for i in items], [0] + [i["seq"] for i in items[:-1]])   # nothing missing between
+        self.assertTrue(all(i["by"] == "proposal" and i["source"] == "state" for i in items))
+        wait = self.call("lab.sm.wait", {"machine": "demo.walk", "timeout": 60})
+        self.assertEqual(set(wait), {"wait", "seq"})
+        self.assertEqual(self.events("kit.state.waited"), [])
+        self.assertEqual(self.call("lab.sm.post", {"machine": "demo.walk", "run": 1, "event": "arrived"}),
+                         {"run": 1, "phase": "done"})
+        s.run(4)
+        told = [e["data"] for e in self.events("kit.state.waited")]
+        self.assertEqual(len(told), 1)
+        self.assertEqual({k: told[0][k] for k in ("wait", "ok", "machine", "run", "phase", "reason", "detail")},
+                         {"wait": wait["wait"], "ok": True, "machine": "demo.walk", "run": 1, "phase": "done",
+                          "reason": "done", "detail": "arrived"})
+        self.assertEqual(told[0]["epoch"], items[0]["epoch"])
+        after = [i for e in self.events("app.legs") for i in e["data"]["items"]][len(items):]
+        # (an empty Lua table has no kind: on the wire the keys let go are [], not {})
+        self.assertEqual({i["path"][len("sm.demo.walk."):]: i.get("to") for i in after},
+                         {"end": {"reason": "done", "detail": "arrived"}, "phase": "done", "pub.keys": []})
+        self.assertEqual(after[0]["prev"], items[-1]["seq"])
+        status = self.call("lab.sm.status", {"machine": "demo.walk"})
+        self.assertEqual((status["phase"], status["end"], status["seq"]), ("done", {"reason": "done", "detail": "arrived"},
+                                                                         told[0]["seq"]))
+        # a state wait through the link: ended as it is asked, and a condition that does not read is the error
+        self.assertEqual(self.call("lab.state.wait", {"until": {"path": "sm.demo.walk.phase", "eq": "done"}})["ok"], True)
+        with self.assertRaises(ApiError) as cm:
+            self.call("lab.state.wait", {"until": {"path": "sm.demo.walk.fase", "eq": "done"}})
+        self.assertIn("until: sm.demo.walk.fase names no cell or signal", cm.exception.message)
         self.assertEqual(py(s.lua.eval(b"__errors")) or [], [])
 
 
