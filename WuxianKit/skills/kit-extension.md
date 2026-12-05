@@ -102,22 +102,30 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
 
    Hot reload (WuxianKit 0.10.5 and later: `## X-Wuxian-Requires: WuxianKit 0.10.5` and `Kit:Requires("0.10.5")` in
    the guard). `load` runs the addon's files again, in `.toc` order, and WuxianKit makes the run come out as the first:
-   - `Kit:Extension(id, info)` of an extension defined before starts a new run (`ext.loads` + 1). What the new run
-     registers takes the place of the run before's, and only what it registers again: the first `ext:On(event, fn)`
-     of a run for an event takes back the earlier runs' handlers of that event (handlers of one run, from several
-     files, all stay); the first `ext:Every` of a run stops the earlier runs' timers (all of the extension's: keep
-     all its timers behind a guard, or none); `ext:Button` replaces the one of the same label, `ext:Command` the
-     one of the same word. What the new run does not register again keeps working. Capabilities, scopes, events,
-     options, sources and facets are replaced by name; one deleted from the code stays until a UI reload;
-   - pass `info` in the first file of the `.toc` only; the other files take the object with `Kit:Extension(id)` and
-     belong to the same run. Load the whole addon (`{"target": "<Addon>"}`), not one of its files;
+   - the window: each `Kit:Extension(id[, info])` opens one for the extension, until the frame ends. With `info`
+     while it is closed, it starts a new run (`ext.loads` + 1); with `info` again in the same frame it is the same run
+     (at the login every file runs in one frame), across loads it is a new one. So pass `info` in the first file of
+     the `.toc` only; the other files take the object with `Kit:Extension(id)` (it opens the window, no new run);
+   - what a file registers at its top level (the window open) belongs to the run and takes the place of the run
+     before's, only once registered again: the first `ext:On(event, fn)` of a run for an event takes back the earlier
+     runs' handlers of that event (handlers of one run, from several files, all stay); the first `ext:Every` of a run
+     stops the earlier runs' timers (all of the extension's: keep all its top-level timers behind a guard, or none).
+     What the new run does not register again keeps working;
+   - what `setup` registers, and what is registered at run time (the window closed: in an event handler, in a timer),
+     belongs to no run: a load neither replaces nor takes it back. What `setup` registers goes when the extension goes
+     off, and `setup` registers it again when it is back on, once;
+   - `ext:Button` replaces the one of the same label, `ext:Command` the one of the same word. Capabilities, scopes,
+     events, options, sources and facets are replaced by name; one deleted from the code stays until a UI reload.
+     Load the whole addon (`{"target": "<Addon>"}`), not one of its files;
    - hooks: `ext:Hook(target, "Method", fn)`, `ext:Hook("GlobalFunction", fn)` and
      `ext:HookScript(frame, "OnShow", fn)` hook once and call the `fn` of the last run, with the hooked function's or
      script's arguments, only while the extension is on (an error in `fn` is reported, the game's function is not
-     affected). A plain `hooksecurefunc` or `HookScript` adds one more layer at every load and cannot be taken back;
+     affected). When the function hooked was replaced (the load defined your own function again) or the script set
+     again (`SetScript`), they hook the new one and the old hook passes nothing on. A plain `hooksecurefunc` or `HookScript` adds one more layer at every load and cannot be taken back;
    - new code needs no guards of its own for any of this: no global registry (`_G.MY_REGISTERED`), no generation
      counter, no `ns.hooked` flag. Code that has the template's `if not ns.hooked then ns.hooked = true ... end` still
-     works: the guard keeps the first run's handlers and timers, and they go on working;
+     works: the guard keeps the first run's handlers and timers, and they go on working. Do not register the same
+     event both in a guard and outside it at the top level: at a load the one outside replaces the guarded one;
    - `ext.loads` is how many times the files have run (1 the first time): above 1 is a hot reload. `setup` is not
      called again by a load.
 8. An adapter for an interface: the quest guide (section 13). The extension `route` (任务指引) takes the step the

@@ -194,17 +194,172 @@ class HotReload(unittest.TestCase):
             self.assertFalse(ok, code)
             self.assertIn(why, err.decode())
 
+    # the review's cases: the window (files run this frame) against setup and run time, info twice in a frame, the
+    # frame going through a list, hooks of what a reload replaced
+
+    def test_setup_and_the_top_level_both_stay(self):
+        s = self.start()
+        f = r"""
+        local ext = WuxianKit:Extension("su", { title = "Su", setup = function(self)
+            self:On("PLAYER_TARGET_CHANGED", function() __hits.setup = (__hits.setup or 0) + 1 end)
+            self:Every(1, function() __hits.setupTimer = (__hits.setupTimer or 0) + 1 end)
+        end })
+        ext:On("PLAYER_TARGET_CHANGED", function() __hits.top = (__hits.top or 0) + 1 end)
+        ext:Every(1, function() __hits.topTimer = (__hits.topTimer or 0) + 1 end)
+        """
+        for _ in range(3):
+            self.files(s, f)
+            self.hits(s)
+            s.fire("PLAYER_TARGET_CHANGED")
+            s.run(1.05)
+            self.assertEqual(self.hits(s), {"top": 1, "setup": 1, "topTimer": 1, "setupTimer": 1})
+
+    def test_setup_registers_once_through_off_and_on(self):
+        s = self.start()
+        self.files(s, r"""
+        local ext = WuxianKit:Extension("cy", { title = "Cy", setup = function(self)
+            self:On("PLAYER_TARGET_CHANGED", function() __hits.setup = (__hits.setup or 0) + 1 end)
+            self:Every(1, function() __hits.timer = (__hits.timer or 0) + 1 end)
+        end })
+        __cy = ext
+        """)
+        for _ in range(2):
+            s.ns.Switch(b"cy", False)
+            s.ns.Switch(b"cy", True)
+        self.hits(s)
+        s.fire("PLAYER_TARGET_CHANGED")
+        s.run(1.05)
+        self.assertEqual(self.hits(s), {"setup": 1, "timer": 1})
+        self.assertEqual(s.lua.eval(b"#__cy.timers"), 1)
+
+    def test_run_time_registrations_take_part_in_no_run(self):
+        s = self.start()
+        f = r"""
+        local ns = __ns
+        local ext = WuxianKit:Extension("rt", { title = "Rt" })
+        __rt = ext
+        if not ns.hooked then ns.hooked = true
+            ext:On("PLAYER_TARGET_CHANGED", function() __hits.guarded = (__hits.guarded or 0) + 1 end)
+            ext:Every(1, function() __hits.guardedTimer = (__hits.guardedTimer or 0) + 1 end)
+        end
+        """
+        self.files(s, f)
+        self.files(s, f)
+        s.lua.execute(b"__rt:On('PLAYER_TARGET_CHANGED', function() __hits.lazy = (__hits.lazy or 0) + 1 end) "
+                      b"__rt:Every(1, function() __hits.lazyTimer = (__hits.lazyTimer or 0) + 1 end)")
+        self.files(s, f)                                                    # and a reload after them keeps them
+        self.hits(s)
+        s.fire("PLAYER_TARGET_CHANGED")
+        s.run(1.05)
+        self.assertEqual(self.hits(s), {"guarded": 1, "lazy": 1, "guardedTimer": 1, "lazyTimer": 1})
+
+    def test_the_same_event_in_and_out_of_a_guard(self):
+        """the run's own handler of the event replaces the earlier runs': the guarded one goes (written down)"""
+        s = self.start()
+        f = r"""
+        local ns = __ns
+        local ext = WuxianKit:Extension("mx", { title = "Mx" })
+        if not ns.hooked then ns.hooked = true
+            ext:On("PLAYER_TARGET_CHANGED", function() __hits.guarded = (__hits.guarded or 0) + 1 end)
+        end
+        ext:On("PLAYER_TARGET_CHANGED", function() __hits.plain = (__hits.plain or 0) + 1 end)
+        """
+        self.files(s, f)
+        self.hits(s)
+        s.fire("PLAYER_TARGET_CHANGED")
+        self.assertEqual(self.hits(s), {"guarded": 1, "plain": 1})
+        self.files(s, f)
+        s.fire("PLAYER_TARGET_CHANGED")
+        self.assertEqual(self.hits(s), {"plain": 1})
+
+    def test_info_twice_in_a_frame_is_one_run(self):
+        s = self.start()
+        a = ('local e = WuxianKit:Extension("two", { title = "Two" }) __two = e '
+             'e:On("PLAYER_TARGET_CHANGED", function() __hits.a = 1 end) e:Every(1, function() __hits.ta = 1 end)')
+        b = ('local e = WuxianKit:Extension("two", { title = "Two" }) '
+             'e:On("PLAYER_TARGET_CHANGED", function() __hits.b = 1 end) e:Every(1, function() __hits.tb = 1 end)')
+        self.files(s, a, b)                                                 # the login: every file in one frame
+        self.assertEqual(s.lua.eval(b"__two.loads"), 1)
+        self.hits(s)
+        s.fire("PLAYER_TARGET_CHANGED")
+        s.run(1.05)
+        self.assertEqual(self.hits(s), {"a": 1, "b": 1, "ta": 1, "tb": 1})
+        self.files(s, a)                                                    # a later frame: a new run
+        self.assertEqual(s.lua.eval(b"__two.loads"), 2)
+        s.fire("PLAYER_TARGET_CHANGED")
+        s.run(1.05)
+        self.assertEqual(self.hits(s), {"a": 1, "ta": 1})
+
+    def test_the_frame_going_through_the_list_misses_none(self):
+        s = self.start()
+        f = r"""
+        local ns = __ns
+        local ext = WuxianKit:Extension("dm", { title = "Dm" })
+        if not ns.hooked then ns.hooked = true
+            ext:On("PLAYER_TARGET_CHANGED", function(self)
+                __hits.a = (__hits.a or 0) + 1
+                if __again then                     -- (a file's run, as a handler would be in it)
+                    __again = nil
+                    WuxianKit:Extension("dm", { title = "Dm" })
+                    self:On("PLAYER_TARGET_CHANGED", function() __hits.c = (__hits.c or 0) + 1 end)
+                end
+            end)
+            ext:On("PLAYER_TARGET_CHANGED", function() __hits.b = (__hits.b or 0) + 1 end)
+        end
+        """
+        other = r"""
+        local o = WuxianKit:Extension("zz", { title = "Zz" })
+        o:On("PLAYER_TARGET_CHANGED", function() __hits.other = (__hits.other or 0) + 1 end)
+        """
+        self.files(s, f, other)
+        s.lua.execute(b"__again = true")
+        self.hits(s)
+        s.fire("PLAYER_TARGET_CHANGED")                                     # a and b replaced while going through
+        self.assertEqual(self.hits(s), {"a": 1, "b": 1, "other": 1})
+        s.run(0.1)
+        s.fire("PLAYER_TARGET_CHANGED")
+        self.assertEqual(self.hits(s), {"c": 1, "other": 1})
+
+    def test_hooks_made_again_when_replaced(self):
+        s = self.start()
+        f = r"""
+        MyLib = MyLib or {}
+        function MyLib.Do() __hits.orig = (__hits.orig or 0) + 1 end
+        MyFrame = MyFrame or CreateFrame("Frame")
+        MyFrame:SetScript("OnShow", function() __hits.show = (__hits.show or 0) + 1 end)
+        local ext = WuxianKit:Extension("hk", { title = "Hk" })
+        ext:Hook(MyLib, "Do", function() __hits.hook = (__hits.hook or 0) + 1 end)
+        ext:HookScript(MyFrame, "OnShow", function() __hits.shown = (__hits.shown or 0) + 1 end)
+        """
+        for n in range(3):
+            self.files(s, f)                                                # the function and the script set again
+            if n == 0:
+                s.lua.execute(b"__first = MyLib.Do")
+            self.hits(s)
+            s.lua.execute(b"MyLib.Do() MyFrame.scripts.OnShow(MyFrame)")
+            self.assertEqual(self.hits(s), {"orig": 1, "hook": 1, "show": 1, "shown": 1})
+        s.lua.execute(b"__first()")                                         # the first run's hook passes nothing on
+        self.assertEqual(self.hits(s), {"orig": 1})
+        s.lua.execute(b"""
+            function GX() __hits.orig = (__hits.orig or 0) + 1 end
+            local ext = WuxianKit:Extension("hk")
+            ext:Hook("GX", nil)
+            ext:Hook(_G, "GX", function() __hits.hook = (__hits.hook or 0) + 1 end)
+            GX()""")
+        self.assertEqual(self.hits(s), {"orig": 1, "hook": 1})              # nil, then a fn; the two forms one hook
+
 
 class Docs(unittest.TestCase):
     def test_hot_reload_is_written_down(self):
         arch = (KIT_DIR / "ARCHITECTURE.md").read_text(encoding="utf-8")
         for words in ("### 热载（0.10.5 起）", "`ext:Hook(target, method, fn)`", "`ext:HookScript(frame, script, fn)`",
-                      "`ext.loads`", "if not ns.hooked then ns.hooked = true"):
+                      "`ext.loads`", "if not ns.hooked then ns.hooked = true", "窗口", "`setup` 登记的在扩展停用时清掉"):
             self.assertIn(words, arch, words)
         skill = (KIT_DIR / "skills" / "kit-extension.md").read_text(encoding="utf-8")
         for words in ("Hot reload (WuxianKit 0.10.5 and later", '`ext:HookScript(frame, "OnShow", fn)`', "`ext.loads`",
                       '"go|pause|stop"', '`@ext.on("bus:<id>.<topic>")`', "无限工坊 0.10.4 and later",
-                      "if not ns.hooked then ns.hooked = true"):
+                      "if not ns.hooked then ns.hooked = true", "the window",
+                      "What `setup` registers goes when the extension goes"):
             self.assertIn(words, skill, words)
 
 

@@ -46,16 +46,20 @@
 --   ext.loads                              how many times its file has run (1, then 1 more for each hot reload)
 --   ext:Source(name, spec) -> source       what apps hear: the hear entries <name>:<what> (see "sources" below)
 --   ext:Facet(name, spec) -> facet         what apps see: a state each of their wakes carries (see "facets" below)
--- A hot reload (无限工坊's load runs its addon's files again): WuxianKit:Extension(id, info) for an extension defined
--- before starts a new run (ext.loads + 1; the file that passes info comes first, its other files take the object with
--- WuxianKit:Extension(id), no info). What a run registers takes the place of the run before's, and only once it is
--- registered again, so that code that registers once behind a guard of its own (if not ns.hooked then ...) keeps what
--- the first run registered: ext:On(event, fn), the first of a run for event, takes back the handlers of event earlier
--- runs gave (those of this run, from several files, all stay); ext:Every, the first of a run, stops the timers of
--- earlier runs; ext:Button replaces the button of the same label, ext:Command the command of the same word. Its
--- capabilities, scopes, events, options, sources and facets are replaced by name (one the code no longer declares
--- stays until a UI reload: taking them back would make apps and the agent's tools come and go while the files run),
--- and its hooks (ext:Hook) stay, each calling the fn registered last.
+-- A hot reload (无限工坊's load runs its addon's files again). Files run in a window: any WuxianKit:Extension(id[, info])
+-- opens one for that extension (its files call it first), and it closes when the frame ends (C_Timer.After(0)).
+-- WuxianKit:Extension(id, info) while its window is closed starts a new run (ext.loads + 1); with info again in the
+-- same frame (all files run in one frame at the login) it is the same run. What the files register in the window
+-- belongs to the run and takes the place of the run before's, only once it is registered again, so that code that
+-- registers once behind a guard of its own (if not ns.hooked then ...) keeps what the first run registered:
+-- ext:On(event, fn), the first of a run for event, takes back the handlers of event earlier runs gave (those of this
+-- run, from several files, all stay); ext:Every, the first of a run, stops the timers of earlier runs. What is
+-- registered with the window closed (an event handler's, a timer's) takes part in no run and stays; what setup
+-- registers goes when the extension goes off (setup registers it again when it is back on). ext:Button replaces the
+-- button of the same label, ext:Command the command of the same word. Its capabilities, scopes, events, options,
+-- sources and facets are replaced by name (one the code no longer declares stays until a UI reload: taking them back
+-- would make apps and the agent's tools come and go while the files run). Its hooks (ext:Hook) stay, each calling the
+-- fn registered last, and are made again when the function or script hooked was replaced (defined again, SetScript).
 local addonName, ns = ...
 local Kit, L = ns.Kit, ns.L
 
@@ -155,7 +159,11 @@ function ns.Enable(ext)
 	end
 	for _, t in ipairs(ext.timers) do Start(ext, t) end
 	ListenAll(ext)
-	if ext.setup then ns.Safe(ext.setup, ext) end
+	if ext.setup then                                  -- (what it registers is setup's: Disable takes it back)
+		ext.inSetup = true
+		ns.Safe(ext.setup, ext)
+		ext.inSetup = nil
+	end
 	ns.FacetsLive(ext)                                -- (its facets that apps look at: on)
 	ns.Changed("extension", ext)
 	ns.EmitCore("kit.extension", { id = ext.id, on = true })
@@ -166,9 +174,19 @@ function ns.Disable(ext)
 	ext.active = false
 	for _, name in ipairs(ext.capOrder) do caps[ext.caps[name].id] = nil end
 	if ns.ForgetExtension then ns.ForgetExtension(ext) end
+	local timers = {}
 	for _, t in ipairs(ext.timers) do
 		if t.ticker then t.ticker:Cancel() end
 		t.ticker = nil
+		if not t.setup then timers[#timers + 1] = t end
+	end
+	ext.timers = timers                               -- (setup's go: it registers them again when it is back on)
+	for event, list in pairs(handlers) do
+		local keep = {}
+		for _, h in ipairs(list) do
+			if not (h.ext == ext and h.setup) then keep[#keep + 1] = h end
+		end
+		if #keep < #list then handlers[event] = keep end
 	end
 	ListenAll(ext)
 	ns.FacetsLive(ext)                                -- (its facets' off, before its teardown)
@@ -192,6 +210,21 @@ local function Caller()
 	end
 end
 
+-- the extensions whose window is open (their files run this frame): closed when the frame ends
+local open = {}
+
+local function Open(ext)
+	if ext.window then return end
+	ext.window = true
+	open[#open + 1] = ext
+	if #open == 1 then
+		C_Timer.After(0, function()
+			for _, x in ipairs(open) do x.window = nil end
+			open = {}
+		end)
+	end
+end
+
 function Kit:Extension(id, info)
 	if not ns.Fits("extension.id", id) then
 		error("WuxianKit:Extension(id, info): id is lowercase letters, digits and _", 2)
@@ -201,7 +234,10 @@ function Kit:Extension(id, info)
 			:format(word), 2) end
 	end
 	local ext = extensions[id]
-	if ext and info == nil then return ext end           -- another file of an extension defined before
+	if ext and info == nil then                          -- another file of an extension defined before
+		Open(ext)
+		return ext
+	end
 	if not ext then
 		ext = setmetatable({ id = id, caps = {}, capOrder = {}, scopes = {}, scopeOrder = {}, timers = {},
 			sourceOrder = {}, facetOrder = {}, options = {}, optionOrder = {}, emits = {}, emitOrder = {}, budgets = {}, builtin = not started,
@@ -209,7 +245,9 @@ function Kit:Extension(id, info)
 		extensions[id] = ext
 		order[#order + 1] = id
 	end
-	if info ~= nil then ext.loads = ext.loads + 1 end    -- its first file ran: again, a hot reload
+	-- its first file ran: again, a hot reload; with info again in the same frame (its window open), the same run
+	if info ~= nil and (ext.loads == 0 or not ext.window) then ext.loads = ext.loads + 1 end
+	Open(ext)
 	info = info or {}
 	ext.title, ext.version, ext.notes = info.title or id, info.version, info.notes
 	ext.addon = info.addon or (ext.builtin and addonName) or ext.addon or Caller()
@@ -251,19 +289,30 @@ function ns.ScopeBudget(scope)
 	return b and { per = b.per, most = b.most } or nil
 end
 
--- the run registering now: ext.loads, or the first while it is 0 (a file without info ran before the one with it)
-local function Round(ext)
-	return math.max(ext.loads, 1)
+-- what a registration now is: { setup = true } in setup; { run } while its files run (the run: ext.loads, or the
+-- first while it is 0, a file without info ran before the one with it); else {} (at run time: in no run)
+local function Mark(ext, t)
+	if ext.inSetup then
+		t.setup = true
+	elseif ext.window then
+		t.run = math.max(ext.loads, 1)
+	end
+	return t
+end
+
+-- whether a registration is an earlier run's, which one of run replaces
+local function Older(t, run)
+	return run ~= nil and t.run ~= nil and t.run < run
 end
 
 function Extension:On(event, fn)
-	local run = Round(self)
-	local list = handlers[event] or {}
-	handlers[event] = list
-	for i = #list, 1, -1 do                             -- a run before's handlers of event: replaced by this run's
-		if list[i].ext == self and list[i].run < run then table.remove(list, i) end
+	local h = Mark(self, { ext = self, fn = fn })
+	local list = {}                                     -- a new list (the frame may be going through the old one)
+	for _, x in ipairs(handlers[event] or {}) do        -- a run before's handlers of event: replaced by this run's
+		if not (x.ext == self and Older(x, h.run)) then list[#list + 1] = x end
 	end
-	list[#list + 1] = { ext = self, fn = fn, run = run }
+	list[#list + 1] = h
+	handlers[event] = list
 	self.gameEvents = self.gameEvents or {}
 	self.gameEvents[event] = true
 	if self.active then Listen(event) end
@@ -279,17 +328,18 @@ function Extension:Need(event, needed)
 end
 
 function Extension:Every(seconds, fn)
-	local run = Round(self)
-	for i = #self.timers, 1, -1 do                      -- a run before's timers: stopped, replaced by this run's
-		local old = self.timers[i]
-		if old.run < run then
+	local t = Mark(self, { seconds = seconds, fn = fn })
+	local timers = {}
+	for _, old in ipairs(self.timers) do                -- a run before's timers: stopped, replaced by this run's
+		if Older(old, t.run) then
 			if old.ticker then old.ticker:Cancel() end
 			old.ticker = nil
-			table.remove(self.timers, i)
+		else
+			timers[#timers + 1] = old
 		end
 	end
-	local t = { seconds = seconds, fn = fn, run = run }
-	self.timers[#self.timers + 1] = t
+	timers[#timers + 1] = t
+	self.timers = timers
 	if self.active then Start(self, t) end
 end
 
@@ -352,23 +402,30 @@ end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- hooks that survive a hot reload: one hooksecurefunc / HookScript per extension, target and method (or script), made
--- the first time; each call goes to the fn registered last (fn nil: to none), with what the hooked function or script
+-- the first time and again when what it hooked was replaced; each call goes to the fn registered last (fn nil: to none), with what the hooked function or script
 -- is called with, while the extension is on, through ns.Safe. ext.hooks: target -> { ["f:" .. method | "s:" .. script]
 -- = { fn } } (weak keys: a target the game lets go takes its slots with it)
 
--- ext's hook of target under key: the slot it has (its fn replaced: true), else a new slot and the function to hook,
--- kept once the caller has hooked it (a hook the client refused is tried again next time)
-local function Slot(ext, target, key, fn)
+-- ext's hook of target under key: the slot it has, its fn replaced (true), while the function hooked is still the one
+-- it hooked (now() gives it); else a new slot and the function to hook, kept with what now() gives once the caller
+-- has hooked it (a hook the client refused is tried again next time). An old slot of a function since replaced (a hot
+-- reload defined it again, or SetScript set the script again) passes nothing on any more
+local function Slot(ext, target, key, fn, now)
 	ext.hooks = ext.hooks or setmetatable({}, { __mode = "k" })
 	local slots = ext.hooks[target]
-	if slots and slots[key] then
-		slots[key].fn = fn
-		return true
+	local old = slots and slots[key]
+	if old then
+		if now() == old.hooked then
+			old.fn = fn
+			return true
+		end
+		old.fn = nil
 	end
 	local slot = { fn = fn }
 	return false, function(...)
 		if slot.fn and ext.active then ns.Safe(slot.fn, ...) end
 	end, function()
+		slot.hooked = now()
 		ext.hooks[target] = ext.hooks[target] or {}
 		ext.hooks[target][key] = slot
 	end
@@ -381,7 +438,7 @@ function Extension:Hook(target, method, fn)
 			.. "fn a function (nil: no longer)", 2)
 	end
 	if type(target[method]) ~= "function" then error(("ext:Hook: %s is not a function"):format(method), 2) end
-	local had, call, keep = Slot(self, target, "f:" .. method, fn)
+	local had, call, keep = Slot(self, target, "f:" .. method, fn, function() return target[method] end)
 	if had then return end
 	if target == _G then hooksecurefunc(method, call) else hooksecurefunc(target, method, call) end
 	keep()
@@ -393,7 +450,7 @@ function Extension:HookScript(frame, script, fn)
 		error("ext:HookScript(frame, script, fn): frame a frame, script a script's name (OnShow), fn a function "
 			.. "(nil: no longer)", 2)
 	end
-	local had, call, keep = Slot(self, frame, "s:" .. script, fn)
+	local had, call, keep = Slot(self, frame, "s:" .. script, fn, function() return frame:GetScript(script) end)
 	if had then return end
 	frame:HookScript(script, call)
 	keep()
