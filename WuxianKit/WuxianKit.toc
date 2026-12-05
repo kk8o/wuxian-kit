@@ -33,6 +33,8 @@ Core\UI\Window.lua
 Core\UI\AppPanel.lua
 Core\UI\Copy.lua
 Core\Builtins.lua
+Core\State\Out.lua
+Core\Lab.lua
 Core\Apps\Decl.lua
 Core\Apps\Deliver.lua
 Core\Apps\Run.lua

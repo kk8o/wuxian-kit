@@ -117,9 +117,13 @@ function ns.ReasonText(reason)
 	return type(text) == "string" and text or ns.Text(reason)
 end
 
+-- the extensions that are always on and have no switch: the core, and the lab's shell (its modules have switches of
+-- their own, the only ones: Lab.lua)
+ns.FIXED = { kit = true, lab = true }
+
 -- whether the player left extension `id` on (the core itself always is)
 function ns.IsOn(id)
-	return id == "kit" or not (ns.db and ns.db.off and ns.db.off[id])
+	return ns.FIXED[id] == true or not (ns.db and ns.db.off and ns.db.off[id])
 end
 
 local function Copy(v)
@@ -173,7 +177,7 @@ function ns.Enable(ext)
 end
 
 function ns.Disable(ext)
-	if not ext.active or ext.id == "kit" then return end
+	if not ext.active or ns.FIXED[ext.id] then return end
 	ext.active = false
 	for _, name in ipairs(ext.capOrder) do caps[ext.caps[name].id] = nil end
 	if ns.ForgetExtension then ns.ForgetExtension(ext) end
@@ -234,8 +238,13 @@ function Kit:Extension(id, info)
 		error("WuxianKit:Extension(id, info): id is lowercase letters, digits and _", 2)
 	end
 	for _, word in ipairs(ns.LIMITS["extension.reserved"]) do      -- (app: the apps' wakes are app.<id>)
-		if id == word then error(("WuxianKit:Extension(id, info): %s is the apps' own (their wakes are app.<id>)")
-			:format(word), 2) end
+		if id == word and ns.own ~= id then                 -- (ns.own: the core makes one of its own, Lab.lua's lab)
+			if id == "app" then
+				error("WuxianKit:Extension(id, info): app is the apps' own (their wakes are app.<id>)", 2)
+			end
+			error(("WuxianKit:Extension(id, info): %s is the lab's own (its capabilities are lab.<module>.<name>, state "
+				.. "and sm its modules)"):format(word), 2)
+		end
 	end
 	local ext = extensions[id]
 	if ext and info == nil then                          -- another file of an extension defined before
@@ -651,7 +660,12 @@ function ns.Commands() return commands end
 --   kinds              optional: the names <name>:<what> takes besides values, under the value that covers each
 --                      (value -> list of names, or a function that gives that), for the manifest: 无限工坊 checks a hear
 --                      entry and finds what covers it there (game: topic -> its kinds, combat -> combat.start ...)
---   check(what)        nil when <name>:<what> is an entry it takes, else why not (in the agent's words)
+--   check(what, kept)  nil when <name>:<what> is an entry it takes, else why not (in the agent's words). kept: the
+--                      entry is of a remembered declaration or an addon's, read at load: what it names may come later
+--                      (the source state: a branch whose extension has not loaded), so only what can never be an
+--                      entry is refused then
+--   bytes              optional: the most bytes of what in an entry (the default: ns.NAME_MAX, 64; at most
+--                      ns.HEAR_MAX, 120: a state path's length, the source state's)
 --   covers(a, b)       whether <name>:a hears all that <name>:b does (chat:* covers chat:guild): an app hears b once
 --   on(self, what, fn) -> token   subscribes: fn(item) for each item heard, a new table each time (an app writes its
 --                      fields on it); off(self, token) unsubscribes; self is the extension
@@ -670,6 +684,7 @@ local sources, sourceOrder = {}, {}
 ns.sources, ns.sourceOrder = sources, sourceOrder
 local RESERVED = { addon = true, control = true, player = true }
 local SOURCE_MAX = 24
+ns.HEAR_MAX = 120                                 -- the most bytes of what a source may take in an entry (spec.bytes)
 
 local function Drop(list, name)
 	for i, n in ipairs(list) do
@@ -701,6 +716,9 @@ function Extension:Source(name, spec)
 		if spec[k] ~= nil and type(spec[k]) ~= "function" then
 			error(("%s: source %s's %s is a function"):format(self.id, name, k), 2)
 		end
+	end
+	if spec.bytes ~= nil and not (ns.Finite(spec.bytes) and spec.bytes >= 1 and spec.bytes <= ns.HEAR_MAX) then
+		error(("%s: source %s's bytes is a number from 1 to %d"):format(self.id, name, ns.HEAR_MAX), 2)
 	end
 	local source = { name = name, ext = self, spec = spec }
 	if not old then
@@ -1009,6 +1027,8 @@ local function Gate(row, addon, loaded)
 	if old then row.floor = Kit.FLOOR end
 	row.gate = row.unmet and "outdated" or old and "too_old" or nil
 	if row.gate and row.state == "off" and not loaded then row.state = row.gate end
+	-- the lab modules its .toc names (## X-Wuxian-Lab) and those of them not there now: it loads all the same (Lab.lua)
+	if ns.Lab then row.lab, row.lab_unmet = ns.Lab.Needs(addon) end
 	return row
 end
 
@@ -1017,7 +1037,7 @@ end
 -- outdated (its X-Wuxian-Requires is not met: unmet) / too_old (made for a WuxianKit below the floor), these two only
 -- when it is not loaded; official: 无限工坊's own (in this addon: builtin, or one of ns.OFFICIAL from its addon); author:
 -- its addon's. An addon's row has toc, and needs, unmet, built, floor and gate when it has them (a defined extension's
--- files have run: it is loaded, gate or not)
+-- files have run: it is loaded, gate or not), and lab and lab_unmet when its .toc names lab modules (Lab.lua)
 function ns.ExtensionList()
 	local out, seen = {}, {}
 	local installed = ns.Installed()
@@ -1051,6 +1071,7 @@ end
 -- files have run), unless it is outdated or too old. true, or false + why not (refused: nothing remembered)
 function ns.Switch(id, on)
 	if id == "kit" then return false, "WuxianKit's core stays on" end
+	if ns.FIXED[id] then return false, ("%s stays on"):format(id) end
 	local ext = extensions[id]
 	local e
 	if on and not ext then

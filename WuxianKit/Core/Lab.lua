@@ -1,0 +1,411 @@
+-- The lab (实验室): the gate in front of what the core does not promise yet. A module is either a preview of an
+-- interface of the core's before it is public (the state layer's `state`, and `sm` after it: the code is the core's,
+-- the module is a shell that hands it out), or, later, a candidate that is general and not settled (those will live in
+-- an addon of their own, WuxianKit_Lab; there is none while only previews exist). Every module is off until the
+-- player switches it on, and only the player does: in the /wk window, on the core's page, under 实验室. No capability
+-- changes a switch.
+--   WuxianKitDB.lab = { on = { [id] = true } }     the switches, the only thing kept
+--   ns.Lab.Module(id, spec)      registers a module (the core's files, at load): spec = { version (a whole number
+--                                from 1; one more for each change that breaks its users), status (试验, 候选, 毕业,
+--                                撤回), title, why, users = { ... }, decide_by, needs = { other ids }, preview (one of
+--                                the core's own interfaces: its host has the state layer), setup = function(host)
+--                                return facade end }. setup runs only for a module that is on: when the saved
+--                                variables come, or when the player switches it on. A module that is off runs no code
+--                                and registers nothing
+--   host                         what setup gets, and all it gets: host.kit (WuxianKit), host.ext (the lab's own
+--                                extension, id "lab": a module declares its capabilities on it as "<module>.<name>",
+--                                so their ids are lab.<module>.<name>), host.log(text) (a line in the core's log),
+--                                and for a preview host.state (ns.State)
+--   WuxianKit:Lab(id)            the module's facade, or nil while it is off or there is no such module: its users
+--                                handle nil. An addon that asks without ## X-Wuxian-Lab naming the module in its
+--                                .toc still gets it, and the core's log gets a line (once for the addon and module)
+--   WuxianKit:LabInfo()          the modules, as kit.lab.list answers
+--   kit.lab.list (See)           [{ id, version, status, title, why, users, decide_by, on, pending_off, needs }]
+--   ns.Changed("lab", module)    a switch changed (on, or off: pending_off). The modules are part of the manifest
+--                                (its `lab`, Kinds.lua) and of its revision, so the bus event kit.changed follows
+--                                (half a second later, as for any change of the manifest): 无限工坊 reads kit.lab.list
+--                                again then
+-- Switching on is at once: the modules it needs go on with it, each one's setup runs, and what it declares is there.
+-- Switching off cannot take back what a setup did (capabilities stay exposed, an addon cannot be unloaded), so it
+-- takes effect after a reload: until then the module still runs and says pending_off. A module that others which are
+-- on need can be switched off: the player is told who needs it, and after the reload those are off with it (switched
+-- back on before the reload, nothing changed).
+-- An extension says which modules it uses in its .toc: ## X-Wuxian-Lab: state 1, sm 1 (comma separated items
+-- "<module> <lowest version>"; an item that does not read so is ignored; a module named twice: the higher version).
+-- The extension loads all the same; while a module it names is off, older than asked or unknown, its row
+-- (kit.extensions, the manifest, its page in the window) says so: lab = { [id] = version }, lab_unmet = [{ id, needs,
+-- has?, why }] (why: off, old, absent), and it decides for itself what to do without.
+-- The lab's own extension ("lab") is made when the first module goes on (none on: no row, no capability), counts as
+-- built in and stays on (ns.FIXED, Extension.lua): the modules' switches are the only ones. The ids lab, state and sm
+-- are reserved (ns.LIMITS["extension.reserved"], Kit.lua): no other addon's extension takes them.
+-- ns.Log(text) keeps the core's last LOG_MOST log lines in memory ({ t, text }: ns.LogLines()); nothing shows them yet.
+local addonName, ns = ...
+local Kit, L = ns.Kit, ns.L
+
+local W = Kit:Words {
+	zhCN = {
+		LAB = "实验室", LAB_HINT = "预览中的接口，后续版本可能调整", LAB_LIST = "实验室模块列表",
+		MODULE = "%s  |cff9c9ea6%s · 版本 %d|r", PENDING_OFF = "重载后关闭", USERS = "使用者：%s", NEEDS = "依赖：%s",
+		NEEDS_LAB = "需要实验室模块 %s %d", SWITCHED_ON = "已开启实验室模块：%s",
+		SWITCHED_OFF = "实验室模块「%s」重载后关闭",
+		NEEDED_BY = "%s 依赖它，重载后一并关闭", KEPT_ON = "实验室模块「%s」保持开启",
+		UNDECLARED = "%s 使用了实验室模块 %s，但 .toc 未声明 X-Wuxian-Lab",
+		FAILED = "实验室模块 %s 未能启动：%s",
+		STATUS = {},
+		STATE = "状态树", STATE_WHY = "内核状态层的公开写法：提供、读取、订阅、等待；0.11 定型",
+	},
+	enUS = {
+		LAB = "Lab", LAB_HINT = "Previews of interfaces that may still change", LAB_LIST = "Lab modules",
+		MODULE = "%s  |cff9c9ea6%s · v%d|r", PENDING_OFF = "Off after a reload", USERS = "Used by: %s", NEEDS = "Needs: %s",
+		NEEDS_LAB = "Needs lab module %s %d", SWITCHED_ON = "Lab modules on: %s",
+		SWITCHED_OFF = "Lab module %s goes off after a reload",
+		NEEDED_BY = "%s need it and go off with it after a reload", KEPT_ON = "Lab module %s stays on",
+		UNDECLARED = "%s uses the lab module %s without ## X-Wuxian-Lab in its .toc",
+		FAILED = "The lab module %s did not start: %s",
+		STATUS = { ["试验"] = "Trial", ["候选"] = "Candidate", ["毕业"] = "Graduated", ["撤回"] = "Withdrawn" },
+		STATE = "State tree",
+		STATE_WHY = "The public form of the core's state layer: provide, read, subscribe, wait; settled in 0.11",
+	},
+}
+
+local Lab = { W = W, modules = {}, order = {}, live = {}, facades = {}, pending = {}, callers = {}, told = {},
+	ID_MAX = 24, VERSION_DIGITS = 6 }
+ns.Lab = Lab
+
+------------------------------------------------------------------------------------------------------------------------
+-- the core's log: the last lines, in memory
+
+local LOG_MOST = 100
+ns.logs = ns.logs or {}
+
+ns.Log = ns.Log or function(text)
+	local logs = ns.logs
+	logs[#logs + 1] = { t = time and time() or 0, text = ns.Text(text) }
+	if #logs > LOG_MOST then table.remove(logs, 1) end
+end
+
+ns.LogLines = ns.LogLines or function() return ns.logs end
+
+------------------------------------------------------------------------------------------------------------------------
+-- modules
+
+function Lab.IsId(id)
+	return type(id) == "string" and #id <= Lab.ID_MAX and id:match("^[a-z][a-z0-9_]*$") ~= nil
+end
+
+-- the switches as saved: id -> true (made when asked for and the saved variables are there; else nil)
+function Lab.Saved()
+	local db = ns.db
+	if not db then return nil end
+	if type(db.lab) ~= "table" then db.lab = {} end
+	if type(db.lab.on) ~= "table" then db.lab.on = {} end
+	return db.lab.on
+end
+
+-- the lab's own extension, made the first time a module goes on
+function Lab.Ext()
+	local ext = Lab.ext
+	if ext then return ext end
+	if ns.extensions.lab then error("the extension id lab is taken: the lab's modules have nowhere to declare", 0) end
+	ns.own = "lab"                                      -- (the id is reserved: only the core makes it, here)
+	local ok, made = pcall(Kit.Extension, Kit, "lab", { title = W"LAB", version = Kit.VERSION, addon = addonName,
+		notes = W"LAB_HINT" })
+	ns.own = nil
+	if not ok then error(made, 0) end
+	ext = made
+	ext.builtin = true                                  -- (made after the built-in ones went on: one of them all the same)
+	Lab.ext = ext
+	if Lab.loaded and not ext.active then ns.Enable(ext) end   -- (at once: what a setup declares is there when it returns)
+	return ext
+end
+
+function Lab.Module(id, spec)
+	if not Lab.IsId(id) then
+		error(("ns.Lab.Module(id, spec): id is lowercase letters, digits and _, at most %d bytes"):format(Lab.ID_MAX), 2)
+	end
+	if type(spec) ~= "table" or type(spec.setup) ~= "function" then
+		error(("ns.Lab.Module(%s, spec): spec has setup(host)"):format(id), 2)
+	end
+	local version = spec.version == nil and 1 or spec.version
+	if not (ns.Finite(version) and version >= 1 and version == math.floor(version)) then
+		error(("ns.Lab.Module(%s, spec): version is a whole number from 1"):format(id), 2)
+	end
+	local needs, users = {}, {}
+	for _, need in ipairs(type(spec.needs) == "table" and spec.needs or {}) do
+		if not Lab.IsId(need) or need == id then error(("ns.Lab.Module(%s, spec): needs names other modules"):format(id), 2) end
+		needs[#needs + 1] = need
+	end
+	for _, user in ipairs(type(spec.users) == "table" and spec.users or {}) do users[#users + 1] = user end
+	if not Lab.modules[id] then Lab.order[#Lab.order + 1] = id end
+	local m = { id = id, version = version, status = spec.status or "试验", title = spec.title or id, why = spec.why or "",
+		users = users, decide_by = spec.decide_by, needs = needs, preview = spec.preview and true or nil, setup = spec.setup }
+	Lab.modules[id] = m
+	local on = Lab.loaded and Lab.Saved()
+	if on and on[id] and not Lab.live[id] then Lab.Start(m) end     -- (registered after the saved variables came)
+	return m
+end
+
+-- runs a module's setup, the modules it needs first: whether it is live (and why not). One whose setup fails is not
+-- (the error is reported, the log has a line), and is tried again at the next load
+function Lab.Start(m)
+	if Lab.live[m.id] then return true end
+	if m.starting then return false end                 -- (two modules that need each other)
+	m.starting = true
+	local ok, facade = true, nil
+	for _, need in ipairs(m.needs) do
+		local other = Lab.modules[need]
+		if not (other and Lab.Start(other)) then ok, facade = false, ("it needs the module %s"):format(need) end
+	end
+	if ok then
+		ok, facade = ns.Try(function()
+			local host = { kit = Kit, ext = Lab.Ext(),
+				log = function(text) ns.Log(("lab.%s: %s"):format(m.id, ns.Text(text))) end }
+			if m.preview then host.state = ns.State end
+			return m.setup(host)
+		end)
+	end
+	m.starting = nil
+	if not ok then
+		ns.Log(W.FAILED:format(m.id, ns.Text(facade)))
+		return false, ns.Text(facade)
+	end
+	Lab.live[m.id] = true
+	Lab.facades[m.id] = type(facade) == "table" and facade or {}
+	return true
+end
+
+-- the modules that are switched on and need module id, by their titles
+function Lab.NeededBy(id)
+	local on, out = Lab.Saved() or {}, {}
+	for _, other in ipairs(Lab.order) do
+		local m = Lab.modules[other]
+		for _, need in ipairs(m.needs) do
+			if need == id and on[other] then out[#out + 1] = ns.T(m.title) end
+		end
+	end
+	return out
+end
+
+-- the player's switch (the window's check box): true, or false and why not. On: the module and those it needs, at
+-- once. Off: after a reload
+function Lab.Switch(id, on)
+	local m = Lab.modules[id]
+	local saved = Lab.Saved()
+	if not m then return false, ("no lab module %s"):format(ns.Text(id)) end
+	if not saved then return false, "the saved variables are not there yet" end
+	if on then
+		local list, seen, titles = {}, {}, {}
+		local function Add(x)                              -- what it needs first
+			if seen[x.id] then return end
+			seen[x.id] = true
+			for _, need in ipairs(x.needs) do
+				if Lab.modules[need] then Add(Lab.modules[need]) end
+			end
+			list[#list + 1] = x
+		end
+		Add(m)
+		local started, kept = {}, {}
+		for _, x in ipairs(list) do
+			if Lab.pending[x.id] then
+				kept[#kept + 1] = ns.T(x.title)
+			elseif not Lab.live[x.id] then
+				started[#started + 1] = x
+			end
+			saved[x.id] = true
+			Lab.pending[x.id] = nil                         -- (switched off before, still running: it stays)
+		end
+		local ok, why = Lab.Start(m)
+		for _, x in ipairs(started) do
+			if Lab.live[x.id] then titles[#titles + 1] = ns.T(x.title) end
+		end
+		if #titles > 0 then ns.Say(W.SWITCHED_ON:format(table.concat(titles, L.SEP))) end
+		if #kept > 0 then ns.Say(W.KEPT_ON:format(table.concat(kept, L.SEP))) end
+		if not ok then ns.Say(W.FAILED:format(ns.T(m.title), ns.Escape(why))) end
+		ns.Changed("lab", m)                                -- (the manifest's revision: kit.changed)
+		return ok
+	end
+	if not saved[id] then return true end
+	local needed = Lab.NeededBy(id)                        -- (asked before the switch goes: those that are on now)
+	saved[id] = nil
+	Lab.pending[id] = Lab.live[id] or nil
+	if Lab.live[id] then
+		local text = W.SWITCHED_OFF:format(ns.T(m.title))
+		if #needed > 0 then text = text .. L.SEP .. W.NEEDED_BY:format(table.concat(needed, L.SEP)) end
+		ns.Say(text)
+	end
+	ns.Changed("lab", m)                                -- (the manifest's revision: kit.changed)
+	return true, #needed > 0 and needed or nil
+end
+
+-- the modules as kit.lab.list answers: texts in the language in force
+function Lab.Info()
+	local out = {}
+	for i, id in ipairs(Lab.order) do
+		local m = Lab.modules[id]
+		local users, needs = {}, {}
+		for j, user in ipairs(m.users) do users[j] = ns.T(user) end
+		for j, need in ipairs(m.needs) do needs[j] = need end
+		out[i] = { id = id, version = m.version, status = m.status, title = ns.T(m.title), why = ns.T(m.why), users = users,
+			decide_by = m.decide_by, on = Lab.live[id] == true, pending_off = Lab.pending[id] == true, needs = needs }
+	end
+	return out
+end
+
+function Kit:LabInfo() return Lab.Info() end
+
+------------------------------------------------------------------------------------------------------------------------
+-- what an extension says it uses: ## X-Wuxian-Lab
+
+-- the field's text -> { [id] = version }: comma separated items "<module> <version>", the version 1 to 6 digits and at
+-- least 1; an item that is not so is ignored; a module named twice: the higher version (无限工坊's parse_lab reads the
+-- same)
+function Lab.Parse(text)
+	local needs = {}
+	if type(text) ~= "string" then return needs end
+	for item in (text .. ","):gmatch("([^,]*),") do
+		local id, version = item:match("^%s*(%S+)%s+(%S+)%s*$")
+		if id and Lab.IsId(id) and version:match("^%d+$") and #version <= Lab.VERSION_DIGITS and tonumber(version) >= 1 then
+			needs[id] = math.max(needs[id] or 0, tonumber(version))
+		end
+	end
+	return needs
+end
+
+-- what an addon's .toc asks of the lab ({ [id] = version }; nil: nothing) and what of it is not there now ([{ id,
+-- needs, has?, why }], why: off, old (has: the module's version), absent (no such module); nil: all there)
+function Lab.Needs(addon)
+	if type(addon) ~= "string" or addon == addonName then return nil end
+	local ok, text = pcall(C_AddOns.GetAddOnMetadata, addon, "X-Wuxian-Lab")
+	local needs = Lab.Parse(ok and text or nil)
+	if next(needs) == nil then return nil end
+	local unmet = {}
+	for id, version in pairs(needs) do
+		local m = Lab.modules[id]
+		local why = not m and "absent" or not Lab.live[id] and "off" or m.version < version and "old" or nil
+		if why then unmet[#unmet + 1] = { id = id, needs = version, has = m and m.version or nil, why = why } end
+	end
+	table.sort(unmet, function(a, b) return a.id < b.id end)
+	return needs, #unmet > 0 and unmet or nil
+end
+
+-- the unmet ones in the player's words: 需要实验室模块 sm 1
+function Lab.UnmetText(unmet)
+	local out = {}
+	for _, u in ipairs(unmet or {}) do out[#out + 1] = W.NEEDS_LAB:format(u.id, u.needs) end
+	return table.concat(out, L.SEP)
+end
+
+-- the addon whose code called WuxianKit:Lab: the first frame of the stack that is not WuxianKit's own, its folder; nil
+-- when the stack does not say (WuxianKit's own code, the chat line, a client without debugstack). The stack's text is
+-- remembered: one that asks again from the same place costs a lookup
+function Lab.Caller()
+	if type(debugstack) ~= "function" then return nil end
+	local ok, stack = pcall(debugstack, 3, 4, 0)
+	if not ok or type(stack) ~= "string" then return nil end
+	local known = Lab.callers[stack]
+	if known ~= nil then return known or nil end
+	local found = false
+	for folder in stack:gmatch("[Aa]dd[Oo]ns[\\/]([^\\/]+)[\\/]") do
+		if folder ~= addonName then
+			found = folder
+			break
+		end
+	end
+	Lab.callers[stack] = found
+	return found or nil
+end
+
+function Kit:Lab(id)
+	if not Lab.live[id] then return nil end
+	local addon = Lab.Caller()
+	if addon and not Lab.told[addon .. "\1" .. id] then
+		Lab.told[addon .. "\1" .. id] = true               -- (asked once for the addon and module, declared or not)
+		local needs = Lab.Needs(addon)
+		if not (needs and needs[id]) then ns.Log(W.UNDECLARED:format(addon, id)) end
+	end
+	return Lab.facades[id]
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- the core's side: the list, the event, the player's switch, the switches at load
+
+local kit = Kit:Extension("kit")
+
+kit:See("lab.list", { title = W"LAB_LIST",
+	doc = "the lab's modules (previews of interfaces that are not public yet, each off until the player switches it on "
+		.. "in the /wk window; nothing an agent or an app calls changes a switch): [{id, version (a whole number: one "
+		.. "more for each change that breaks its users), status (试验 trial, 候选 candidate, 毕业 graduated, 撤回 "
+		.. "withdrawn), title, why, users [names], decide_by (the version by which it is decided), on (it runs now), "
+		.. "pending_off (switched off, still running until the UI reloads), needs [the ids of the modules it needs]}]. "
+		.. "A module that is on declares its capabilities as lab.<id>.<name>; kit.changed says when a switch changed",
+	run = function() return Lab.Info() end })
+
+ns.AddAction("lab", function(id, on)
+	local ok, note = Lab.Switch(id, on)
+	if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+	return ok, note
+end)
+
+ns.When("load", function()
+	Lab.loaded = true
+	local on = Lab.Saved()
+	local again = true
+	while again do                                      -- a module whose need went off before the reload: off with it
+		again = false
+		for id in pairs(on) do
+			local m = Lab.modules[id]
+			for _, need in ipairs(m and m.needs or {}) do
+				if not on[need] then
+					on[id], again = nil, true
+					break
+				end
+			end
+		end
+	end
+	for _, id in ipairs(Lab.order) do
+		if on[id] then Lab.Start(Lab.modules[id]) end
+	end
+end)
+
+------------------------------------------------------------------------------------------------------------------------
+-- the preview modules: shells over the core's own interfaces. A facade forwards and renames, no more
+
+-- state: the state tree (State/Tree.lua) as its users will write it once it is public (WuxianKit:State then). Called
+-- with a colon: State:Get(path). Wait, Unwait and Watch (State/Wait.lua) are there once the core has them: nil before
+local LATER = { Wait = true, Unwait = true, Watch = true }
+
+function Lab.StateFacade(S)
+	local F = { NONE = S.NONE }
+	function F:Get(path) return S:Get(path) end
+	function F:Cell(path) return S:Cell(path) end
+	function F:Snapshot(prefix, depth) return S:Snapshot(prefix, depth) end
+	function F:Changes(since, prefixes) return S:Changes(since, prefixes) end
+	function F:On(prefix, fn, opts) return S:On(prefix, fn, opts) end
+	function F:Tick(path, seconds, fn) return S:Tick(path, seconds, fn) end
+	function F:Off(token) return S:Off(token) end
+	function F:Lease(prefix, seconds, who) return S:Lease(prefix, seconds, who) end
+	function F:Provide(ext, prefix, spec)
+		if getmetatable(ext) ~= ns.Extension then error("State:Provide(ext, prefix, spec): ext is an extension", 2) end
+		return ext:Provide(prefix, spec)
+	end
+	return setmetatable(F, { __index = function(t, k)
+		if not (LATER[k] and type(S[k]) == "function") then return nil end
+		local fn = function(_, ...) return S[k](S, ...) end
+		rawset(t, k, fn)
+		return fn
+	end })
+end
+
+Lab.Module("state", {
+	version = 1, status = "试验", title = W"STATE", why = W"STATE_WHY", users = { "行为研究" }, decide_by = "0.11",
+	preview = true,
+	setup = function(host)
+		ns.StateOut.Start(host)                          -- lab.state.*, the event kit.state, the source state (State/Out.lua)
+		return Lab.StateFacade(host.state)
+	end,
+})
+
+-- K5b: the preview module `sm` (the machines, State/Machine.lua) is registered here, after `state`:
+--   Lab.Module("sm", { version = 1, status = "试验", title = W"SM", why = W"SM_WHY", users = { ... }, decide_by = "0.11",
+--       preview = true, needs = { "state" },
+--       setup = function(host) <declare lab.sm.* on host.ext> return <the facade: Machine, ...> end })

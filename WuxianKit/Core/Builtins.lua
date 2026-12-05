@@ -40,7 +40,9 @@ kit:See("extensions", { title = L"LIST_EXTENSIONS",
 		.. "how many capabilities; an addon's also toc (its .toc's version), needs ({name: version}), unmet ([{name, needs, "
 		.. "has}]), built (the WuxianKit it was made for, when this one has a floor), floor (when it is too old) and gate "
 		.. "(outdated or too_old, on any such row: one the game loaded anyway runs and keeps state on / off, one disabled "
-		.. "or missing keeps that state; only one not loaded has the gate as its state)",
+		.. "or missing keeps that state; only one not loaded has the gate as its state), lab ({module: version}: the lab "
+		.. "modules its .toc names, X-Wuxian-Lab) and lab_unmet ([{id, needs, has?, why: off | old | absent}]: those of "
+		.. "them not there now; it runs all the same; kit.lab.list)",
 	run = function() return ns.ExtensionList() end })
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -369,6 +371,9 @@ kit:Setting("extension", { title = L"SWITCH", doc = "whether an extension is on"
 	key = { extension = "string" }, value = "boolean", scope = "extensions",
 	check = function(_, k)
 		if k.extension == "kit" then return "WuxianKit's core stays on" end
+		if ns.FIXED[k.extension] then
+			return ("%s stays on (the player switches the lab's modules in the /wk window)"):format(k.extension)
+		end
 		if not ns.extensions[k.extension] and not ns.Installed()[k.extension] then
 			return ("no extension %s (kit.extensions lists them)"):format(k.extension)
 		end
@@ -398,12 +403,13 @@ kit:Setting("extension", { title = L"SWITCH", doc = "whether an extension is on"
 kit:See("manifest", { title = L"MANIFEST",
 	doc = "what the agent may use (the Agent access spec): protocol, kit (version), floor (the oldest WuxianKit an "
 		.. "extension may have been made for), language, revision, extensions [{id, title, version, addon, builtin, state, "
-		.. "toc, needs, unmet, built, floor, gate (as kit.extensions), docs (the folder under "
+		.. "toc, needs, unmet, built, floor, gate, lab, lab_unmet (as kit.extensions), docs (the folder under "
 		.. "Interface\\AddOns of its AGENT.md and skills/), official (无限工坊's own: built in, or one it gives in an addon "
 		.. "of its own), capabilities, events [{topic, doc, data, quiet? (sent only while someone listens)}], sources "
 		.. "[{name, title, doc, values}] (what apps can hear of it), facets [{name, title, doc, fields}] (what apps can see "
 		.. "of it)}], the capabilities and events of those that are on, apps [{id, title, by, addon, topic, hear, see, "
-		.. "prompt, start, extension, docs (an addon's app: the folder of its skills/), temp, link?, driver?}], quiet (the "
+		.. "prompt, start, extension, docs (an addon's app: the folder of its skills/), temp, link?, driver?}], lab (the "
+		.. "lab's modules, as kit.lab.list answers), quiet (the "
 		.. "core's topics that need not ring: noise unless someone listens), limits ({dotted key: value}: the rules the kit "
 		.. "holds what it is given to: ids, reserved words, counts, bytes, patterns matched whole). For 无限工坊's app",
 	run = function() return Kit:Manifest() end })

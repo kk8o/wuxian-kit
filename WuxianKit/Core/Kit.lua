@@ -256,7 +256,8 @@ end
 ns.LIMITS = {
 	["name.bytes"] = 64,                     -- an event's topic, a capability's id (NAME_MAX)
 	["extension.id"] = "[a-z][a-z0-9_]*",
-	["extension.reserved"] = { "app" },      -- (app.<id> are the apps' wakes)
+	-- (app.<id> are the apps' wakes; lab is the lab's own extension, state and sm its modules: Lab.lua)
+	["extension.reserved"] = { "app", "lab", "state", "sm" },
 	["app.id"] = "[a-z][a-z0-9_]*", ["app.id.bytes"] = 24,
 	-- ["app.reserved"]: /wk's own words (UI/Window.lua's ns.SLASH_WORDS), filled in by ns.Limits
 	["app.title.bytes"] = 48, ["app.hint.bytes"] = 120, ["app.label.bytes"] = 24, ["app.word.bytes"] = 32,
