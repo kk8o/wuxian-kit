@@ -96,6 +96,9 @@ function P.Wakes(wake, family, notes)
 		if type(e) ~= "string" or not e:find("^[A-Z][A-Z0-9_]*$") then
 			return nil, ("wake: %s is no event's name"):format(ns.Text(e))
 		end
+		if e == "COMBAT_LOG_EVENT_UNFILTERED" then           -- (restricted on this client: registering it is refused)
+			return nil, "wake: COMBAT_LOG_EVENT_UNFILTERED is restricted on this client: no probe hears it"
+		end
 		w.events[#w.events + 1] = e
 	end
 	for k, v in pairs(wake) do

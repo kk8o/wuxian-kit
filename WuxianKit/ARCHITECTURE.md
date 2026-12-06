@@ -1428,7 +1428,7 @@ local p = ext:Provide("demo", {
 
 | 接口 | 作用 |
 |---|---|
-| `p:Probe(sub, { read, wake?, list?, diff? })` | `sub` 是一格（`cursor`）、下面有几格的子路径（`read` 给扁平的 `{ 子路径 = 值 }`，一次 `Patch`）、或带一个 `*` 的一族（`window.*`，`list()` 给成员名，`read(name, old)`）。`wake`：游戏事件名、`hook = { "框体:脚本" }`（一族里 `$` 是成员名）、`func = { "函数" 或 "表.方法" }`、`every = 秒`。`read` 答 `S.NONE` 是没有值，`S.KEEP` 是这次不算（玩家正在那个窗口里打字）。`diff(old, new)`：值太大放不进一格时记成 note。`nil` 收回 |
+| `p:Probe(sub, { read, wake?, list?, diff? })` | `sub` 是一格（`cursor`）、下面有几格的子路径（`read` 给扁平的 `{ 子路径 = 值 }`，一次 `Patch`）、或带一个 `*` 的一族（`window.*`，`list()` 给成员名，`read(name, old)`）。`wake`：游戏事件名、`hook = { "框体:脚本" }`（一族里 `$` 是成员名）、`func = { "函数" 或 "表.方法" }`、`every = 秒`。`COMBAT_LOG_EVENT_UNFILTERED` 在这个客户端受限，写进 `wake` 当场报错。`read` 答 `S.NONE` 是没有值，`S.KEEP` 是这次不算（玩家正在那个窗口里打字）。`diff(old, new)`：值太大放不进一格时记成 note。`nil` 收回 |
 | `p:Notes(sub, wake, make)` | 一次性的事（红字、点击）：每次叫醒调 `make(by, ...)`，给的数据记一条 note |
 | `p:Poke(sub, by, ...)` | 提供者自己的挂钩叫醒（菜单管理器、输入栏、提示框的回调）：一个探针、一族的一员（`window.MailFrame`）或一个 Notes；答现在有没有人要 |
 | `p:Sync(sub, by)` | 现在就读，不等帧末（要当场答读者的：`guide.state`）；这一帧已有叫醒在等就借它的 `by`。不在跑答 false |
@@ -1452,7 +1452,7 @@ local p = ext:Provide("demo", {
 - **在录**：一枝只在有人要时才录（不是 passive 的订阅、租约、进行中的等待与监视）。没人要时值照样更新，但不出记录、不通知；这样的一段变化占一个没有条目的序号，读者跨过它时算进 `lost`。
 - **写入立即生效，通知排队**：`Set` 一返回，`Get` 读到的就是新值，记录也已入列；通知按序号依次送，正在送时来的新写入排在后面。所以订阅者收到一条记录时树可能已经走到后面，要当时的值看 `rec.to`。回调各自保护，出错照报，不影响别人。
 - **一批是一次变化**：`Patch` 的几条记录连着送，回调的第三个参数 `more` 为真表示同一批后面还有（可能是送给别人的）。跨几格的判断等 `more` 为假再做，否则会看到「前几格新值、后几格旧值」这种从没存在过的组合。等待、监视、机器的 `when` 已经这样做。
-- **穿出保护调用的错误**（战斗中的 `script ran too long`）不会让通知停摆：送达的闩锁照样释放，没送完的下一帧接着送，错误照原样抛给写入的人。计时驱动和机器的信箱同样处理。
+- **穿出保护调用的错误**（战斗中的 `script ran too long`）不会让通知停摆：送达的闩锁照样释放，没送完的下一帧接着送，错误照原样抛给写入的人。计时驱动和机器的信箱同样处理。同样不留闩锁的还有：一批记录到最后一条时的判断（`S.Batched` 先换一张新表再判，没判到的放掉这一批留着的记录，下一条记录照常判）、机器的结束（`ending` 照样复位，之后的 `cancel` 能结束它）、界面指引效果帮手的 `fx.inside` / `fx.next` / `fx.projecting`、扩展启用与停用时的状态枝（`ns.StateLive` 出错照报，`teardown` 照跑、`kit.extension` 照发）。
 
 ### 读与订阅
 
@@ -1508,7 +1508,7 @@ local p = ext:Provide("demo", {
 
 **一批记录到最后一条才判断**：`Patch` 写的一批是一次变化，按整批写完后的状态判断一次，不会在写到一半时成立。边沿判断（`changed`、`note`）仍然逐条判，取值用整批写完后的状态。结果里的 `rec`（监视回调的 `rec` 同）：条件带边沿判断时是这一批里第一条让它成立的记录（边沿说的那一条），不带时是这一批的最后一条（只算条件引用到的格）。等待先拿整批问条件，再问 `fail`。`since` 回放按批分组，同样处理。
 
-`S:Idle(记号, true / false)` 让一个监视停下或接着判：停下时不判断、不回调、信号不采样，订阅留着；接着判时按现状重读，答现在成立否。机器靠它把状态的 `when` 留一整次 run。
+`S:Idle(记号, true / false)` 让一个监视停下或接着判：停下时不判断、不回调、信号不采样，订阅留着，答停下那一刻成立否；接着判时按现状重读，答现在成立否。机器靠它把状态的 `when` 留一整次 run，暂停时也靠它让 `when` 与 `needs` 停下。
 
 ### 计时驱动
 
@@ -1592,8 +1592,8 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 - **一次转换的顺序**：守卫 → 退出（先里后外）→ 动作 → 进入（先外后里）→ 写树 → 新状态的计时、`when`、确认、活动。离开状态时它的 `every`、`after`、`when`、活动、没回答的确认全部取消。
 - **计时只投事件**：`every`、`after`、`when` 都是「事件名 = 参数」，转换只写在 `on` 里。计时的事件没有数据，同一个计时每次投的是同一张表，钩子不要留着它。
 - **活动**：进入状态时当场跑第一段，之后每次恢复都是信箱里的一个事件。离开状态时协程直接丢弃，后面的代码不会再跑，收尾必须写在 `exit`。Lua 5.1 里不能在 `pcall`、`table.sort` 的比较函数、`gsub` 的回调、元方法里调三个等待。出错以 `error` 失败，和钩子出错一样报给错误处理器（消息后面带协程自己的栈），栈也记进日志。
-- **暂停**：计时冻结，活动不恢复，外层事件之外的事件先留着，继续时按原来的先后处理。
-- **外层事件**归运行时，状态的 `on` 不能写：`pause`、`resume`、`cancel`、`manual`（按 `on_manual`：暂停或以 `manual` 失败）、`preempted`（暂停）、`halted`（以 `halted` 失败）。spec 可给 `pause(m)`、`resume(m)`、`cancel(m)` 钩子。
+- **暂停**：计时冻结，活动不恢复，状态的 `when` 与 `needs` 的监视停下（`S:Idle`：其间条件来回变也不投事件），外层事件之外的事件先留着，最多留 50 条（`M.HELD`），超了丢最旧的并计数，继续或结束时日志记一行。继续时先按原来的先后处理留着的事件，再按现状把 `when` 判一次（现在成立、暂停时不成立的投它的事件），`needs` 重读。
+- **外层事件**归运行时，状态的 `on` 不能写：`pause`、`resume`、`cancel`、`manual`（按 `on_manual`：暂停或以 `manual` 失败）、`preempted`（暂停）、`halted`（以 `halted` 失败）。spec 可给 `pause(m)`、`resume(m)`、`cancel(m)` 钩子。`accepts` 也不能写外层事件（`halted` 除外，`lab.sm.post` 本来就收），定义时报错：否则 `lab.sm.post` 能绕过 `lab.sm.resume` 的提案。
 - **依赖 `needs`**：开始时不满足就停在 `waiting`，条件被监视着，满足了自己开始；`timeout` 秒内没满足以 `blocked` 失败。
 - **扩展停用**：正在跑的以 `cancelled` 结束（`detail = "extension"`），这个扩展所有机器的格删掉。机器先于扩展自己的枝被清空收到停用，所以引用自己那一枝的 `when` 不会因为值被清掉而触发。
 
@@ -1612,19 +1612,19 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 
 | 能力（模块 `state`） | 类 | 参数 → 答 |
 |---|---|---|
-| `lab.state.get` | 读取 | `{ path }` → `{ value, seq }`，格没有值时 `{ none = true, seq }`；`{ prefix, depth? }` → `{ tree, seq }`（`prefix = ""` 是整棵树）。值是拷贝 |
-| `lab.state.changes` | 读取 | `{ since?, prefixes?, epoch?, limit? }` → `{ seq, epoch, items, lost?, reset?, more? }`。`epoch` 给了且不是现在的，从 0 读并带 `reset`。它自己不续租。`limit` 条数 1–1,000，另按约 192 KB 截住：`more = true` 时 `seq` 是最后一条的，拿它当 `since` 续读，不丢不重 |
+| `lab.state.get` | 读取 | `{ path }` → `{ value, seq }`，格没有值时 `{ none = true, seq }`；`{ prefix, depth? }` → `{ tree, seq }`（`prefix = ""` 是整棵树）。值是拷贝；`path` 读到的值单独超过约 192 KB（`ns.ANSWER_BYTES`，按 WoWBridge 的写法用 `ns.WireSize` 量）时答 `{ cut = true, bytes }`，用更长的路径读进去 |
+| `lab.state.changes` | 读取 | `{ since?, prefixes?, epoch?, limit? }` → `{ seq, epoch, items, lost?, reset?, more? }`。`epoch` 给了且不是现在的，从 0 读并带 `reset`。它自己不续租。`limit` 条数 1–1,000，另按约 192 KB 截住：`more = true` 时 `seq` 是最后一条的，拿它当 `since` 续读，不丢不重。一条记录的值（`to`、`note`）单独超过约 192 KB 时换成 `{ cut = true, bytes }`（`Out.Cut`），按换过的大小分页，所以一页至少放得下一条，读者不会卡在同一个 `since` 上；来源 `state` 的条目同样处理 |
 | `lab.state.watch` | 读取 | `{ prefixes, seconds?, who? }` → `{ seq, epoch }`：给调用者取或续外部租约（默认 120 秒，最多 600，0 是退租）。租约期间这一枝在录，记录进事件 `kit.state`。经 WoWBridge 来的调用分不出是谁，几个读者同时在读时各自给一个固定的 `who`，租约就各是各的 |
 | `lab.state.wait` | 读取 | `{ until, timeout?, since?, fail?, who? }`：当场结束答 `{ ok, seq, rec?, timeout?, lost? }`；否则答 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited`（`wait` 与 `epoch` 都对得上才是这一次的：等待编号重载后重数）。`timeout` 默认 10 秒，最多 120。条件不合格是这个能力的报错，文字即条件校验的原话 |
 
 | 能力（模块 `sm`） | 类 | 参数 → 答 |
 |---|---|---|
 | `lab.sm.list` | 读取 | → `[{ machine, title, doc, args, start?, beat?, accepts, states, run?, phase?, state?, reason?, detail? }]`，只列启用着的扩展的 |
-| `lab.sm.status` | 读取 | `{ machine }` → `{ machine, seq, run?, phase?, state?, end?, waiting?, parent?, beat?, pub? }` |
+| `lab.sm.status` | 读取 | `{ machine }` → `{ machine, seq, run?, phase?, state?, end?, waiting?, parent?, beat?, pub? }`。`pub` 的值、`end.result` 单独超过约 192 KB 时同样换成 `{ cut = true, bytes }` |
 | `lab.sm.pause`、`lab.sm.cancel` | 存储 | `{ machine, run? }` → `{ run, phase }`，立即生效 |
 | `lab.sm.resume` | 更改 | `{ machine, run? }`，经提案；那一步答 `{ run, phase }` |
-| `lab.sm.wait` | 读取 | `{ machine, run?, timeout? }`：已结束答 `{ ended = true, machine, run, phase, reason, detail?, result? }`；否则 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited` |
-| `lab.sm.post` | 存储 | `{ machine, run, event, data? }` → `{ run, phase }`：本机扩展的程序回报用，只收 `halted` 和机器 `accepts` 里的事件 |
+| `lab.sm.wait` | 读取 | `{ machine, run?, timeout? }`：已结束答 `{ ended = true, machine, run, phase, reason, detail?, result? }`；否则 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited`；问的当场就结束了（另一次 run 已顶上）答 `{ ended = false, … }`，不另发事件 |
+| `lab.sm.post` | 存储 | `{ machine, run, event, data? }` → `{ run, phase }`：本机扩展的程序回报用，只收 `halted` 和机器 `accepts` 里的事件（`accepts` 不能写外层事件） |
 
 暂停、放弃（`lab.sm.pause`、`lab.sm.cancel`）是存储类、立即执行，不走提案：它们只让机器停下，方向是安全的；改成提案，急停就要等玩家点「执行」。继续（`lab.sm.resume`）会让机器重新动起来，所以经提案。
 

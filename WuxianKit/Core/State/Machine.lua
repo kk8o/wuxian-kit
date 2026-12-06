@@ -26,6 +26,7 @@
 --       needs = { when = cond, machines = { ["<ext>.sort"] = "done" }, timeout = 30 },
 --       beat = 1,                                              -- seconds between heartbeats while it runs
 --       accepts = { "taken" },                                 -- the events the post capability takes from outside
+--                                                              -- (not an outer event: halted it takes anyway)
 --       on_manual = "pause",                                   -- or "fail": what the outer event manual does
 --       pause = function(m, ev) end, resume = function(m, ev) end, cancel = function(m, ev) end,
 --       initial = "taking",
@@ -105,7 +106,10 @@
 -- there. A coroutine is about 1 KB: a state entered several times a second uses after, not an activity.
 --
 -- Paused (the outer event pause, or manual and preempted): the timers stand still with the time they had left, the
--- activity is not woken, every event but the outer ones is held; resume takes them up in the order they came. The
+-- activity is not woken, the states' when and the needs stand still (S:Idle: what comes and goes meanwhile posts
+-- nothing), every event but the outer ones is held (at most M.HELD, the oldest dropped, one line in the log); resume
+-- takes them up in the order they came, then judges the when once (one that holds now and did not as it paused posts
+-- its event) and the needs. The
 -- outer events are the runtime's own (a state's on cannot name them): pause, resume, cancel (ends cancelled), manual
 -- (on_manual: pause, or fail with reason manual), preempted (pause), halted (fails with reason halted). A UI reload
 -- ends everything: the branch is empty in the new session, runs count from 1 again, nothing is kept.
@@ -147,6 +151,7 @@ local W = Kit:Words {
 local M = {
 	W = W,
 	BUDGET = 200,                -- events handled in one go; more wait for the next frame
+	HELD = 50,                   -- events held while a run is paused; more: the oldest are dropped
 	REASONS = { done = true, blocked = true, lost = true, manual = true, preempted = true, halted = true, timeout = true,
 		cancelled = true, declined = true, expired = true, replaced = true, reload = true, error = true, refused = true },
 	PHASES = { waiting = true, running = true, paused = true, done = true, failed = true, cancelled = true },
@@ -174,7 +179,7 @@ M.Machine, M.Run = Machine, Run
 -- a line in the core's log (ns.Log, part "sm": { t, time, text, part, what, machine, run, stack? }): what is "dropped"
 -- (an event for a run that is not, or no longer, the current one, or of a state that was left), "budget" (more events
 -- than BUDGET in one go), "activity" (an activity failed: stack), "claims", "write" (the tree refused a value),
--- "early" (started before its extension was on)
+-- "early" (started before its extension was on), "held" (events that came while paused were dropped)
 function M.Debug(what, def, run, text, stack)
 	local line = ("sm %s %s#%s: %s"):format(what, def and def.id or "-", run and tostring(run) or "-", ns.Text(text))
 	ns.Log(line, "sm", { what = what, machine = def and def.id or nil, run = run, stack = stack })
@@ -268,10 +273,7 @@ function M.Handle(e)
 	local name = e.name
 	local outer = name and M.OUTER[name]
 	if outer then return M[outer](m, e) end
-	if m.phase == "paused" then
-		m.held[#m.held + 1] = e
-		return
-	end
+	if m.phase == "paused" then return M.Hold(m, e) end
 	if int == "wake" then
 		M.Wake(m, e)
 	elseif int == "needs" then
@@ -401,9 +403,17 @@ end
 -- the run ends: the states it is in are left (inner first; their exit hooks), then `action` (a transition's), the
 -- machine's cancel hook when it is cancelled, the last batch; then those who wait for it hear, its children are
 -- cancelled, its parent gets the event child
-function M.End(m, phase, reason, detail, result, by, cause, e, action)
+-- An error that gets past the protected calls (the client's "script ran too long") does not leave it ending: the
+-- latch goes, and a later end (a cancel) ends it
+function M.End(m, ...)
 	if m.final or m.ending then return end
 	m.ending = true
+	local ok, err = pcall(M.Ending, m, ...)
+	m.ending = nil
+	if not ok then error(err, 0) end
+end
+
+function M.Ending(m, phase, reason, detail, result, by, cause, e, action)
 	local def = m.def
 	e = e or { name = by, run = m.run }
 	if m.fresh then
@@ -426,6 +436,7 @@ function M.End(m, phase, reason, detail, result, by, cause, e, action)
 	map[sub.phase], map[sub.waiting] = phase, S.NONE
 	map[sub["end"]] = { reason = reason, detail = detail, result = result }
 	M.Write(m, by, cause)
+	M.Unhold(m)
 	m.final, m.ending, m.held = true, nil, {}
 	for _, c in ipairs(m.children) do
 		local child, coming = c.def.cur, c.def.starting
@@ -1011,7 +1022,8 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- the outer events
 
--- the timers of the run stand still (on) or go on
+-- the timers of the run stand still (on) or go on. Its states' when and its needs stand still too (S:Idle): a
+-- condition that comes and goes while it is paused posts nothing (M.Rejudge, as it goes on, judges them once)
 function M.Freeze(m, on)
 	local how = on and "Pause" or "Resume"
 	for _, sc in ipairs({ m.scTop or false, m.scSub or false }) do
@@ -1021,11 +1033,66 @@ function M.Freeze(m, on)
 			end
 			if sc.wait then sc.wait[how](sc.wait) end
 			if sc.waitid then S:PauseWait(sc.waitid, on) end
+			if on then
+				local was = sc.was or {}
+				sc.was = was
+				for i, token in ipairs(sc.watches) do was[i] = S:Idle(token, true) and true or false end
+			end
 		end
 	end
 	local def = m.def
 	if def.beatTimer then def.beatTimer[how](def.beatTimer) end
-	if m.needing and def.needs.timer then def.needs.timer[how](def.needs.timer) end
+	if m.needing then
+		if def.needs.timer then def.needs.timer[how](def.needs.timer) end
+		if on then
+			for _, token in ipairs(m.needing) do S:Idle(token, true) end
+		end
+	end
+end
+
+-- the run goes on: its states' when and its needs are judged once, as things are now. A when that holds now and did
+-- not as the run was paused posts its event (after the events held meanwhile); the needs are read again (M.Resumed
+-- posts "needs")
+function M.Rejudge(m)
+	local def = m.def
+	for _, sc in ipairs({ m.scTop or false, m.scSub or false }) do
+		if sc and sc.live and sc.m == m then
+			local was = sc.was or S.EMPTY
+			for i, token in ipairs(sc.watches) do
+				local holds = S:Idle(token, false)
+				if holds and not was[i] then
+					M.Push({ def = def, run = m.run, name = sc.st.when[i].name, sc = sc, n = sc.n })
+				end
+			end
+			sc.was = nil
+		end
+	end
+	if m.needing then
+		for i, token in ipairs(m.needing) do
+			local holds = S:Idle(token, false)
+			if holds ~= nil then def.needs.items[i].holds = holds and true or false end
+		end
+	end
+end
+
+-- an event that comes while the run is paused waits for it to go on: at most M.HELD of them, the oldest dropped (an
+-- executor that reports again and again while nobody resumes)
+function M.Hold(m, e)
+	local held = m.held
+	held[#held + 1] = e
+	if #held > M.HELD then
+		table.remove(held, 1)
+		m.dropped = (m.dropped or 0) + 1
+	end
+end
+
+-- the events held meanwhile are taken up (the run goes on) or let go (it ended): those dropped are said in one line
+function M.Unhold(m)
+	local n = m.dropped
+	if not n then return end
+	m.dropped = nil
+	M.Debug("held", m.def, m.run, ("%d events that came while it was paused were dropped (at most %d are held)")
+		:format(n, M.HELD))
 end
 
 function M.Paused(m, e)
@@ -1054,7 +1121,9 @@ function M.Resumed(m, e)
 	M.Write(m, e.name, e.cause)
 	local held = m.held
 	m.held = {}
+	M.Unhold(m)
 	for _, x in ipairs(held) do M.Push(x) end           -- what came meanwhile, in the order it came
+	M.Rejudge(m)                                        -- (its when and needs, as things are now)
 	if m.phase == "waiting" then M.Push({ def = m.def, run = m.run, int = "needs" }) end
 	for _, c in ipairs(m.children) do
 		local child = c.def.cur
@@ -1416,6 +1485,10 @@ function M.Build(ext, name, spec)
 		if type(spec.accepts) ~= "table" then M.Bad(id, "accepts is a list of event names") end
 		for _, event in ipairs(spec.accepts) do
 			if type(event) ~= "string" or event == "" then M.Bad(id, "accepts is a list of event names") end
+			if M.OUTER[event] and event ~= "halted" then      -- (post would go round the proposal resume asks for)
+				M.Bad(id, "accepts: %s is an outer event, the runtime's: from outside it comes by lab.sm.pause, "
+					.. "lab.sm.cancel or lab.sm.resume (a proposal), and post takes halted without accepts", event)
+			end
 			b.accepts[event] = true
 		end
 	end
@@ -1695,12 +1768,18 @@ function M.Caps(base)
 		{ kind = "See", name = "status", spec = { title = W"STATUS", args = { machine = "string" },
 			doc = ("a machine's branch of the state tree, sm.<machine>, now: {machine, seq (the tree's last record number), "
 				.. "run, phase, state, end? {reason, detail?, result?}, waiting? {when?, machines?}, parent? {machine, run}, "
-				.. "beat?, pub? {key: value}}; only machine and seq before its first run. %s"):format(machine),
+				.. "beat?, pub? {key: value}}; only machine and seq before its first run. A pub value (or end.result) of "
+				.. "more than about 192 KB comes as {cut = true, bytes}. %s"):format(machine),
 			run = function(_, a)
 				local def = M.Named(a.machine, base)
 				local tree, seq = S:Snapshot("sm." .. def.id)
 				tree = type(tree) == "table" and tree or {}
 				tree.machine, tree.seq = def.id, seq
+				local Out, pub, ended = ns.StateOut, tree.pub, tree["end"]     -- (a value too big for one answer: cut)
+				if type(pub) == "table" then
+					for k, v in pairs(pub) do pub[k] = Out.Cut(v) end
+				end
+				if type(ended) == "table" and ended.result ~= nil then ended.result = Out.Cut(ended.result) end
 				return tree
 			end } },
 		{ kind = "Keep", name = "pause", spec = { title = W"PAUSE", args = { machine = "string", run = "number?" },
@@ -1774,15 +1853,17 @@ function M.Caps(base)
 					error("timeout is seconds, 0 or more", 0)
 				end
 				local path = "sm." .. def.id
+				local later = false                            -- (ended as it is asked: answered, not told)
 				local id, ended, r = S:Wait(
 					{ all = { { path .. ".run", eq = run }, { path .. ".phase", among = { "done", "failed", "cancelled" } } } },
-					a.timeout, function(res) M.Waited(def, run, res) end,
+					a.timeout, function(res) if later then M.Waited(def, run, res) end end,
 					{ most = S.WAIT_MOST, fail = { path .. ".run", ne = run }, who = "sm.wait " .. def.id })
 				if ended then
 					local info = M.Info(m)
 					info.ended = r.ok
 					return info
 				end
+				later = true
 				return { wait = id, seq = S:Told(), epoch = S.epoch }
 			end } },
 		{ kind = "Keep", name = "post", spec = { title = W"POST",

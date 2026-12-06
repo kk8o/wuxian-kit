@@ -637,7 +637,8 @@ class Paused(Machines):
         self.assertEqual((self.take(s), self.take(s, "batches")), ([], []))         # nothing moves while it is paused
         self.assertEqual(self.get(s, "T:Status().phase"), "paused")
         self.do(s, "T:Resume()")
-        self.assertEqual(self.take(s), ["resume hook 11", "free 11", "hello one 11", "hello two 11"])   # in their order
+        # the events held, in their order; then the when, judged once as things are now (it stood still meanwhile)
+        self.assertEqual(self.take(s), ["resume hook 11", "hello one 11", "hello two 11", "free 11"])
         self.assertEqual(self.take(s, "batches"), ["resume: t.phase=running, t.pub.want={count=3}"])
         s.run(0.3)
         self.assertEqual(self.take(s), ["waited 11.2"])                             # 1.2 s of its own time

@@ -27,8 +27,9 @@
 --   S:Idle(token, idle) -> holds
 --       a watch stands still (idle = true: nothing is judged, fn is not called, its signals are not sampled; it stays
 --       subscribed, so its cells stay recorded) or goes on (false) as if it had begun now: holds is the truth then,
---       and fn is not called for it. Nothing is made anew either way: a machine keeps the watches of a state's when
---       for the run and lets them stand still while the run is in another state. nil: no such watch
+--       and fn is not called for it. Standing still, holds is the truth it stood at. Nothing is made anew either way:
+--       a machine keeps the watches of a state's when for the run and lets them stand still while the run is in
+--       another state, or paused. nil: no such watch
 --
 -- While a wait or a watch is under way the cells of its conditions are recorded (it subscribes to them: no S:Hold is
 -- needed beside that) and their signals are sampled every 0.1 s (S.BEAT, S:Tick): a signal's condition is judged at its
@@ -198,12 +199,30 @@ function W.Heard(w, rec, from, more)
 end
 
 -- a batch is told to its last record (Tree.lua's S.Flush): the followers that kept records of it judge it, in the
--- order they began to keep it. (Nothing is told meanwhile: what a judge writes waits its turn.)
+-- order they began to keep it. (Nothing is told meanwhile: what a judge writes waits its turn.) The list is a new one
+-- before the first is judged: an error that gets past ns.Safe (the client's "script ran too long") leaves no follower
+-- in it, and those not judged yet let go of what they kept (they judge again at the next record, by their view)
 function S.Batched()
 	local held = S.held
-	for i = 1, #held do
+	local n = #held
+	if n == 0 then return end
+	S.held = {}
+	local ok, err = pcall(W.Judges, held, n)
+	if ok then return end
+	for i = 1, n do
 		local w = held[i]
-		held[i] = nil
+		if w then
+			held[i], w.k = nil, 0
+			local recs, froms = w.recs, w.froms
+			for j = #recs, 1, -1 do recs[j], froms[j] = nil, nil end
+		end
+	end
+	error(err, 0)
+end
+
+function W.Judges(held, n)
+	for i = 1, n do
+		local w = held[i]
 		local k = w.k
 		if k > 0 then
 			w.k = 0
@@ -211,6 +230,7 @@ function S.Batched()
 			if not (w.closed or w.opening) then ns.Safe(w.judge, w, recs[k], froms[k], k) end
 			for j = k, 1, -1 do recs[j], froms[j] = nil, nil end
 		end
+		held[i] = nil
 	end
 end
 
@@ -537,8 +557,12 @@ function S:Idle(token, idle)
 	local x = S.tokens[token]
 	if not x or x.kind ~= "watch" then return nil end
 	local w = x.watch
-	W.Rest(w, idle and true or false)
-	if idle then return false end
+	if idle then
+		local was = not w.idle and x.holds or false      -- (already still: what it stood at is not known)
+		W.Rest(w, true)
+		return was and true or false
+	end
+	W.Rest(w, false)
 	x.holds = x.c:Holds(w.view)
 	return x.holds
 end

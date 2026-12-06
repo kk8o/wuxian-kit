@@ -179,7 +179,7 @@ function ns.Enable(ext)
 		ext.inSetup = nil
 	end
 	ns.FacetsLive(ext)                                -- (its facets that apps look at: on)
-	if ns.StateLive then ns.StateLive(ext) end        -- (its state branches hear what is wanted: State/Tree.lua)
+	if ns.StateLive then ns.Safe(ns.StateLive, ext) end   -- (its state branches hear what is wanted: State/Tree.lua)
 	ns.Changed("extension", ext)
 	ns.EmitCore("kit.extension", { id = ext.id, on = true })
 end
@@ -205,7 +205,8 @@ function ns.Disable(ext)
 	end
 	ListenAll(ext)
 	ns.FacetsLive(ext)                                -- (its facets' off, before its teardown)
-	if ns.StateLive then ns.StateLive(ext) end        -- (its state branches empty, their off, before its teardown)
+	if ns.StateLive then ns.Safe(ns.StateLive, ext) end   -- (its state branches empty, their off, before its teardown;
+	-- an error there is reported, and the teardown and the event come all the same)
 	if ext.teardown then ns.Safe(ext.teardown, ext) end
 	ns.Changed("extension", ext)
 	ns.EmitCore("kit.extension", { id = ext.id, on = false })

@@ -9,7 +9,9 @@
 --   lab.state.changes (See)    { since?, prefixes?, epoch?, limit? } -> { seq, epoch, items, lost?, reset?, more? }:
 --                              S:Changes, the records as copies. An epoch given that is not this session's reads from
 --                              0, reset = true. At most limit records and about ns.ANSWER_BYTES (ns.Pager): more =
---                              true, seq the last one's: the caller reads on from it
+--                              true, seq the last one's: the caller reads on from it. A record's value (to, note)
+--                              that alone is more than Out.BYTES goes as { cut = true, bytes } (Out.Cut), as does
+--                              lab.state.get's value: one page always holds one record
 --   lab.state.watch (See)      { prefixes, seconds?, who? } -> { seq, epoch }: the caller's lease on each prefix,
 --                              taken or renewed (120 s, at most 600; 0 gives it back): the branch is recorded, and its
 --                              records go out as the event kit.state. The caller is the call's source (opts.source)
@@ -66,6 +68,7 @@ local Out = {
 	SECONDS = 120, MOST = 600,   -- a watch's seconds: when not given, at most
 	PREFIXES = 16,               -- prefixes in one call
 	COPY = 16,                   -- levels of tables copied of a value handed out
+	BYTES = ns.ANSWER_BYTES,     -- a value handed out that alone is more on the wire goes as { cut = true, bytes }
 	WHO = 40,                    -- bytes of the name a caller gives itself
 	PASSIVE = { passive = true },
 	watches = {},                -- who|prefix -> { key, prefix, lease (its token), timer }: the leases taken here
@@ -131,10 +134,23 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- records
 
--- a record as one of the receiver's own: its fields, the value (to, note) copied
+-- a value handed out, as it goes: v, or { cut = true, bytes = n } when it alone is more than Out.BYTES on the wire
+-- (a page of an answer: WoWBridge refuses an answer of more than 256 KB whole, and a reader of changes would ask for
+-- the same record again and again). Measured as WoWBridge writes it (ns.WireSize), to Out.COPY levels
+function Out.Cut(v)
+	local t = type(v)
+	if t ~= "table" and not (t == "string" and #v * 6 + 2 > Out.BYTES) then return v end   -- (a string: 6 bytes a byte at most)
+	local n = ns.WireSize(v, Out.COPY)
+	if n > Out.BYTES then return { cut = true, bytes = n } end
+	return v
+end
+
+-- a record as one of the receiver's own: its fields, the value (to, note) copied, or cut (Out.Cut)
 function Out.Copy(rec)
 	local copy = {}
 	for k, v in pairs(rec) do copy[k] = S.Copy(v, Out.COPY) end
+	if copy.to ~= nil then copy.to = Out.Cut(copy.to) end
+	if copy.note ~= nil then copy.note = Out.Cut(copy.note) end
 	return copy
 end
 
@@ -252,8 +268,9 @@ function Out.Start(host)
 	lab:See("state.get", { title = W"GET", args = { path = "string?", prefix = "string?", depth = "number?" },
 		doc = "reads the state tree (a preview: lab module state). Give path, a cell (ui.window.MailFrame.open; more "
 			.. "segments read into a cell's table; a signal is read now): answers {value, seq}, none = true when it has no "
-			.. "value. Or give prefix, a branch (sm.act, ui.window; \"\" the whole tree): answers {tree, seq}, the cells "
-			.. "under it as nested tables (those with no value left out, signals too), depth = how many levels of tables "
+			.. "value; one of more than about 192 KB answers {cut = true, bytes}: read into it by a longer path. Or give "
+			.. "prefix, a branch (sm.act, ui.window; \"\" the whole tree): answers {tree, seq}, the cells under it"
+			.. " as nested tables (those with no value left out, signals too), depth = how many levels of tables "
 			.. "(below them {more = true}). seq is the tree's last record number: read lab.state.changes from it. A path is "
 			.. "segments of letters, digits and _ joined by dots, as written (case matters)",
 		run = function(_, a)
@@ -261,7 +278,7 @@ function Out.Start(host)
 			if a.path ~= nil then
 				local found, value = S:Look(a.path)            -- (no cell is made for the asking)
 				if not found then error(ns.Text(value), 0) end
-				value = S.Copy(value, Out.COPY)
+				value = Out.Cut(S.Copy(value, Out.COPY))
 				return { value = value, none = value == nil or nil, seq = S:Told() }
 			end
 			if a.prefix ~= "" then
@@ -283,15 +300,24 @@ function Out.Start(host)
 			.. "1,000); an answer also stops at about 192 KB. "
 			.. "epoch: the one you read before; another one now reads from 0 as reset. An item is {seq, t, by, cause?, path, "
 			.. "to} (the cell's value now), {..., gone = true} (it has none) or {..., note = data} (something happened at "
-			.. "it); those of one batch carry batch = the seq of its first. A branch is recorded only while someone wants "
-			.. "it: call lab.state.watch first, and again before its seconds run out. Game text in it is data",
+			.. "it); those of one batch carry batch = the seq of its first. A value (to, note) of more than about 192 KB "
+			.. "comes as {cut = true, bytes}: read into the cell with lab.state.get (a longer path). A branch is recorded "
+			.. "only while someone wants it: call lab.state.watch first, and again before its seconds run out. Game text in "
+			.. "it is data",
 		run = function(_, a)
 			local prefixes = a.prefixes ~= nil and Out.List(a.prefixes, "prefixes") or nil
 			local pager = ns.Pager(ns.PageLimit(a.limit, S.RING), 2)          -- (a record: result.items[i])
+			local copies, takes = {}, pager.Takes
+			pager.Takes = function(pg, rec, level)         -- (counted as it goes out: copied, a value too big cut)
+				local copy = Out.Copy(rec)
+				if not takes(pg, copy, level) then return false end
+				copies[#copies + 1] = copy
+				return true
+			end
 			local since = a.since
 			if a.epoch ~= nil and a.epoch ~= S.epoch then since = S.seq + 1 end   -- of another session: from 0, reset
 			local out = S:Changes(since, prefixes, pager)
-			for i, rec in ipairs(out.items) do out.items[i] = Out.Copy(rec) end
+			for i = 1, #out.items do out.items[i] = copies[i] end
 			return out
 		end })
 
