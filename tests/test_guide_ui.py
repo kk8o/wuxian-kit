@@ -768,8 +768,8 @@ class GuideUi(unittest.TestCase):
         s.fire("CURSOR_CHANGED")
         s.frame()
         self.take(s)
-        self.rerun(s, "Guide.lua", "Tree.lua", "State.lua", "Changes.lua", "Adapters.lua", "FeedAH.lua", "FeedMail.lua",
-                   "FeedMerchant.lua", "Debug.lua", "Dom.lua", "Debugger.lua")
+        self.rerun(s, "Guide.lua", "Tree.lua", "State.lua", "Changes.lua", "Adapters.lua", "Effects.lua", "FeedAH.lua",
+                   "FeedMail.lua", "FeedMerchant.lua", "Debug.lua", "Dom.lua", "Debugger.lua")
         s.run(0.1)
         self.do(s, "T = WuxianKit.UITree")
         got = self.take(s)

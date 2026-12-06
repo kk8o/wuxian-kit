@@ -62,6 +62,7 @@ Extensions\Guide\Tree.lua
 Extensions\Guide\State.lua
 Extensions\Guide\Changes.lua
 Extensions\Guide\Adapters.lua
+Extensions\Guide\Effects.lua
 Extensions\Guide\FeedAH.lua
 Extensions\Guide\FeedMail.lua
 Extensions\Guide\FeedMerchant.lua
