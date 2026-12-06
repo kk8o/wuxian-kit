@@ -62,10 +62,10 @@ local W = Kit:Words {
 		USER_STATE = { off = "已停用", not_loaded = "未载入", disabled = "已禁用", idle = "未运行" },
 		NEEDS_LAB = "需要实验室模块%s", NEEDS_LAB_OLD = "需要实验室模块「%s」第 %d 版（当前第 %d 版）",
 		NEEDS_LAB_ABSENT = "需要实验室模块「%s」（当前框架没有）", WHERE_SWITCH = "在「实验室」页开启",
-		SWITCHED_ON = "已开启实验室模块：%s", SWITCHED_OFF = "实验室模块「%s」重载后关闭",
+		SWITCHED_ON = "已开启实验室模块%s", SWITCHED_OFF = "实验室模块「%s」重载后关闭",
 		NEEDED_BY = "%s需要它，一并关闭", AFFECTS = "受影响：%s", KEPT_ON = "实验室模块「%s」保持开启",
 		UNDECLARED = "%s 使用了实验室模块 %s，但 .toc 未声明 X-Wuxian-Lab",
-		FAILED = "实验室模块 %s 未能启动：%s",
+		FAILED = "实验室模块「%s」未能启动：%s", PENDING_OFF_NEED = "%s已关闭，重载后一并关闭", NOT_STARTED = "未能启动：%s",
 		STATUS = {},
 		STATE = "状态树", STATE_WHY = "内核状态层的公开写法：提供、读取、订阅、等待",
 		SM = "状态机", SM_WHY = "内核状态机的公开写法：定义、开始、暂停、等待",
@@ -83,7 +83,8 @@ local W = Kit:Words {
 		SWITCHED_ON = "Lab modules on: %s", SWITCHED_OFF = "Lab module %s goes off after a reload",
 		NEEDED_BY = "%s need it and go off with it", AFFECTS = "Affected: %s", KEPT_ON = "Lab module %s stays on",
 		UNDECLARED = "%s uses the lab module %s without ## X-Wuxian-Lab in its .toc",
-		FAILED = "The lab module %s did not start: %s",
+		FAILED = "The lab module %s did not start: %s", PENDING_OFF_NEED = "Off after a reload: %s is off",
+		NOT_STARTED = "Did not start: %s",
 		STATUS = { ["试验"] = "Trial", ["候选"] = "Candidate", ["毕业"] = "Graduated", ["撤回"] = "Withdrawn" },
 		STATE = "State tree",
 		STATE_WHY = "The public form of the core's state layer: provide, read, subscribe, wait",
@@ -179,9 +180,11 @@ function Lab.Start(m)
 	end
 	m.starting = nil
 	if not ok then
-		ns.Log(W.FAILED:format(m.id, ns.Text(facade)), "lab")
-		return false, ns.Text(facade)
+		m.failed = ns.Text(facade)                          -- (its page says so: Lab.Look)
+		ns.Log(W.FAILED:format(m.id, m.failed), "lab")
+		return false, m.failed
 	end
+	m.failed = nil
 	Lab.live[m.id] = true
 	Lab.facades[m.id] = type(facade) == "table" and facade or {}
 	return true
@@ -386,7 +389,7 @@ function Lab.Switch(id, on)
 		end
 		local ok, why = Lab.Start(m)
 		for _, x in ipairs(started) do
-			if Lab.live[x.id] then titles[#titles + 1] = ns.T(x.title) end
+			if Lab.live[x.id] then titles[#titles + 1] = W.NAME:format(ns.T(x.title)) end
 		end
 		if #titles > 0 then ns.Say(W.SWITCHED_ON:format(table.concat(titles, L.SEP))) end
 		if #kept > 0 then ns.Say(W.KEPT_ON:format(table.concat(kept, L.SEP))) end
@@ -414,6 +417,37 @@ function Lab.Switch(id, on)
 	end
 	ns.Changed("lab", m)                                -- (the manifest's revision: kit.changed)
 	return true, #needed > 0 and needed or nil
+end
+
+-- a module it needs, directly or through another, that goes off at the next reload (switched off, the saved switch
+-- gone), or nil
+function Lab.Going(id, seen)
+	local m, saved = Lab.modules[id], Lab.Saved() or {}
+	seen = seen or {}
+	if not m or seen[id] then return nil end
+	seen[id] = true
+	for _, need in ipairs(m.needs) do
+		if not saved[need] then return need end
+		local deeper = Lab.Going(need, seen)
+		if deeper then return deeper end
+	end
+end
+
+-- how the lab's page draws a module, by what it does and not by its saved switch alone: ticked, and the line under it
+-- (nil: none). Ticked while it runs and stays on after a reload. Not ticked: it runs and goes off at the reload (its
+-- switch off: 重载后关闭; one it needs switched off: 「状态树」已关闭，重载后一并关闭), it is switched on and did not
+-- start (its setup failed, or one it needs: 未能启动, tried again at the next load or when ticked), or it is off
+function Lab.Look(id)
+	local m, saved = Lab.modules[id], Lab.Saved() or {}
+	if not m then return false end
+	if Lab.live[id] then
+		if not saved[id] then return false, W.PENDING_OFF end
+		local gone = Lab.Going(id)
+		if gone then return false, W.PENDING_OFF_NEED:format(Lab.Name(gone)) end
+		return true
+	end
+	if saved[id] then return false, W.NOT_STARTED:format(ns.Escape(m.failed or "?")) end
+	return false
 end
 
 -- the modules as kit.lab.list answers: texts in the language in force. full: with used_by (Lab.UsedBy; the manifest

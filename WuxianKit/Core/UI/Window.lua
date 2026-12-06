@@ -452,8 +452,8 @@ local function BudgetText(g)
 end
 
 -- the lab's modules (Lab.lua), on the lab's own page before its capabilities: a line of what the lab is, then under
--- 模块 each module with its switch (its title, status and version; ticked: switched on), and, switched off while
--- it still runs, that it goes off after a reload; why it is there; the version by which it is settled; what it needs;
+-- 模块 each module with its switch (its title, status and version; ticked: it runs and stays on, Lab.Look), and the
+-- line that says otherwise (it goes off after a reload, with a module it needs too; it did not start); why it is there; the version by which it is settled; what it needs;
 -- who uses it (Lab.UsedBy: what would stop with it), who asked for it undeclared, and the built-in extensions that go on
 -- without it. Only here does a switch change (the "lab" action)
 local function LabUser(LW, u)
@@ -469,12 +469,12 @@ local function LabSwitches()
 	local LW = Lab.W
 	Put(0, C.muted, LW.LAB_HINT)                            -- (a built-in row has no notes: what the lab is, here)
 	Heading(LW.MODULES)
-	local saved = Lab.Saved() or {}
 	for _, m in ipairs(list) do
 		local id = m.id
-		PutCheck(0, LW.MODULE:format(ns.Escape(m.title), LW.STATUS[m.status] or m.status, m.version), saved[id] == true,
+		local ticked, note = Lab.Look(id)                   -- (what it does: not the saved switch alone)
+		PutCheck(0, LW.MODULE:format(ns.Escape(m.title), LW.STATUS[m.status] or m.status, m.version), ticked,
 			function(on) ns.Act("lab", id, on) end)
-		if m.pending_off then Put(22, C.amber, LW.PENDING_OFF) end
+		if note then Put(22, C.amber, note) end
 		if m.why ~= "" then Put(22, C.muted, ns.Escape(m.why)) end
 		if type(m.decide_by) == "string" and m.decide_by ~= "" then
 			Put(22, C.muted, LW.DECIDE_BY:format(ns.Escape(m.decide_by)))

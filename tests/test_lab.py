@@ -470,6 +470,34 @@ class Lab(unittest.TestCase):
         self.assertNotIn("重载后关闭", text)
         self.assertEqual(self.get(s, "setups"), ["alpha", "beta"])
 
+    def test_the_page_draws_what_runs(self):
+        # a box is ticked by what the module does, not by its saved switch alone
+        s = self.start(locale="zhCN", errors=1, more=GAMMA)
+        state, sm = "状态树  |cff9c9ea6试验 · 第 1 版|r", "状态机  |cff9c9ea6试验 · 第 1 版|r"
+        s.lab("sm")
+        self.assertIn("已开启实验室模块「状态树」、「状态机」", s.chat())
+        text, checks = self.page(s, "lab")
+        self.assertEqual((checks[state][b"checked"], checks[sm][b"checked"]), (True, True))
+        self.assertNotIn("重载后关闭", text)
+        click(checks[state])                                                         # 状态树 off: 状态机 goes with it
+        text, checks = self.page(s, "lab")
+        self.assertEqual((checks[state][b"checked"], checks[sm][b"checked"]), (False, False))
+        self.assertIn("内核状态层的公开写法", text.split("重载后关闭\n", 1)[1])                # 状态树's own line
+        self.assertIn("「状态树」已关闭，重载后一并关闭\n内核状态机的公开写法", text)          # 状态机's
+        self.assertEqual(self.get(s, "WuxianKitDB.lab.on"), {"sm": True})              # (its switch as saved)
+        click(checks[sm])                                                            # 状态机 ticked: 状态树 back with it
+        text, checks = self.page(s, "lab")
+        self.assertEqual((checks[state][b"checked"], checks[sm][b"checked"]), (True, True))
+        self.assertNotIn("重载后", text)
+        # a setup that failed: switched on, not running - not ticked, and why
+        gamma = "Gamma  |cff9c9ea6试验 · 第 1 版|r"
+        s.lab("gamma")
+        self.assertIn("实验室模块「Gamma」未能启动：gamma cannot start", s.chat())
+        text, checks = self.page(s, "lab")
+        self.assertFalse(checks[gamma][b"checked"])
+        self.assertIn("未能启动：gamma cannot start", text)
+        self.assertEqual(self.get(s, "WuxianKitDB.lab.on.gamma"), True)
+
     def test_the_settings_rows_in_english(self):
         s = self.start()
         text, checks = self.page(s, "lab")
