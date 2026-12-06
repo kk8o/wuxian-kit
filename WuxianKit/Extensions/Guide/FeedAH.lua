@@ -1,11 +1,23 @@
 -- 界面树的拍卖行 (the UI tree's auction house): the window's own state as T:Panel("AuctionHouseFrame") gives it - the
 -- search as it is set, the searches sent and what came back, buying a commodity, posting - and the hooks that read it
--- again. Moved out of Adapters.lua as it was (K4c step 0); the readers it shares are T.Feed (Adapters.lua).
+-- again. Buying and posting are machines of the core (guide.buy, guide.sell) written with the guide's effects helper
+-- (Effects.lua; k4c.md 3); the readers it shares are T.Feed (Adapters.lua).
+local _, ns = ...
 WuxianKit:Extension("guide")                 -- (its window: run alone, as a hot reload runs it, what it hears
 local T = WuxianKit.UITree                   -- takes the place of what it heard before)
-local F = T.Feed
+local F, E = T.Feed, T.Effects
 local isS, Plain, Yes, Name, Shown, Num = F.isS, F.Plain, F.Yes, F.Name, F.Shown, F.Num
-local Again, Now, Valid, Hear, guide = F.Again, F.Now, F.Valid, F.Hear, F.guide
+local Again, Valid, Hear, guide = F.Again, F.Valid, F.Hear, F.guide
+
+local L = WuxianKit:Words {
+	zhCN = { BUY = "拍卖行购买", SELL = "拍卖行寄售" },
+	enUS = { BUY = "Auction house purchase", SELL = "Auction house post" },
+}
+
+-- the hooks on Blizzard's frames stay for the session (hooksecurefunc, HookScript): set once, they call A's functions,
+-- which each load of this file sets anew (a hot reload hooks nothing twice: a purchase would begin twice)
+local A = ns.feedAH or { hooked = setmetatable({}, { __mode = "k" }) }
+ns.feedAH = A
 
 -- the auction house as it is set: the search text, the category picked on the left, the level range and the filters
 -- (Enum.AuctionHouseFilter's names, as the game keeps them on the filter button), whether they differ from the default
@@ -28,20 +40,6 @@ local search = { browse = false, item = false }  -- browse = { searching, count?
 -- each search's number, counted up for the whole session (closing the auction house does not reset them): read it,
 -- then wait for the next one to be done, and an earlier search's results, still there, cannot end the wait
 local queries = { browse = 0, item = 0 }
--- buying a commodity, read from its dialog (AuctionHouseFrame.BuyDialog) as the player sees it: shown with its buy
--- button grey (quote: the price asked of the server), the button lit (confirm), grey again (buying: 立即购买 clicked),
--- then closed: done when it closed while buying (the game closes it once the purchase went through), cancelled when
--- it closed before. A notice in it with only its okay button (the price gone, the purchase refused): unavailable
--- before buying, failed after. n counts up for the session as a search's query does. Seen in the game: the server may
--- send a red 内部拍卖错误 just after a purchase that went through (the money taken, the item in the bags)
-local buy, buys = false, 0
--- posting, read from the sell frame shown (CommoditiesSellFrame or ItemSellFrame) with its own getters: an item in it
--- with its create button grey is pricing (the frame asks the server for the going price; reason is why it cannot post,
--- in the client's words: 未选择物品, 你太快了), lit is ready; the create button clicked empties the frame at once
--- (posting: what it held is kept), the game's chat line 已开始拍卖。 is done, a red line while posting failed; the
--- item taken out before posting cancelled. n counts up for the session
-local sell, sells = false, 0
-local sellHold = false                       -- a read that must not start the next post (the one replaced ends first)
 
 
 local function BrowseCount()
@@ -83,7 +81,10 @@ local function HookAH()
 end
 
 Hear("AUCTION_HOUSE_SHOW", function() HookAH() end)
-Hear("AUCTION_HOUSE_CLOSED", function() search = { browse = false, item = false } buy = false sell = false end)
+-- closed: the searches forgotten before the machines' close (below) reads the window, then read once more
+if Valid("AUCTION_HOUSE_CLOSED") then
+	guide:On("AUCTION_HOUSE_CLOSED", function() search = { browse = false, item = false } end)
+end
 for _, event in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" }) do
 	Hear(event, function()
 		search.browse = { searching = false, count = BrowseCount() }
@@ -99,9 +100,15 @@ for _, event in ipairs({ "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADD
 	end)
 end
 
--- the buy dialog: read while it shows; its hooks read again at each step
 local function Lit(b) return Shown(b) and b.IsEnabled and Yes(b:IsEnabled()) or false end
 
+-- buying a commodity (guide.buy), read from its dialog (AuctionHouseFrame.BuyDialog) as the player sees it: a run
+-- begins as it shows, with its buy button grey (quote: the price asked of the server), the button lit (confirm), grey
+-- again (buying: 立即购买 clicked), then closed: done when it closed while buying (the game closes it once the purchase
+-- went through), cancelled when it closed before. A notice in it with only its okay button (the price gone, the
+-- purchase refused): failed, reason refused - its detail unavailable before buying, the notice after. It hears no red
+-- line (seen in the game: the server may send a red 内部拍卖错误 just after a purchase that went through, the money
+-- taken, the item in the bags)
 local function Notice(d)
 	local nf = d.Notification
 	if not Shown(nf) or not nf.GetRegions then return nil end
@@ -113,62 +120,94 @@ local function Notice(d)
 	end
 end
 
-local function BuyRead(d)
-	if not buy or buy.ended then
-		buys = buys + 1
-		local it = search.item
-		buy = { n = buys, itemID = it and it.itemID or nil, phase = "quote" }
-	end
-	if Shown(d.OkayButton) and not Shown(d.BuyNowButton) then
-		buy.phase = buy.phase == "buying" and "failed" or (buy.phase == "failed" and "failed" or "unavailable")
-	elseif Lit(d.BuyNowButton) then
-		buy.phase, buy.lit = "confirm", true
-	elseif buy.lit then
-		buy.phase = "buying"
-	end
+local function Dialog()
+	local ah = AuctionHouseFrame
+	return type(ah) == "table" and ah.BuyDialog or nil
+end
+
+local Buy
+local function BuyLook(m)
+	local d = Dialog()
+	if not Shown(d) then return end                  -- (closed: its OnHide says how it ended)
 	local pf = d.PriceFrame
 	if Shown(pf) and pf.GetAmount then
 		local ok, amount = pcall(pf.GetAmount, pf)
-		if ok then buy.total = Num(amount) or buy.total end
+		if ok and Num(amount) then m:Publish("total", Num(amount)) end
 	end
-	buy.notice = Notice(d) or buy.notice
+	local notice = Notice(d)
+	if notice then m:Publish("notice", notice) end
+	if Shown(d.OkayButton) and not Shown(d.BuyNowButton) then
+		local detail = "unavailable"                 -- (the price gone before buying; after, the notice says why)
+		if m.state == "buying" then detail = notice end
+		m:Fail("refused", detail)
+	elseif Lit(d.BuyNowButton) then
+		m.data.lit = true
+		if m.state ~= "confirm" then m:Post("lit") end
+	elseif m.data.lit and m.state ~= "buying" then
+		m:Post("grey")
+	end
 end
 
-local hookedDialog = false
+local function Dismissed() E.Cancel(Buy, "dialog closed") end
+
+Buy = E.Define("buy", {
+	window = "AuctionHouseFrame", key = "buy", fields = { "itemID", "total", "notice" },
+	title = L"BUY",
+	doc = "a commodity bought at the auction house, from its dialog showing to its closing: quote (the price asked), "
+		.. "confirm (立即购买 lit), buying (clicked); done when the dialog closes while buying, cancelled before, "
+		.. "failed (refused) when it shows only its okay button. pub: itemID, total, notice",
+	-- shown again while it goes on: the whole UI back from Alt+Z
+	preempt = function() return "keep" end,
+	initial = "quote",
+	states = {
+		quote = { on = { look = BuyLook, lit = "confirm", grey = "buying", hide = Dismissed } },
+		confirm = { on = { look = BuyLook, grey = "buying", hide = Dismissed } },
+		buying = { on = { look = BuyLook, lit = "confirm", hide = { done = true } } },
+	},
+})
+
+function A.BuyShow()
+	local it = search.item
+	E.Begin(Buy, { itemID = it and it.itemID or nil }, "BuyDialog:OnShow", true)
+end
+
+function A.BuyHide(d)
+	-- OnHide also comes when only a parent hid (the whole UI put away with Alt+Z): the purchase goes on. At once: the
+	-- game closes it on the purchase's answer, and the list's refresh comes in the same frame
+	if Yes(d:IsShown()) then return end
+	E.Post(Buy, "hide", "BuyDialog:OnHide")
+end
+
+function A.BuyLook(d, by)
+	if Shown(d) then E.Look(Buy, by, true) end
+end
+
 local function HookDialog(d)
-	if hookedDialog or type(d) ~= "table" or not d.HookScript then return end
-	hookedDialog = true
-	d:HookScript("OnShow", function()
-		-- a new purchase: read as it shows (one going on shows again when the whole UI comes back from Alt+Z)
-		if not buy or buy.ended then buy = false end
-		Again("BuyDialog:OnShow")
-	end)
-	d:HookScript("OnHide", function(self)
-		-- OnHide also comes when only a parent hid (the whole UI put away with Alt+Z): the purchase goes on
-		if Yes(self:IsShown()) then return end
-		if buy and not buy.ended then
-			if buy.phase == "buying" then buy.phase = "done"
-			elseif buy.phase == "quote" or buy.phase == "confirm" then buy.phase = "cancelled" end
-			buy.ended = true
-		end
-		-- at once: the game closes it on the purchase's answer, and the list's refresh comes in the same frame
-		Now("BuyDialog:OnHide")
-	end)
+	if type(d) ~= "table" or not d.HookScript or A.hooked[d] then return end
+	A.hooked[d] = true
+	d:HookScript("OnShow", function() A.BuyShow() end)
+	d:HookScript("OnHide", function(self) A.BuyHide(self) end)
 	local b = d.BuyNowButton
 	if type(b) == "table" then
 		for _, m in ipairs({ "SetEnabled", "Enable", "Disable" }) do
 			-- set up before it shows too: then its OnShow is the by
-			if type(b[m]) == "function" then
-				hooksecurefunc(b, m, function() if Shown(d) then Again("BuyNowButton:" .. m) end end)
-			end
+			if type(b[m]) == "function" then hooksecurefunc(b, m, function() A.BuyLook(d, "BuyNowButton:" .. m) end) end
 		end
 	end
 	if type(d.Notification) == "table" and d.Notification.HookScript then
-		d.Notification:HookScript("OnShow", function() Again("BuyDialog.Notification:OnShow") end)
+		d.Notification:HookScript("OnShow", function() A.BuyLook(d, "BuyDialog.Notification:OnShow") end)
 	end
 end
 
--- the sell frames: read with their own getters (Blizzard's AuctionHouseSellFrameMixin)
+-- posting (guide.sell), read from the sell frame (CommoditiesSellFrame or ItemSellFrame) with its own getters
+-- (Blizzard's AuctionHouseSellFrameMixin): a run begins when an item is put in. Its create button grey is pricing (the
+-- frame asks the server for the going price; reason is why it cannot post, in the client's words: 未选择物品, 你太快了),
+-- lit is ready; the create button clicked empties the frame at once (posting: what it held is kept). Its answer:
+-- AUCTION_HOUSE_AUCTION_CREATED (0.47 s after the click in the game), or the game's chat line 已开始拍卖。 (the same
+-- frame; it is not there when the chat shows no system lines): done; a red line while posting: failed (refused); no
+-- answer in 5 s (a warning the player said no to): failed (timeout), stopped. The item taken out before posting:
+-- cancelled; another item put in over it: cancelled (replaced), and the next run. An item put in while one is posting
+-- waits for that answer (a change of its own), then begins
 local function Call(f, m, ...)
 	if type(f) ~= "table" or type(f[m]) ~= "function" then return nil end
 	local ok, a, b = pcall(f[m], f, ...)
@@ -184,106 +223,135 @@ local function SellItem(sf)
 	return ok2 and Num(id) or nil
 end
 
--- the frame now into sell; true when its phase changed (a new item, the button lit or grey). keep: only the one
--- already there (a new item is its SetItem's: read on the next frame, by it)
-local function SellRead(sf, keep)
+local SELLS = { "CommoditiesSellFrame", "ItemSellFrame" }
+local function SellFrame(name)
+	local ah = AuctionHouseFrame
+	return type(ah) == "table" and type(name) == "string" and ah[name] or nil
+end
+
+local Sell
+-- the run's frame read. keep: only the item already there, the figures typed and the button lit or grey (another item
+-- is its SetItem's; the frame empty is the create button's, before its PostItem returns: posting comes first)
+local function SellRead(m, keep)
+	local sf = SellFrame(m.data.frame)
+	if not Shown(sf) then return end
 	local id = SellItem(sf)
 	if not id then
-		-- empty: taken out before posting (while posting the frame is empty too: it stays posting). Not from a hook:
-		-- the create button empties it before its PostItem returns
-		if not keep and sell and not sell.ended and sell.phase ~= "posting" then
-			sell.phase, sell.ended, sell.reason = "cancelled", true, nil
-			return true
+		if not keep then
+			m:Publish("reason", nil)
+			E.Cancel(Sell, "taken out")
 		end
-		return false
+		return
 	end
-	local was = sell and sell.phase
-	if sell and not sell.ended and sell.phase == "posting" then
-		-- the next item in while the one posted waits for its answer (half a second in the game): that answer first,
-		-- then the next starts on a later read. No answer in 5 s (a warning the player said no to): stopped
-		if keep or sellHold or GetTime() - (sell.at or 0) < 5 then return false end
-		sell.phase, sell.ended = "stopped", true
-		return true
-	end
-	if not sell or sell.ended then
-		if keep or sellHold then return false end
-		sells = sells + 1
-		sell = { n = sells }
-		was = nil
-	elseif keep and id ~= sell.itemID then
-		return false                             -- another item: its SetItem's (the one there ends first)
-	end
-	sell.itemID = id
-	sell.quantity = Num(Call(sf, "GetQuantity"))
-	sell.unitPrice = Num(Call(sf.PriceInput, "GetAmount"))
-	sell.total = Num(Call(sf, "GetTotalPrice"))
-	sell.duration = Num(Call(sf, "GetDuration"))
-	sell.deposit = Num(Call(sf, "GetDepositAmount"))
-	local b = sf.PostButton
-	local lit = Shown(b) and b.IsEnabled and Yes(b:IsEnabled()) or false
-	sell.phase = lit and "ready" or "pricing"
+	if keep and id ~= m.data.itemID then return end
+	m.data.itemID = id
+	m:Publish("itemID", id)
+	m:Publish("quantity", Num(Call(sf, "GetQuantity")))
+	m:Publish("unitPrice", Num(Call(sf.PriceInput, "GetAmount")))
+	m:Publish("total", Num(Call(sf, "GetTotalPrice")))
+	m:Publish("duration", Num(Call(sf, "GetDuration")))
+	m:Publish("deposit", Num(Call(sf, "GetDepositAmount")))
+	local lit = Lit(sf.PostButton)
 	local _, why = Call(sf, "CanPostItem")
-	sell.reason = not lit and type(why) == "string" and not isS(why) and why ~= "" and Name(why) or nil
-	return sell.phase ~= was
+	m:Publish("reason", not lit and type(why) == "string" and not isS(why) and why ~= "" and Name(why) or nil)
+	if lit ~= (m.state == "ready") then m:Post(lit and "lit" or "grey") end
 end
 
-local hookedSell = {}
+local function SellLook(m) SellRead(m) end
+local function SellKeep(m) SellRead(m, true) end
+local POST = { to = "posting", action = function(m) m:Publish("reason", nil) end }
+
+Sell = E.Define("sell", {
+	window = "AuctionHouseFrame", key = "sell",
+	fields = { "itemID", "quantity", "unitPrice", "total", "duration", "deposit" },
+	refused = { "posting" },
+	title = L"SELL",
+	doc = "an item posted at the auction house, from its being put into the sell frame: pricing (the create button "
+		.. "grey, pub.reason why), ready (lit), posting (clicked); done by the game's answer, failed (refused) by a red "
+		.. "line, failed (timeout) with no answer in 5 s; cancelled when taken out or another put in. pub: itemID, "
+		.. "quantity, unitPrice, total, duration, deposit, reason",
+	preempt = function(m)
+		if m.state == "posting" then return "keep" end   -- its answer first (ended begins the next)
+		m:Publish("reason", nil)
+		return "cancelled"                                -- another item put in over it
+	end,
+	ended = function(fx, info)
+		-- the next item, put in while this one waited for its answer, begins now (on the next frame)
+		if info.phase == "cancelled" then return end
+		for _, name in ipairs(SELLS) do
+			local sf = SellFrame(name)
+			local id = Shown(sf) and SellItem(sf)
+			if id then
+				E.Begin(Sell, { itemID = id, frame = name }, name .. ":SetItem", true)
+				return
+			end
+		end
+	end,
+	initial = "pricing",
+	states = {
+		pricing = {
+			enter = function(m, ev) if type(ev) == "table" and ev.name == "start" then SellRead(m) end end,     -- as it was put in
+			on = { look = SellLook, keep = SellKeep, lit = "ready", post = POST },
+		},
+		ready = { on = { look = SellLook, keep = SellKeep, grey = "pricing", post = POST } },
+		posting = {
+			after = { stall = 5 },
+			when = { started = { "ui.message", note = { level = "system", code = "ERR_AUCTION_STARTED" } } },
+			on = {
+				stall = { fail = "timeout" },
+				created = { done = true },
+				-- (the window's change by the line's name, not the chat function's)
+				started = { done = true, action = function() Sell.why = "ERR_AUCTION_STARTED" end },
+			},
+		},
+	},
+})
+
+-- an item put in: a new run, unless it is the one there again (read on the next frame, by it); the one there,
+-- another item, is cancelled first (a change of its own); one posting waits for its answer. Taken out, or emptied by
+-- the create button: read on the next frame (posting first)
+function A.SetItem(sf, name)
+	local by = name .. ":SetItem"
+	local id = Shown(sf) and SellItem(sf)
+	if not id then return E.Look(Sell, by, true) end
+	local cur = E.Live(Sell) and E.Project(Sell)
+	if cur and cur.phase ~= "posting" and cur.itemID == id then return E.Look(Sell, by, true) end
+	E.Begin(Sell, { itemID = id, frame = name }, by, true)
+end
+
+-- the price came, the quantity or the price typed: kept as they are now; a change only when the button lit or went
+-- grey (each letter typed would be one)
+function A.Keep(sf, by)
+	if Shown(sf) and E.Send(Sell, "keep", by) then E.Later(by) end
+end
+
+-- posted (the create button, or Enter in a price box): what it held is the last read
+function A.PostItem(name)
+	local cur = E.Live(Sell)
+	if cur and cur.state ~= "posting" then E.Post(Sell, "post", name .. ":PostItem") end
+end
+
 local function HookSell(sf, name)
-	if hookedSell[name] or type(sf) ~= "table" then return end
-	hookedSell[name] = true
+	if type(sf) ~= "table" or A.hooked[sf] then return end
+	A.hooked[sf] = true
 	local function H(m, fn) if type(sf[m]) == "function" then hooksecurefunc(sf, m, fn) end end
-	-- an item put in or taken out: read on the next frame (the create button clicked empties it too: posting first)
-	H("SetItem", function()
-		-- another item put in over the one there (seen in the game: right-clicking the next stack in the bags): that
-		-- one is cancelled, a change of its own now; the new one starts on the next frame
-		local id = Shown(sf) and SellItem(sf)
-		if id and sell and not sell.ended and sell.phase ~= "posting" and id ~= sell.itemID then
-			sell.phase, sell.ended, sell.reason = "cancelled", true, nil
-			sellHold = true
-			Now(name .. ":SetItem")
-			sellHold = false
-		end
-		Again(name .. ":SetItem")
-	end)
-	-- the price came, the quantity or the price typed: kept as they are now; a change only when the button lit or
-	-- went grey (each letter typed would be one)
-	local function Keep(by) return function() if Shown(sf) and SellRead(sf, true) then Again(by) end end end
-	H("UpdatePostButtonState", Keep(name .. ":UpdatePostButtonState"))
-	H("UpdateTotalPrice", Keep(name .. ":UpdateTotalPrice"))
-	-- posted (the create button, or Enter in a price box): what it held is the last read
-	H("PostItem", function()
-		if sell and not sell.ended and sell.phase ~= "posting" then
-			sell.phase, sell.reason, sell.at = "posting", nil, GetTime()
-			Now(name .. ":PostItem")
-		end
-	end)
+	H("SetItem", function() A.SetItem(sf, name) end)
+	H("UpdatePostButtonState", function() A.Keep(sf, name .. ":UpdatePostButtonState") end)
+	H("UpdateTotalPrice", function() A.Keep(sf, name .. ":UpdateTotalPrice") end)
+	H("PostItem", function() A.PostItem(name) end)
 	local b = sf.PostButton
-	if type(b) == "table" and b.HookScript then
-		b:HookScript("OnMouseDown", function() if Shown(sf) then SellRead(sf, true) end end)   -- the last read, fresh
+	if type(b) == "table" and b.HookScript then           -- the last read, fresh
+		b:HookScript("OnMouseDown", function() if Shown(sf) then E.Send(Sell, "keep", "PostButton:OnMouseDown") end end)
 	end
 end
 
--- the post's answer: AUCTION_HOUSE_AUCTION_CREATED (0.47 s after the click in the game), or the game's chat line
--- 已开始拍卖。 (the same frame; it is not there when the chat shows no system lines), or a red line. Read with the next
--- item held back: the answer is a change of its own
-local function Answered(phase, reason, by)
-	if not sell or sell.ended or sell.phase ~= "posting" then return end
-	sell.phase, sell.ended, sell.reason = phase, true, reason
-	sellHold = true
-	Now(by)
-	sellHold = false
-end
 if Valid("AUCTION_HOUSE_AUCTION_CREATED") then
-	guide:On("AUCTION_HOUSE_AUCTION_CREATED", function() Answered("done", nil, "AUCTION_HOUSE_AUCTION_CREATED") end)
+	guide:On("AUCTION_HOUSE_AUCTION_CREATED", function()
+		local cur = E.Live(Sell)
+		if cur and cur.state == "posting" then E.Post(Sell, "created", "AUCTION_HOUSE_AUCTION_CREATED") end
+	end)
 end
-T:On("message", function(item)
-	if type(item) ~= "table" then return end
-	if item.level == "system" and item.code == "ERR_AUCTION_STARTED" then
-		Answered("done", nil, "ERR_AUCTION_STARTED")
-	elseif item.level == "error" then
-		Answered("failed", item.text, "UI_ERROR_MESSAGE")
-	end
-end, true)                                          -- passive: read while its window is open (T.PanelOpen)
+Hear("AUCTION_HOUSE_CLOSED", function() end)        -- (after the machines' close: one read with all of it gone)
 
 -- the summaries: results (the browse list) while the list shows, auctions (one item's) while its buy frame shows
 local function Summaries(st, shows)
@@ -369,21 +437,8 @@ T:Panel("AuctionHouseFrame", function(ah)
 		for _, p in ipairs(parts) do shows[p] = true end
 		if type(C_AuctionHouse) == "table" then Summaries(st, shows) end
 	end
-	if Shown(ah.BuyDialog) then BuyRead(ah.BuyDialog) end
-	for _, k in ipairs({ "CommoditiesSellFrame", "ItemSellFrame" }) do
-		if Shown(ah[k]) then SellRead(ah[k]) end
-	end
-	if sell then
-		local copy = {}
-		for k, v in pairs(sell) do if k ~= "at" then copy[k] = v end end
-		st.sell = copy
-	end
-	if buy then
-		local copy = {}
-		for k, v in pairs(buy) do
-			if k ~= "lit" then copy[k] = v end
-		end
-		st.buy = copy
-	end
+	-- the purchase and the post: each read of the window moves the run under way on first (look), as the player sees it
+	E.Project(Buy, st, true)
+	E.Project(Sell, st, true)
 	return st
 end)
