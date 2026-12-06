@@ -1759,6 +1759,33 @@ guide:Event("ui", { doc = "while the UI is watched (the option, or guide.tree wi
 		name = "string", id = "number", cursor = "string", ready = "boolean" },
 	forward = function() return T:Heard() end, kept = true })
 
+-- guide.tree's answer kept under ns.ANSWER_BYTES (WoWBridge answers one of more than 256 KB with an error): the menu,
+-- the windows newest first, then the HUD, while they fit (the first always goes); from the first that does not, they
+-- are left out and named in cut (more = true): the caller reads each with window = its name
+local function Fit(out)
+	local menu, wins, hud = out.menu, out.windows, out.hud
+	out.menu, out.windows, out.hud = nil, {}, nil
+	local pager, cut = ns.Pager(nil, 2), {}
+	pager.room = pager.room - ns.WireSize(out, ns.EVENT_DEPTH)     -- (what else the answer holds)
+	local function Put(v, level)
+		if #cut == 0 and pager:Takes(v, level) then return true end
+		cut[#cut + 1] = v.name
+		return false
+	end
+	if menu and Put(menu, 1) then out.menu = menu end
+	for _, w in ipairs(wins) do
+		if Put(w, 2) then out.windows[#out.windows + 1] = w end
+	end
+	for _, w in ipairs(hud or {}) do
+		if Put(w, 2) then
+			out.hud = out.hud or {}
+			out.hud[#out.hud + 1] = w
+		end
+	end
+	if #cut > 0 then out.more, out.cut = true, cut end
+	return out
+end
+
 guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolean?", limit = "number?", watch = "number?",
 		hud = "boolean?", brief = "boolean?", fields = "table?", depth = "number?", include = "table?", since = "number?" },
 	doc = "the UI now: {v, seq, screen, soft, interaction, player (map, x, y, facing ..., as guide.state), "
@@ -1783,13 +1810,14 @@ guide:See("tree", { title = L"TREE", args = { window = "string?", full = "boolea
 		.. "watch = seconds (1 to 600): watch and emit guide.ui (a longer watch already on stays: it lengthens, never "
 		.. "shortens). windows are not in the order they opened: "
 		.. "guide.state's are. A ref or path goes to guide.node / highlight. Only what is drawn "
-		.. "is there.",
+		.. "is there. An answer stops at about 192 KB (full on many windows): more = true and cut = the names of the "
+		.. "menu, windows and HUD parts left out (from the first that did not fit); read each with window = its name.",
 	run = function(_, a)
 		if a.watch then
 			T:Lease(a.watch)
 			T:Listen()
 		end
-		return T:Snapshot(a)
+		return Fit(T:Snapshot(a))
 	end })
 
 guide:See("find", { title = L"FIND", args = { text = "string?", role = "string?", window = "string?", type = "string?",

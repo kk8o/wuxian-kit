@@ -1131,7 +1131,7 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | `T:Adapter(name, fn)` | 登记一个面板适配器，见下 |
 | `T:Skip(frame)` | 这个 frame 和它里面的不进树（指引自己的高亮、说明、调试面板与屏幕框） |
 
-`T.VERSION` 是快照的版本号（现在是 1）：字段的意思变了才加。
+`T.VERSION` 是快照的版本号（现在是 2）：字段的意思变了才加。
 
 ### 面板适配
 
@@ -1155,7 +1155,7 @@ end)
 
 | | v1 的能力（v2 的新参数与新能力见下一小节） |
 |---|---|
-| `guide.tree`（读取） | `{ window?, full?, limit?, watch?, hud? }` → `T:Snapshot`；`watch` 秒数内保持跟踪 |
+| `guide.tree`（读取） | `{ window?, full?, limit?, watch?, hud? }` → `T:Snapshot`；`watch` 秒数内保持跟踪。答复按约 192 KB 截住（见下「长答复分页」）：菜单、窗口（新开的在前）、常驻界面依次放，从第一个放不下的起都不给，答 `more = true`、`cut = [没给的名字]`，调用方逐个带 `window` 再读 |
 | `guide.find`（读取） | `{ text?, role?, type?, path?, data?, window?, interaction? }` → `T:Find`；除 `window` 外至少给一个 |
 | 事件 `guide.ui` | `{ kind, window, op, added?, removed?, changed? }`：`open`、`close`、`menu`（`window` 是 `open` / `closed`）、`change`；`interact`（可交互目标变了，或它由灰变亮、由亮变灰，带 `name`、`id`、`cursor`、`ready`，都没有就是不再有目标，听 `PLAYER_SOFT_INTERACT_CHANGED`：状态槽 `soft` 读一次交给它，不再另探一次）。跟踪时才有；有 `Kit:Wants` 时没人要就不造；交给 Agent 同 `guide.change`，有人听时才交（界面树、镜像开着只跟踪，不算听） |
 | `guide.highlight`、`note`、`tour` 的 `frame` | 除了全局名和路径，还可以写 `ui:<id>` |
@@ -1231,14 +1231,15 @@ end)
 | `T.seq` | 最后一条的序号 |
 | 条目 | 槽变了：`{ seq, t, slot, from, to, by }`（视图从树的记录译出；`T:Push` 是视图内部的） |
 | `T:Note(slot, data)` | 发生了一件事：`{ seq, t, slot, ... }`（`message`、`input` 来自树上的 `ui.message`、`ui.input`；`T:Note` 本身给 `nodes`、`wait`，同时记一条树的 note）。`message`：`{ level = "error" / "info" / "system", text, code? }`（`UI_ERROR_MESSAGE`、`UI_INFO_MESSAGE`；不经事件直接写到屏幕上的红字也算，挂 `UIErrorsFrame:AddExternalErrorMessage`，没有 `code`：拍卖行的 `AUCTION_HOUSE_SHOW_ERROR` 就是这样显示的；`level = "system"`：游戏直接写进聊天框、不走 `CHAT_MSG_SYSTEM` 的拍卖行行，如「已开始拍卖。」「你赢得了对…的竞标（1）」，挂各聊天框的 `AddMessage`，只收与 `ERR_AUCTION_*` 字符串之一整行相同的（`%s`、`%d` 当任意），`code` 是那个字符串的名字，几个聊天页同一时刻的同一行只记一次，其余聊天一概不读；另有从别处放进背包的物品，如从信里收取的附件：`CHAT_MSG_LOOT` 里与 `LOOT_ITEM_PUSHED_SELF` / `_MULTIPLE` 整行相同的，`code` 是它的名字，带 `itemID`、`count`，拾取到的与别人拿到的不读）；`input`：`{ button, path?, x, y }`（`GLOBAL_MOUSE_DOWN` + `GetMouseFoci`，坐标是像素）；`nodes`：`{ window, added, removed, changed }`（跟踪时窗口里的节点变化，半秒一攒）；`wait`：等待结束 |
-| `T:Changes(since, slots)` | `{ seq, epoch, items, lost?, reset? }`：`since` 之后的，只要这些槽；留最近 500 条（环形缓冲，满了覆盖最旧的），`lost` 是被挤掉的与没在录时漏记的条数；`since` 比 `seq` 大（另一次界面会话的序号）就从 0 读，`reset = true` |
+| `T:Changes(since, slots, pager?)` | `{ seq, epoch, items, lost?, reset?, more? }`：`since` 之后的，只要这些槽；留最近 500 条（环形缓冲，满了覆盖最旧的），`lost` 是被挤掉的与没在录时漏记的条数；`since` 比 `seq` 大（另一次界面会话的序号）就从 0 读，`reset = true`。给了 `pager`（`ns.Pager`）时它不再收就停：`more = true`，`seq` 是最后一条的序号，`lost` 只算到它为止；不给不限（调试台等游戏里的调用照旧） |
 | `T.epoch` | 界面会话的标识（加载时的 `time()`）：重载后序号从 1 重新数，读者见 epoch 变了就从 0 读 |
 | `T:Recording()` | 转换记录此刻在不在录，见下「在录」 |
 | `T:On(slot 或 "*", fn(item), passive?)` → 记号、`T:Off(记号)` | 订阅，按订阅先后通知；订阅者让转换记录在录，`passive` 的不算（适配器听红字、面板开着时重画：只对别人让它录下的作反应） |
 | `T:Wait(cond, seconds, fn, since?)` → 编号、当场结束否、结果 | 把条件译成树的条件，交给 `S:Wait`（第 18 节）；等到条件成立（或超时）调 `fn({ ok, id, seq, item?, timeout? })`；现在就成立的立刻调。出现红字报错时提前结束（`ok = false`，`item` 是那条报错），`cond.errors = false` 不这样。`since`：这个序号之后已经来的也算（先点、后等时，报错可能已经到了；每一条按它当时留下的状态判断：现状把这些变化倒着撤回，再一条条放回去） |
 | 事件 `guide.change` | 录下的每一条，`input` 与 `nodes` 只在跟踪时发；有 `Kit:Wants` 时先问有没有人要（总线上点名的监听者，听全部的 `"*"` 不算；forward；WoWBridge 的 `Listening`），没人要就不复制、不发；旧核心问不了总线，照旧都发。条目里没有 `from`（I6：它就是同一槽上一条的 `to`，窗口槽是同名窗口的上一条；提示框、窗口的条目因此少一半，不会超过链路 8000 字节被截），总线与链路拿的是同一张表，总线上也没有；游戏里要 `from` 用 `T:On` 或来源 `ui`。每条带 `epoch`。交给 Agent 只在有人听时（`T:Heard()`、`Listening`）：跟踪租约内、选项 `watch` 开着、状态机调试台开着；WoWBridge 说不出谁在听时（`Kit:Carries()` 为假）还加读者租约（调 `guide.changes`、`guide.wait` 或带 `watch` 的 `guide.tree` 后 120 秒内）。外部程序先拿 `since` 读 `guide.changes`，再 `Client.events("guide.change", since, wait)` 等，120 秒内再读一次续上（读者租约让转换记录一直在录）。没人听时游戏里出去的事件只会让无限工坊白开会话。扩展事件每秒最多 6 条，多的丢掉（不进 `kit.dropped`）：推送只当提醒，要准就拿 `since` 读 `guide.changes` |
 | 事件 `guide.waited` | 一次等待的结果；同 `guide.change`，有人听时才交给 Agent（`guide.wait` 续的租约盖过它的超时） |
-| 能力 `guide.changes`（读取） | `{ since?, slots?, epoch? }` → `T:Changes`；`epoch` 给了且不是现在的，按另一次会话从 0 读（`reset`） |
+| 能力 `guide.changes`（读取） | `{ since?, slots?, epoch?, limit? }` → `T:Changes`；`epoch` 给了且不是现在的，按另一次会话从 0 读（`reset`）。`limit` 条数 1–500，另按约 192 KB 截住（见「长答复分页」） |
+| 能力 `guide.reviews`（读取） | `{ since?, limit? }` → `{ count, reviews, more?, last? }`：人工标记，旧的在前。每条有 `id`（只增不减，清空后也接着数；更早存下没有编号的读时按顺序补上），`since` 只给编号比它大的；`limit` 1–200，另按约 192 KB 截住，截住时 `last` 是最后一条的 `id`，拿它当 `since` 续读；`count` 是一共存着几条 |
 | 能力 `guide.wait`（读取） | `{ until, timeout?, since? }`（秒，默认 10，最多 120）：当场结束就答 `{ ok, item?, seq }`（`since` 之后已有报错时 `ok = false`）；否则答 `{ wait = 编号, seq }`，成立或超时时发事件 `guide.waited` 并记一条 `wait` |
 | 来源 `ui` | 应用 `hear` 写 `ui:<槽>`（`ui:interaction`、`ui:windows`、`ui:message`……） |
 | 状态面 `ui` | 应用 `see` 读 `T:State()` |
@@ -1332,6 +1333,16 @@ Agent 不向游戏发鼠标键盘，操作都由玩家来做；它看不看得�
 - 界面读取：跟踪开没开、谁持有、检查间隔、常驻界面合计读几毫秒；第几次操作、这次点了什么；每个在读的窗口（菜单在前，再新开的在前，当前窗口标金）的节点数、读一次的毫秒数、这次操作 +新 -消失 ~改变，以及最后一次变化之后的序号（`guide.tree` 的 `since` 用它）。选一个窗口调 `guide.tree {window, brief = true}`，并在屏幕上框出它。节点本身看界面树面板。
 - 屏幕对照：在树读到的 rect 上框出选中的槽所指的东西：windows 框窗口，interaction 框对应的窗口，menu 框菜单，popup 框确认框，focus 框输入框；input 条目在点击处画一个小框。
 - 标题栏的「界面树」开关界面树面板。
+
+### 长答复分页
+
+能力的答复经 WoWBridge 编成 JSON 交回，超过 256 KB 时整个答复换成一条报错（WoWBridge `Agent.lua` 的 `ANSWER_MOST`）。所以交出长列表的能力在扩展框架这边分页（`Core/Bridge.lua`）：
+
+- `ns.Pager(limit?, level)` 按条累加：`pager:Takes(v)` 用 `ns.WireSize` 按 WoWBridge 写答复的层数估这一条的字节（答复是 `{ ok, result }` 写 `EVENT_DEPTH + 1` 层，`result.items[i]` 是第 2 层），到 `limit` 条或累计超过 `ns.ANSWER_BYTES`（192 KB，给答复的其余部分留出余地）就不再收；第一条总收，免得续读原地打转。`ns.PageLimit(v, most)` 校验参数 `limit`（1 到 `most` 的整数）。
+- `guide.changes`、`lab.state.changes`：截住时答 `more = true`，`seq` 换成最后给出那条的序号，`lost` 只算到它为止；调用方拿 `seq` 当 `since` 续读，不丢不重，`lost` 也只报一次。没截住时不带 `more`，其余同前。
+- `guide.reviews`：标记有 `id`，截住时答 `more = true`、`last`（最后一条的 `id`），拿它当 `since` 续读。
+- `guide.tree`：菜单、窗口（新开的在前）、常驻界面依次放，从第一个放不下的起都不给，答 `more = true`、`cut`（没给的名字，菜单写 `menu`），调用方逐个带 `window` 再读。
+- 游戏里的 `T:Changes`、`S:Changes` 不给 `pager` 时不限，只有能力出口分页。
 
 ### 隐私与边界
 
@@ -1450,7 +1461,7 @@ local p = ext:Provide("demo", {
 | `S:Get(path)` | 现值：格的值、格里表的字段（往后再写几段，列表下标写 `items.2`）、信号现读。没有、路径不对都是 nil |
 | `S:Cell(path)` → 读者 | `reader:Get()`：常读的地方用，路径只解析一次；路径不存在当场报错 |
 | `S:Snapshot(prefix, depth?)` → 拷贝, 序号 | 一枝的纯数据拷贝（信号不在内）；超过 `depth` 层的表换成 `{ more = true }` |
-| `S:Changes(since, prefixes?)` | `{ seq, epoch, items, lost?, reset? }`：`since` 之后、这些前缀下的记录 |
+| `S:Changes(since, prefixes?, pager?)` | `{ seq, epoch, items, lost?, reset?, more? }`：`since` 之后、这些前缀下的记录。给了 `pager`（`ns.Pager`）时它不再收就停：`more = true`，`seq` 是最后一条的序号，`lost` 只算到它为止；不给不限（游戏里的调用照旧） |
 | `S:On(prefix, fn(rec, from, more), opts?)` → 记号 | 前缀下每条记录调一次；`more`：同一批后面还有记录；`opts.passive`：自己不让这一枝在录 |
 | `S:Look(path)` → `true, 值` 或 `nil, 原因` | 同 `S:Get`，给什么都不留的读者（能力的答复）：格还没建出来时不建；提供者有 `read` 钩子的才建出来问一次，读完没有值就不留 |
 | `S:Tick(path, seconds, fn(value))` → 记号 | 信号的节拍订阅；没人订时不读 |
@@ -1602,7 +1613,7 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 | 能力（模块 `state`） | 类 | 参数 → 答 |
 |---|---|---|
 | `lab.state.get` | 读取 | `{ path }` → `{ value, seq }`，格没有值时 `{ none = true, seq }`；`{ prefix, depth? }` → `{ tree, seq }`（`prefix = ""` 是整棵树）。值是拷贝 |
-| `lab.state.changes` | 读取 | `{ since?, prefixes?, epoch? }` → `{ seq, epoch, items, lost?, reset? }`。`epoch` 给了且不是现在的，从 0 读并带 `reset`。它自己不续租 |
+| `lab.state.changes` | 读取 | `{ since?, prefixes?, epoch?, limit? }` → `{ seq, epoch, items, lost?, reset?, more? }`。`epoch` 给了且不是现在的，从 0 读并带 `reset`。它自己不续租。`limit` 条数 1–1,000，另按约 192 KB 截住：`more = true` 时 `seq` 是最后一条的，拿它当 `since` 续读，不丢不重 |
 | `lab.state.watch` | 读取 | `{ prefixes, seconds?, who? }` → `{ seq, epoch }`：给调用者取或续外部租约（默认 120 秒，最多 600，0 是退租）。租约期间这一枝在录，记录进事件 `kit.state`。经 WoWBridge 来的调用分不出是谁，几个读者同时在读时各自给一个固定的 `who`，租约就各是各的 |
 | `lab.state.wait` | 读取 | `{ until, timeout?, since?, fail?, who? }`：当场结束答 `{ ok, seq, rec?, timeout?, lost? }`；否则答 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited`（`wait` 与 `epoch` 都对得上才是这一次的：等待编号重载后重数）。`timeout` 默认 10 秒，最多 120。条件不合格是这个能力的报错，文字即条件校验的原话 |
 
@@ -1614,6 +1625,8 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 | `lab.sm.resume` | 更改 | `{ machine, run? }`，经提案；那一步答 `{ run, phase }` |
 | `lab.sm.wait` | 读取 | `{ machine, run?, timeout? }`：已结束答 `{ ended = true, machine, run, phase, reason, detail?, result? }`；否则 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited` |
 | `lab.sm.post` | 存储 | `{ machine, run, event, data? }` → `{ run, phase }`：本机扩展的程序回报用，只收 `halted` 和机器 `accepts` 里的事件 |
+
+暂停、放弃（`lab.sm.pause`、`lab.sm.cancel`）是存储类、立即执行，不走提案：它们只让机器停下，方向是安全的；改成提案，急停就要等玩家点「执行」。继续（`lab.sm.resume`）会让机器重新动起来，所以经提案。
 
 | 事件、来源 | 内容 |
 |---|---|

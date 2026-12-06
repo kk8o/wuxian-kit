@@ -27,6 +27,14 @@
 --                              8; before, 6); a table past them goes as the text "<table>"
 --   ns.WireSize(v, depth)      the bytes of v as WoWBridge writes an event's data (JSON, to `depth` levels:
 --                              ns.EVENT_DEPTH; WoWBridge.Size, from 0.10.3, says it for that depth)
+--   ns.ANSWER_BYTES            what a long list may come to in a capability's answer (192 KB): WoWBridge answers a call
+--                              whose answer is more than 256 KB as JSON with an error instead (its Agent.lua), so a
+--                              capability that hands out a list pages it (guide.changes, lab.state.changes ...)
+--   ns.Pager(limit?, level)    counts a list into an answer: pager:Takes(v, level?) whether v still goes, counting it
+--                              if so (the first always does; then up to limit items, ANSWER_BYTES as ns.WireSize writes
+--                              v `level` tables inside the answer's result: an item of result.items is level 2).
+--                              pager.room: the bytes left for them (less what else the answer holds)
+--   ns.PageLimit(v, most)      a capability's arg limit as a count of items, 1 to most (nil: none); else an error
 --   ns.Listening(topic)        whether 无限工坊 listens to the topic now (WoWBridge's handle:Listening): there only
 --                              with a WoWBridge that has it (0.10.3), nil otherwise
 --   ns.Forward(topic, data)    a bus event to the agent; for app.*: whether it went (true without WoWBridge)
@@ -190,6 +198,28 @@ function ns.WireSize(v, depth)
 		if ok and ns.Finite(n) then return n end
 	end
 	return WireSize(v, depth)
+end
+
+-- a capability's answer is written as { ok, result } to ns.EVENT_DEPTH + 1 levels (WoWBridge's API.lua): what lies
+-- `level` tables inside the result is written to ns.EVENT_DEPTH - level more
+ns.ANSWER_BYTES = 192 * 1024
+
+local function Takes(pg, v, level)
+	if pg.n >= pg.limit then return false end
+	local size = WireSize(v, math.max(0, ns.EVENT_DEPTH - (level or pg.level))) + 1     -- (and its comma)
+	if pg.n > 0 and pg.size + size > pg.room then return false end
+	pg.n, pg.size = pg.n + 1, pg.size + size
+	return true
+end
+
+function ns.Pager(limit, level)
+	return { n = 0, size = 0, limit = limit or math.huge, level = level or 2, room = ns.ANSWER_BYTES, Takes = Takes }
+end
+
+function ns.PageLimit(v, most)
+	if v == nil then return nil end
+	if not (ns.Finite(v) and v >= 1) then error(("limit is a count of items, 1 to %d"):format(most), 0) end
+	return math.min(math.floor(v), most)
 end
 
 local told                                               -- the wake ns.SendWake is telling the bus: it went already

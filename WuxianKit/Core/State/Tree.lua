@@ -83,7 +83,9 @@
 --                               prefixes (one, a list, or nil for all); lost: how many more changed there and are not
 --                               kept (not recorded, or pushed out of the ring of 1,000); a since above seq is another
 --                               session's: read from 0, reset = true. items are the ring's own records
---   S.seq, S.epoch              the last number given; the session (time() at load: numbers start again at a reload)
+--   S:Changes(since, prefixes, pager)          the same, stopping where the pager (ns.Pager, Bridge.lua) takes no
+--                               more: more = true, seq the last item's, lost only up to it (the rest: read from seq)
+--   S.seq, S.epoch             the last number given; the session (time() at load: numbers start again at a reload)
 --
 -- Subscribing:
 --   S:On(prefix, fn(rec, from, more), opts) -> token    each record at or under prefix (or of the cell prefix lies
@@ -470,7 +472,7 @@ function S:Lost(since, prefixes)
 	return lost
 end
 
-function S:Changes(since, prefixes)
+function S:Changes(since, prefixes, pager)
 	since = math.max(0, tonumber(since) or 0)
 	local out = { seq = S.seq, epoch = S.epoch, items = {} }
 	S.told = S.seq
@@ -486,11 +488,19 @@ function S:Changes(since, prefixes)
 			known[path] = hit
 		end
 		if hit then
+			if pager and not pager:Takes(rec) then
+				out.more = true
+				break
+			end
 			n = n + 1
 			items[n] = rec
 		end
 	end
 	local lost = S:Lost(since, want)
+	if out.more then                                    -- (those after the last one given: the next read's)
+		out.seq = items[n].seq
+		lost = math.max(0, lost - S:Lost(out.seq, want))
+	end
 	if lost > 0 then out.lost = lost end
 	return out
 end

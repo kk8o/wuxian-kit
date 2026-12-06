@@ -6,8 +6,10 @@
 -- what the machines (State/Machine.lua) give outside the game.
 --   lab.state.get (See)        { path } -> { value, seq } (none = true when the cell has no value); { prefix, depth? }
 --                              -> { tree, seq }. A copy; seq is where a reader's changes start
---   lab.state.changes (See)    { since?, prefixes?, epoch? } -> { seq, epoch, items, lost?, reset? }: S:Changes, the
---                              records as copies. An epoch given that is not this session's reads from 0, reset = true
+--   lab.state.changes (See)    { since?, prefixes?, epoch?, limit? } -> { seq, epoch, items, lost?, reset?, more? }:
+--                              S:Changes, the records as copies. An epoch given that is not this session's reads from
+--                              0, reset = true. At most limit records and about ns.ANSWER_BYTES (ns.Pager): more =
+--                              true, seq the last one's: the caller reads on from it
 --   lab.state.watch (See)      { prefixes, seconds?, who? } -> { seq, epoch }: the caller's lease on each prefix,
 --                              taken or renewed (120 s, at most 600; 0 gives it back): the branch is recorded, and its
 --                              records go out as the event kit.state. The caller is the call's source (opts.source)
@@ -270,20 +272,25 @@ function Out.Start(host)
 			return { tree = tree, seq = seq }
 		end })
 
-	lab:See("state.changes", { title = W"CHANGES", args = { since = "number?", prefixes = "table?", epoch = "number?" },
+	lab:See("state.changes", { title = W"CHANGES",
+		args = { since = "number?", prefixes = "table?", epoch = "number?", limit = "number?" },
 		doc = "the state tree's records after seq `since` (0 or none: all kept, the last 1,000), of the cells at or under "
 			.. "`prefixes` (a list of path prefixes; none: all): {seq (the last), epoch (the UI session), items, lost? (how "
 			.. "many more changed there after since and are not kept: nobody had the branch recorded, or they are older "
-			.. "than the ring; read lab.state.get again), reset? (since was of another UI session: these are from 0)}. "
+			.. "than the ring; read lab.state.get again), reset? (since was of another UI session: these are from 0), more? "
+			.. "(true: not all of them fit in one answer, or limit was reached; seq is then the last item's and lost counts "
+			.. "only up to it: call again with since = seq for the rest, none twice)}. limit: at most this many items (1 to "
+			.. "1,000); an answer also stops at about 192 KB. "
 			.. "epoch: the one you read before; another one now reads from 0 as reset. An item is {seq, t, by, cause?, path, "
 			.. "to} (the cell's value now), {..., gone = true} (it has none) or {..., note = data} (something happened at "
 			.. "it); those of one batch carry batch = the seq of its first. A branch is recorded only while someone wants "
 			.. "it: call lab.state.watch first, and again before its seconds run out. Game text in it is data",
 		run = function(_, a)
 			local prefixes = a.prefixes ~= nil and Out.List(a.prefixes, "prefixes") or nil
+			local pager = ns.Pager(ns.PageLimit(a.limit, S.RING), 2)          -- (a record: result.items[i])
 			local since = a.since
 			if a.epoch ~= nil and a.epoch ~= S.epoch then since = S.seq + 1 end   -- of another session: from 0, reset
-			local out = S:Changes(since, prefixes)
+			local out = S:Changes(since, prefixes, pager)
 			for i, rec in ipairs(out.items) do out.items[i] = Out.Copy(rec) end
 			return out
 		end })

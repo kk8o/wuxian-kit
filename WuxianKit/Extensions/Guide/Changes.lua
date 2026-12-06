@@ -278,10 +278,25 @@ function T:Note(slot, data)
 	return Add(item, tseq)
 end
 
--- T:Changes(since, slots): { seq, epoch, items, lost?, reset? }: the items after `since` (0: all kept), only of those
--- slots (a list, or nil for all); lost: how many after `since` are no longer kept, or were not recorded. A since above
--- the last seq is of another UI session (the numbers began again at a reload): read from 0, reset true
-function T:Changes(since, slots)
+-- how many changes after `since` are no longer kept, or were not recorded
+local function Lost(since)
+	local lost, first = 0, C.count > 0 and At(1).seq or T.seq + 1
+	for _, g in ipairs(C.gaps) do
+		if g.seq > since then
+			lost = lost + g.n
+			if g.seq < first then first = first - 1 end    -- (its seq is no item dropped)
+		end
+	end
+	if since < first - 1 then lost = lost + first - 1 - since end   -- dropped from the ring (or before it)
+	return lost
+end
+
+-- T:Changes(since, slots, pager?): { seq, epoch, items, lost?, reset?, more? }: the items after `since` (0: all kept),
+-- only of those slots (a list, or nil for all); lost: how many after `since` are no longer kept, or were not recorded. A
+-- since above the last seq is of another UI session (the numbers began again at a reload): read from 0, reset true.
+-- pager (ns.Pager; none: no end): the items it no longer takes are left for the next read: more = true, seq the last
+-- item's, lost only those up to it (read again from seq: the rest, none twice)
+function T:Changes(since, slots, pager)
 	since = math.max(0, tonumber(since) or 0)
 	local want
 	if type(slots) == "table" and #slots > 0 then
@@ -291,17 +306,21 @@ function T:Changes(since, slots)
 	local out = { seq = T.seq, epoch = T.epoch, items = {} }
 	C.told = T.seq
 	if since > T.seq then since, out.reset = 0, true end
-	local lost, first = 0, C.count > 0 and At(1).seq or T.seq + 1
-	for _, g in ipairs(C.gaps) do
-		if g.seq > since then
-			lost = lost + g.n
-			if g.seq < first then first = first - 1 end    -- (its seq is no item dropped)
-		end
-	end
-	if since < first - 1 then lost = lost + first - 1 - since end   -- dropped from the ring (or before it)
+	local items = out.items
 	for i = Place(since), C.count do
 		local item = At(i)
-		if not want or want[item.slot] then out.items[#out.items + 1] = item end
+		if not want or want[item.slot] then
+			if pager and not pager:Takes(item) then
+				out.more = true
+				break
+			end
+			items[#items + 1] = item
+		end
+	end
+	local lost = Lost(since)
+	if out.more then
+		out.seq = items[#items].seq
+		lost = lost - Lost(out.seq)                    -- (those after it: the next read's)
 	end
 	if lost > 0 then out.lost = lost end
 	return out
@@ -883,16 +902,30 @@ local function Kept(st, item)
 	return out
 end
 
+-- the marks; each has an id of its own, counting up for good (db.reviewsN: the last given; clearing them does not
+-- start it again), for guide.reviews' since. Marks kept before they had one are numbered now, in order
 local function Reviews()
 	local db = guide.db
 	if type(db) ~= "table" then return nil end
 	if type(db.reviews) ~= "table" then db.reviews = {} end
+	local n = tonumber(db.reviewsN) or 0
+	for _, m in ipairs(db.reviews) do
+		if type(m) == "table" then
+			if type(m.id) ~= "number" then
+				n = n + 1
+				m.id = n
+			elseif m.id > n then
+				n = m.id
+			end
+		end
+	end
+	db.reviewsN = n
 	return db.reviews
 end
 
 -- T:Review(kind, seq, note?): a mark. kind: wrong (it changed to a wrong value), late, unwanted (it should not have
 -- changed): on the item numbered seq; missed (the game changed, no slot did): at seq, the last item then. Kept with the
--- item (when still in the ring) and the state at the time. Returns the mark
+-- item (when still in the ring) and the state at the time, numbered (id). Returns the mark
 function T:Review(kind, seq, note)
 	if not REVIEW_KINDS[kind] then error("UITree:Review: kind is wrong, late, unwanted or missed", 2) end
 	local list = Reviews()
@@ -903,6 +936,8 @@ function T:Review(kind, seq, note)
 	if at <= C.count and At(at).seq == seq then item = Copy(At(at)) end
 	local mark = { kind = kind, seq = seq, at = time(), note = type(note) == "string" and note ~= "" and note or nil,
 		item = kind ~= "missed" and item or nil, state = Kept(T:State(), item) }
+	guide.db.reviewsN = guide.db.reviewsN + 1
+	mark.id = guide.db.reviewsN
 	list[#list + 1] = mark
 	while #list > REVIEWS_MOST do table.remove(list, 1) end
 	local total = 0
@@ -963,11 +998,14 @@ guide:Event("waited", { doc = "a wait of guide.wait ended: ok (the condition hel
 	data = { ok = "boolean", id = "number", seq = "number", item = "table?", timeout = "boolean?" },
 	forward = function() return T:Heard() end, kept = true })
 
-guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "table?", epoch = "number?" },
+guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "table?", epoch = "number?", limit = "number?" },
 	doc = "the UI's change stream after seq `since` (0 or none: all kept, the last 500): {seq (the last), epoch (the UI "
 		.. "session), items, lost? (how many after since are no longer kept, or were not recorded: nobody read the stream "
 		.. "for 120 s; read guide.state again), reset? (since was of another UI session: the UI reloaded and the seqs "
-		.. "began again, so these are from 0)}. epoch: the one you read before; another one now reads from 0 as reset. "
+		.. "began again, so these are from 0), more? (true: not all of them fit in one answer, or limit was reached; seq "
+		.. "is then the last item's and lost counts only up to it: call again with since = seq for the rest, none twice)}. "
+		.. "limit: at most this many items (1 to 500); an answer also stops at about 192 KB. "
+		.. "epoch: the one you read before; another one now reads from 0 as reset. "
 		.. "Each item {seq, t, slot, ...}: the "
 		.. "state slots soft, interaction, windows, menu, popup, focus, cursor, hover, tooltip {from, to (false: none), name? (a "
 		.. "window's), by (what moved it: GLOBAL_MOUSE_UP a click, OnEditFocusLost typing done, an event's name such "
@@ -984,9 +1022,10 @@ guide:See("changes", { title = L"CHANGES", args = { since = "number?", slots = "
 				if not IS_SLOT[s] then error(("no slot %s (%s)"):format(tostring(s), table.concat(SLOTS, ", ")), 0) end
 			end
 		end
+		local pager = ns.Pager(ns.PageLimit(a.limit, RING), 2)   -- (an item: result.items[i])
 		local since = a.since
 		if a.epoch ~= nil and a.epoch ~= T.epoch then since = T.seq + 1 end   -- read as of another session: from 0, reset
-		local out = T:Changes(since, a.slots)
+		local out = T:Changes(since, a.slots, pager)
 		out.items = Copy(out.items)
 		return out
 	end })
@@ -1025,14 +1064,30 @@ guide:See("waits", { title = L"WAITS", args = {},
 		.. "[{id, cond, since?, waited (seconds so far), timeout (seconds)}]}",
 	run = function() return { seq = T.seq, waits = T:Waits() } end })
 
-guide:See("reviews", { title = L"REVIEWS", args = {},
-	doc = "what the player marked in the state machines' debugger (/wk sm), oldest first: {count, reviews: [{kind, seq, "
-		.. "at (time), note?, item? (the change marked, as guide.changes gave it), state (guide.state's slots then)}]}. "
-		.. "kind: wrong (changed to a wrong value), late, unwanted (should not have changed), missed (the game changed "
-		.. "and no slot did; seq: the last change then). Each is a bug of the UI tree to fix, and a test case",
-	run = function()
+guide:See("reviews", { title = L"REVIEWS", args = { since = "number?", limit = "number?" },
+	doc = "what the player marked in the state machines' debugger (/wk sm), oldest first: {count (how many are kept, "
+		.. "at most 200), reviews: [{id, kind, seq, at (time), note?, item? (the change marked, as guide.changes gave "
+		.. "it), state (guide.state's slots then)}], more?, last?}. kind: wrong (changed to a wrong value), late, unwanted "
+		.. "(should not have changed), missed (the game changed and no slot did; seq: the last change then). id numbers "
+		.. "the marks (it only grows). since: a mark's id: only the marks after it (the new ones since you read). limit: "
+		.. "at most this many (1 to 200); an answer also stops at about 192 KB: more = true, last = the id of the last "
+		.. "one given: call again with since = last for the rest. Each is a bug of the UI tree to fix, and a test case",
+	run = function(_, a)
+		local pager = ns.Pager(ns.PageLimit(a.limit, REVIEWS_MOST), 2)   -- (a mark: result.reviews[i])
+		local since = tonumber(a.since)
 		local list = T:Reviews()
-		return { count = #list, reviews = Copy(list) }
+		local out = { count = #list, reviews = {} }
+		for _, m in ipairs(list) do
+			if not since or (tonumber(m.id) or 0) > since then
+				if not pager:Takes(m) then
+					out.more = true
+					break
+				end
+				out.reviews[#out.reviews + 1] = Copy(m, 7)   -- (as the list's copy was: a mark one level down)
+			end
+		end
+		if out.more then out.last = out.reviews[#out.reviews].id end
+		return out
 	end })
 
 -- the source apps hear: ui:<slot> or ui:*

@@ -63,7 +63,9 @@ changes. It only reads: nothing here clicks or types.
   only while read): read the state again. `slots` narrows it: `{"since": 120, "slots": ["interaction", "message"]}`. A state slot's item has `by`: what
   moved it. `epoch` names the UI session: after a reload the numbers start again at 1, so keep the `epoch` with your
   `seq` and pass both (`{"since": 120, "epoch": 1765000000}`); another epoch, or a `since` above `seq`, reads from 0
-  and says `reset`.
+  and says `reset`. `limit` (1–500) caps the items; an answer also stops at about 192 KB. Cut short, it says
+  `more: true` and `seq` is the last item's (`lost` counts only up to it): call again with `{"since": seq}` for the
+  rest, nothing lost and nothing twice.
   - The player's own doing: `GLOBAL_MOUSE_UP` (read just after a mouse button went up: a click), `OnEditFocusGained`
     and `OnEditFocusLost` (an edit box took or let go of the keyboard: typing begun or done).
   - A window: `OnShow`, `OnHide`, `PanelTemplates_SetTab` (a tab), `ADDON_LOADED` (Blizzard's panel just loaded),
@@ -94,12 +96,16 @@ changes. It only reads: nothing here clicks or types.
   It answers `{ok, item?}` when it ends at once, else `{wait: id}`; then wait on the event `guide.waited` (`events`)
   or read `wk_guide_changes` from that `seq`.
 - `wk_guide_waits` with `{}`: the waits not ended yet (`id`, `cond`, `since`, `waited`, `timeout`).
-- `wk_guide_reviews` with `{}`: what the player marked in the 状态机 panel (`/wk sm`, State machines): `kind`
+- `wk_guide_reviews` with `{}`: what the player marked in the 状态机 panel (`/wk sm`, State machines): `id`, `kind`
   wrong, late, unwanted (a change that should not have come) or missed (the game changed and no slot did), `seq`, the
   `item` marked and the `state` then. Each is a bug of the UI tree: read them when the player says the guide got the UI
-  wrong.
+  wrong. `{"since": id}` gives only the marks after that one (`id` only grows); `limit` (1–200) caps them, and an
+  answer stops at about 192 KB: then `more: true` and `last` (the last mark's `id`): call again with
+  `{"since": last}`.
 - `wk_guide_tree` with `{}`: the open windows (not in the order they opened: `wk_guide_state` has that), an open drop-down menu and the HUD, with `seq`,
-  `interaction`, `soft` and `player` on top. Each window has `name`, `rect`, `rows`, `nodes`, and `interaction`,
+  `interaction`, `soft` and `player` on top (an answer stops at about 192 KB: with `full` on many windows it may say
+  `more: true` and `cut`, the names of the menu, windows and HUD parts left out; read each with `{"window": name}`).
+  Each window has `name`, `rect`, `rows`, `nodes`, and `interaction`,
   `area`, `esc`, `tabs` when the game says. Each node: `ref` (`ui:<number>`), `path` (a stable name: a global name, or
   one built from it), `type`, `role` (button, edit, check, radio, slider, row), `key`, `text` (what is written on it),
   `label` (the name the guide gives what is behind an icon), `rect` `[x, y, w, h]` in window pixels from the top-left,
