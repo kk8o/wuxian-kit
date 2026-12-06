@@ -493,7 +493,7 @@ class Replaced(Machines):
         s2.run(1)
         s2.lua.execute(SETUP, s2.ns)
         s2.run(0.1)
-        self.assertEqual((self.get(s2, "(S:Snapshot('sm'))"), self.get(s2, "#M.order")), ({}, 0))   # nothing is kept
+        self.assertEqual((self.get(s2, "(S:Snapshot('sm'))"), self.get(s2, "M.Get('demo.t')")), ({}, None))   # nothing is kept
         self.do(s2, "T = simple('t')")
         self.assertEqual((self.get(s2, "T:Start()"), s2.errors()), (1, []))         # and runs count from 1 again
 
@@ -518,7 +518,7 @@ class Gate(Machines):
         self.assertEqual(self.get(s, "ids"), ["labx.sm.list see", "labx.sm.status see", "labx.sm.pause keep",
                                               "labx.sm.cancel keep", "labx.sm.resume do", "labx.sm.wait see",
                                               "labx.sm.post keep"])
-        self.assertEqual(self.get(s, "call('list')"), [
+        self.assertEqual([r for r in self.get(s, "call('list')") if not r["machine"].startswith("guide.")], [   # (and the guide's)
             {"machine": "demo.drive", "title": "Drive", "doc": "walks", "args": {"route": "string"},
              "start": "demo.drive.start", "beat": 2, "accepts": ["arrived", "bumped"], "states": ["a"]}])
         seq = self.get(s, "S.seq")
@@ -530,7 +530,7 @@ class Gate(Machines):
         got = self.get(s, "call('status', { machine = 'demo.drive' })")
         got.pop("seq")
         self.assertEqual(got, {"machine": "demo.drive", "run": 1, "phase": "running", "state": "a", "beat": 0})
-        row = self.get(s, "call('list')[1]")
+        row = [r for r in self.get(s, "call('list')") if r["machine"] == "demo.drive"][0]
         self.assertEqual((row["run"], row["phase"], row["state"]), (1, "running", "a"))
         # pause at once, resume by a proposal
         self.assertEqual(self.get(s, "call('pause', { machine = 'demo.drive' })"), {"run": 1, "phase": "paused"})

@@ -4,8 +4,8 @@
 --   a record of a state cell (ui.soft ... ui.tooltip)    an item { seq, t, slot, from, to, by } (false: none)
 --   the records of one window's batch                    one item { slot = "windows", name, from, to, by }: the window as
 --                                                        { name, interaction?, area?, esc, tab?, state? } (false: closed)
---   a note (ui.message, ui.input)                        an item { seq, t, slot, ...the note }
---   T:Note(slot, data) (the waits', Tree.lua's nodes)    an item, and a note of the tree at ui.<slot>
+--   a note (ui.message, ui.input, ui.nodes)              an item { seq, t, slot, ...the note }
+--   T:Note(slot, data) (the waits')                      an item, and a note of the tree at ui.<slot> (no by)
 -- T.seq is the number of the last item (the view's own: the tree's numbers are shared with every branch); T:Changes(since)
 -- gives what came after; T:On(slot, fn) hears them as they come. Kept in a ring of RING items (the tree's ring is
 -- shared: a machine running would push the UI's history out of it); a reader that comes back too late is told how
@@ -584,7 +584,9 @@ end
 function V.Heard(rec, _, more)
 	if V.dead then return end
 	local sub = rec.path:sub(4)
-	if sub == "wait" or sub == "nodes" then return end   -- (the view's own: T:Note)
+	-- (the view's own: T:Note's, which writes them with no by. A note ui.nodes with a by is Tree.lua's watching, poked
+	-- through State.lua's p:Notes: an item of the stream as any note)
+	if sub == "wait" or (sub == "nodes" and rec.by == nil) then return end
 	-- (the probes' first read as the view starts, V.Catch's own reads: V.Catch compares them with the mirror, and counts
 	-- what differs)
 	if V.catching then return end

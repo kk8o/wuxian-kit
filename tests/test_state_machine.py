@@ -167,11 +167,12 @@ class Definition(Machines):
                 "demo.x: needs.timeout is seconds, above 0",
             "demo:Machine('" + "x" * 60 + "', { " + ok + " })": "a machine's id is at most 58 bytes",
         }
+        n0 = self.get(s, "#M.order")                                               # (the built-in extensions' own)
         for code, why in bad.items():
             err = self.get(s, f"fails(function() {code} end)")
             self.assertTrue(err, code)
             self.assertIn(why, err, code)
-        self.assertEqual(self.get(s, "#M.order"), 0)                                # none of them was defined
+        self.assertEqual(self.get(s, "#M.order"), n0)                               # none of them was defined
         self.do(s, "X = demo:Machine('x', { " + ok + ", needs = { claims = { 'keys' } } })")
         self.assertEqual(self.get(s, "{ M.Get('demo.x') == X, X.id, X.name, X.ext == demo, getmetatable(X) == M.Machine }"),
                          [True, "demo.x", "x", True, True])

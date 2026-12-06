@@ -11,7 +11,8 @@
 --   on demand   T:Snapshot / T:Find / T:Node / T:At read the windows at that moment: no timer, no cost while nobody
 --               asks, and no reading on demand disturbs what the watching compares. The agent's guide.tree, guide.find,
 --               guide.node and guide.at are these.
---   watching    T:Watch: mouse presses, releases and a ticker (option `poll`) re-read the open windows, changes are
+--   watching    the machine guide.watch (a run: a stretch of watching; sm.guide.watch on the state tree): mouse
+--               presses, releases and its tick (option `poll`) re-read the open windows, changes are
 --               gathered per operation (a mouse press starts one) and told: T:Subscribe(fn) in the game, the event
 --               guide.ui to the agent (while one listens: T:Heard), a `nodes` item in the numbered stream
 --               (Changes.lua). On while the option `watch` is on, a debugging panel shows, or an agent asked for a
@@ -46,15 +47,16 @@
 --   * The game has no way to read which mouse buttons a button answers to (no GetRegisteredClicks): RegisterForClicks
 --     is hooked once loaded (hooksecurefunc on the buttons' method table), what was registered before is the adapters'
 --     to tell (node.clicks).
+local _, ns = ...
 local Kit = WuxianKit
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TREE = "界面树", FIND = "查找界面元素", NODE = "界面元素详情", AT = "按坐标查找界面元素",
+	zhCN = { TREE = "界面树", FIND = "查找界面元素", NODE = "界面元素详情", AT = "按坐标查找界面元素", WATCH = "界面跟踪",
 		OPT_WATCH = "持续跟踪界面", OPT_POLL = "检查间隔", SECONDS = "秒",
 		OPT_WATCH_HINT = "打开的窗口有变化时通知 Agent 和别的插件。关闭时只在被问到时读取。重新登录或重载后关闭。" },
 	enUS = { TREE = "UI tree", FIND = "Find UI elements", NODE = "UI element details", AT = "UI element at a point",
-		OPT_WATCH = "Keep watching the UI", OPT_POLL = "Check every", SECONDS = "s",
+		WATCH = "UI watching", OPT_WATCH = "Keep watching the UI", OPT_POLL = "Check every", SECONDS = "s",
 		OPT_WATCH_HINT = "Tells the agent and other addons when an open window changes. Off: the UI is read only when "
 			.. "asked. Off again after a login or reload." },
 }
@@ -586,9 +588,18 @@ function T:Menu()
 end
 
 -- the watcher's state, for the debugging panels (Dom.lua, Debugger.lua). marks: root -> the seq after which it last opened or changed (guide.tree's
--- since)
+-- since). on: while a run of the machine guide.watch is in its state watching (below)
 local W = { on = false, wins = {}, tops = {}, views = {}, acc = {}, ops = 0, subs = {}, pending = {}, marks = {} }
 T.watch = W
+do                                                 -- a hot reload: who wanted the watching still does (T:Refresh)
+	local prev = ns and ns.guideWatch
+	if prev then
+		prev.dead = true                           -- (the file before does nothing more: its handlers stay registered)
+		W.holders, W.ears, W.lease, W.heard, W.kept, W.ops = prev.holders, prev.ears, prev.lease, prev.heard, prev.kept,
+			prev.ops or 0
+	end
+	if ns then ns.guideWatch = W end
+end
 
 -- the HUD: what is always on the screen and is no window (the action bars, the stance bar, the bags' bar, the unit
 -- frames), by the global name of its frame. T:Pin(name) adds one; T:Pinned() gives those showing now, in the order
@@ -1469,20 +1480,67 @@ local function Pass(root, quiet)
 	Scan2()
 end
 
-local function OnMouse(up)
-	if not W.on then return end
-	local f = Pick(GetMouseFoci and GetMouseFoci() or {})
-	local root = f and T:Root(f)
-	if root and skip[root] then return end
-	if not up and root then                    -- a press begins an operation: its account of changes starts empty
-		W.ops = W.ops + 1
-		W.acc = {}
-		local ok, text = pcall(Scan, f, f:GetObjectType())
-		W.clicked = { type = f:GetObjectType(), key = KeyOf(f, f:GetParent()), text = ok and text or nil }
-		Tell("op", { n = W.ops, clicked = W.clicked })
+-- The watching is the machine guide.watch (Core/State/Machine.lua): one run is one stretch of watching, from the moment
+-- somebody wants it (T:Refresh: the option `watch`, a holder, an agent's lease; the run's by says which) to the moment
+-- nobody does (it ends done, its detail why: option, released, lease, stop, unwanted). No args and no confirm: it has no
+-- start capability, the player's and the agent's wants start it. Its states:
+--   watching      entered as the run begins: the windows open now are read, the hover is read (State.lua's
+--                 T.Watching). Every `poll` seconds (the option, 0.2 to 2) its event tick: the known windows, the HUD
+--                 and the menu read again, a root's changes told half a second after the first (guide.ui, and the note
+--                 ui.nodes: State.lua's p:Notes, poked here). Its activity ends an agent's lease on time
+--     .idle       nothing more
+--     .look       a mouse press or release (the events down / up, GLOBAL_MOUSE_DOWN / UP posts them with the root
+--                 clicked): 0.05 s later (look) the roots pressed and released are read; 0.6 s after a release (settle)
+--                 its root once more, then idle. Another press or release enters it again: its timers start again
+-- (the tick is the parent state's: a player who clicks on and on does not hold it up). renew: a holder came or went, the
+-- lease moved. Published: pub.holders (who wants it: "option", each holder's name, "lease"), pub.lease (when the lease
+-- runs out, GetTime's seconds). The presses are counted in W.ops only (no write of the tree per click). Its timers are
+-- the core's clock: a loading screen stops them; the guide off ends the run (cancelled, detail extension); a hot reload
+-- defines the machine anew (the run ends cancelled, reason replaced) and starts one again as things are (State.lua's
+-- end). W.on: a run is in watching (the panels and Changes.lua read it)
+local Watch                                       -- the machine (Define)
+local FINAL = { done = true, failed = true, cancelled = true }
+local LEASE_MOVED = { "sm.guide.watch.pub.lease", changed = true }   -- (what wakes the activity: renew wrote the lease)
+
+local function Poll() return max(0.2, min(tonumber(guide:Get("poll")) or 0.3, 2)) end
+
+-- who wants the watching now, as pub.holders says it ("option", the holders by name, "lease"), or nil: nobody
+local function Wanted()
+	if W.dead or not guide.active then return nil end
+	local who, names = {}, {}
+	if guide:Get("watch") then who[1] = "option" end
+	for k in pairs(W.holders or {}) do names[#names + 1] = tostring(k) end
+	table.sort(names)
+	for _, n in ipairs(names) do who[#who + 1] = n end
+	if W.lease and GetTime() <= W.lease then who[#who + 1] = "lease" end
+	if #who == 0 then return nil end
+	return who
+end
+
+local function Holders(m)
+	m:Publish("holders", Wanted())
+	m:Publish("lease", W.lease)
+end
+
+-- the run begins: what is open now is read (no change told), the hover is read from now on
+local function Begin(m)
+	W.on, W.wins, W.tops, W.views, W.acc, W.pending, W.panel, W.menu = true, {}, {}, {}, {}, {}, nil, nil
+	W.marks, W.nearSig = {}, nil
+	Near(true)
+	Scan2(true)
+	for _, c in ipairs(T:Pinned()) do
+		Track(c, true)
+		Mark(c)
 	end
-	C_Timer.After(0.05, function() Pass(root, not up) end)
-	if up then C_Timer.After(0.6, function() Pass(root, true) end) end
+	if T.Watching then T.Watching(true) end          -- State.lua: the hover slot is read only now
+	Holders(m)
+end
+
+-- the run ends, however it does
+local function End()
+	if not W.on then return end
+	W.on = false
+	if T.Watching then T.Watching(false) end
 end
 
 local function Tick()
@@ -1498,45 +1556,128 @@ local function Tick()
 		if now - p.at >= 0.5 then
 			W.pending[root] = nil
 			Emit("change", p.name, p)
-			if T.Note then
-				local item = T:Note("nodes", { window = p.name, added = p[1], removed = p[2], changed = p[3] })
-				if item and item.seq then W.marks[root] = item.seq end
+			-- the note ui.nodes (the probe runs while the stream records, which it does while this watches); the
+			-- stream's item it made (Changes.lua) is the root's mark
+			local ui, seq = T.ui, T.seq
+			if ui and ui:Poke("nodes", "tick", { window = p.name, added = p[1], removed = p[2], changed = p[3] })
+				and T.seq ~= seq then
+				W.marks[root] = T.seq
 			end
 		end
 	end
-	if W.lease and now > W.lease then
-		W.lease = nil
-		T:Refresh()
+end
+
+-- a press or a release: its root is read when look comes (quiet: a press's, told only when it changed)
+local function Queue(m, ev, quiet)
+	local d = m.data
+	d.roots, d.quiet = d.roots or {}, d.quiet or {}
+	local n = (d.n or 0) + 1
+	d.n, d.roots[n], d.quiet[n] = n, ev.data or false, quiet
+end
+
+local function Press(m, ev) Queue(m, ev, true) end
+
+local function Release(m, ev)
+	Queue(m, ev, false)
+	m.data.settle, m.data.root = true, ev.data or false
+end
+
+local function Look(m)
+	local d = m.data
+	for i = 1, d.n or 0 do
+		local root, quiet = d.roots[i], d.quiet[i]
+		d.roots[i], d.quiet[i] = nil, nil
+		Pass(root or nil, quiet)
+	end
+	d.n = 0
+end
+
+local function Settle(m)
+	local d = m.data
+	if not d.settle then return end              -- (entered by a press: nothing more to read)
+	d.settle = nil
+	Pass(d.root or nil, true)
+end
+
+-- the activity: an agent's lease ends when it runs out, not at the next tick. It waits for the lease to run out or to
+-- move (renew writes pub.lease); once out, T:Refresh says whether anybody else still wants the watching
+local function Leasing(m)
+	while true do
+		local lease = W.lease
+		if lease and GetTime() >= lease - 0.001 then
+			W.lease, lease = nil, nil
+			T:Refresh(nil, "lease")
+		end
+		m:WaitFor(LEASE_MOVED, lease and max(0, lease - GetTime()) or nil)
 	end
 end
 
-local function Start()
-	if W.on then return end
-	W.on, W.wins, W.tops, W.views, W.acc, W.pending, W.panel, W.menu = true, {}, {}, {}, {}, {}, nil, nil
-	W.marks, W.nearSig = {}, nil
-	Near(true)
-	Scan2(true)
-	for _, c in ipairs(T:Pinned()) do
-		Track(c, true)
-		Mark(c)
-	end
-	W.ticker = C_Timer.NewTicker(max(0.2, min(tonumber(guide:Get("poll")) or 0.3, 2)), Tick)
-	if T.Watching then T.Watching(true) end          -- State.lua: the hover slot is read only now
+-- the machine, with the tick the option `poll` gives (defined anew when it changes: T:Refresh)
+local function Define(poll)
+	W.poll = poll
+	Watch = guide:Machine("watch", {
+		title = L"WATCH",
+		doc = "the UI guide watching the UI: a run is a stretch of watching (the option watch, a debugging panel, an "
+			.. "agent's guide.tree with watch); pub.holders says who wants it, pub.lease when an agent's watch runs out. "
+			.. "It ends done when nobody wants it any more (its detail why). Its state is watching.idle, or "
+			.. "watching.look for a moment after a mouse press or release",
+		initial = "watching",
+		states = {
+			watching = {
+				enter = Begin, exit = End,
+				every = { tick = poll },
+				activity = Leasing,
+				on = {
+					tick = function() Tick() end,
+					renew = Holders,
+					stop = function(m, ev) m:Done(nil, type(ev.data) == "string" and ev.data or nil) end,
+					down = { to = "look", action = Press },
+					up = { to = "look", action = Release },
+				},
+				initial = "idle",
+				states = {
+					idle = {},
+					look = { after = { look = 0.05, settle = 0.6 },
+						on = { look = Look, settle = { to = "idle", action = Settle } } },
+				},
+			},
+		},
+	})
 end
+Define(Poll())
 
-local function Stop()
+local function OnMouse(up)
 	if not W.on then return end
-	W.on = false
-	if W.ticker then W.ticker:Cancel() end
-	W.ticker = nil
-	if T.Watching then T.Watching(false) end
+	local f = Pick(GetMouseFoci and GetMouseFoci() or {})
+	local root = f and T:Root(f)
+	if root and skip[root] then return end
+	if not up and root then                    -- a press begins an operation: its account of changes starts empty
+		W.ops = W.ops + 1
+		W.acc = {}
+		local ok, text = pcall(Scan, f, f:GetObjectType())
+		W.clicked = { type = f:GetObjectType(), key = KeyOf(f, f:GetParent()), text = ok and text or nil }
+		Tell("op", { n = W.ops, clicked = W.clicked })
+	end
+	local st = Watch:Status()
+	if st then Watch:Post(st.run, up and "up" or "down", root or false) end
 end
 
--- T:Refresh(): watching goes on or off by who wants it: the option, a holder (T:Hold: a debugging panel), an agent's lease
-function T:Refresh()
-	local want = guide.active and (guide:Get("watch") or next(W.holders or {}) ~= nil
-		or (W.lease and GetTime() <= W.lease))
-	if want then Start() else Stop() end
+-- T:Refresh(by, why): watching goes on or off by who wants it: the option, a holder (T:Hold: a debugging panel), an
+-- agent's lease. by: the cause of a run it starts (else the first who wants it); why: the detail of the end of a run
+-- nobody wants any more ("unwanted" when not given; "lease" when the lease ran out)
+function T:Refresh(by, why)
+	if W.dead then return end                    -- (a hot reload: the new file's T has the watching)
+	local poll = Poll()
+	if poll ~= W.poll then Define(poll) end      -- (a run under way ends, reason replaced: it starts again below)
+	local who = Wanted()
+	local st = Watch:Status()
+	local live = st ~= nil and not FINAL[st.phase]
+	if who then
+		if live then Watch:Post(st.run, "renew") else Watch:Start(nil, by or who[1]) end
+	elseif live then
+		if not why and W.lease and GetTime() > W.lease then why = "lease" end
+		Watch:Post(st.run, "stop", why or "unwanted")
+	end
 end
 
 -- T:Hold(who, on, listens): `who` wants the watching while it holds (a debugging panel while it shows); listens: and
@@ -1546,18 +1687,19 @@ function T:Hold(who, on, listens)
 	W.holders[who] = on and true or nil
 	W.ears[who] = on and listens and true or nil
 	if on and T.Fresh then T.Fresh() end
-	self:Refresh()
+	self:Refresh(on and tostring(who) or nil, "released")
 end
 
 -- T:Lease(seconds): watching for that long from now (an agent that wants guide.ui for a while)
 function T:Lease(seconds)
 	W.lease = max(W.lease or 0, GetTime() + max(1, min(tonumber(seconds) or 60, 600)))
-	self:Refresh()
+	self:Refresh("lease")
 end
 
 function T:Stop()
 	W.holders, W.ears, W.lease = {}, {}, nil
-	Stop()
+	local st = Watch:Status()
+	if st and not FINAL[st.phase] then Watch:Post(st.run, "stop", "stop") end
 end
 
 -- The guide's events (guide.change, guide.ui, guide.waited) go to the agent only while somebody outside the game
@@ -1685,11 +1827,6 @@ guide:See("at", { title = L"AT", args = { x = "number", y = "number" },
 	run = function(_, a) return T:At(a.x, a.y) end })
 
 guide:Option("watch", { title = L"OPT_WATCH", kind = "boolean", default = false, hint = L"OPT_WATCH_HINT",
-	changed = function() T:Refresh() end })
+	changed = function() T:Refresh("option", "option") end })
 guide:Option("poll", { title = L"OPT_POLL", kind = "number", default = 0.3, min = 0.2, max = 2, step = 0.1, unit = L"SECONDS",
-	changed = function()
-		if W.on then
-			Stop()
-			T:Refresh()
-		end
-	end })
+	changed = function() T:Refresh() end })            -- (another tick: the machine defined anew, a run started again)
