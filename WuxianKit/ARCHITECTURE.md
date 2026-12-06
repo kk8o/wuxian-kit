@@ -61,7 +61,7 @@ WuxianKit/
       Api.lua              kit.app.*、kit.apps、状态、事件 kit.app
       Report.lua           上报：kit.app.report、存下的上报、ext:OnReport
   Extensions/<名称>/        零件：<名称>.lua 等代码、AGENT.md、可选 skills/
-  Extensions/Guide/        界面指引；其中 Tree.lua、Changes.lua、State.lua、Adapters.lua 是界面树，Dom.lua、Debugger.lua 是它的调试面板（第 17 节）；State.lua 在内核的探针上声明状态树的 ui 这一枝，Changes.lua 是这一枝上的视图（第 18 节）
+  Extensions/Guide/        界面指引；其中 Tree.lua、Changes.lua、State.lua、Adapters.lua、Feed*.lua 是界面树，Dom.lua、Debugger.lua 是它的调试面板（第 17 节）；State.lua 在内核的探针上声明状态树的 ui 这一枝，Changes.lua 是这一枝上的视图（第 18 节）
   Extensions/Route/        系统扩展「任务指引」（第 13 节）
     Route.lua              接口 Route:Provide、来源 route、状态面 route、选择提供者
     Native.lua             内置提供者「游戏自带」
@@ -1044,7 +1044,8 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | 文件 | 负责 |
 |---|---|
 | `Tree.lua` | 遍历、节点、窗口的认定、遮挡、快照与查找、跟踪；能力 `guide.tree`、`guide.find`，事件 `guide.ui`，选项 `watch`、`poll` |
-| `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱、商人 |
+| `Adapters.lua` | 面板适配：背包格子、拍卖行的行、信箱、商人；`FeedAH.lua`、`FeedMail.lua`、`FeedMerchant.lua` 共用的小函数 `T.Feed` |
+| `FeedAH.lua`、`FeedMail.lua`、`FeedMerchant.lua` | 拍卖行、信箱、商人窗口的现状（`T:Panel`）：搜索、购买、寄售、收取、买卖 |
 | `State.lua`、`Changes.lua` | 状态槽与转换记录：`State.lua` 在内核的探针上声明状态树的 `ui` 这一枝，`Changes.lua` 是这一枝上的视图（`guide.state`、`guide.changes`、等待；见下「第二版接口」、第 18 节「`ui` 这一枝」） |
 | `Debug.lua` | 两个调试面板共用的部件：JSON 区、屏幕框、列表行、底衬 |
 | `Dom.lua` | 界面树面板与界面镜像（可视化 UI DOM）；选项 `inspector`、`mirror`，命令 `/wk tree`、`/wk mirror` |
@@ -1175,9 +1176,10 @@ end)
 | `State.lua` | 状态树 `ui` 这一枝：九个状态槽与两种一次性的事在探针上的声明（`p:Probe`、`p:Notes`，第 18 节「探针」）、各槽的读法、挂钩、窗口登记与对照表；能力 `guide.state` |
 | `Changes.lua` | `ui` 这一枝上的视图：带序号的转换记录（自己的 500 条环形缓冲与序号）、订阅、等待（`S:Wait`）、九个槽的镜像（`T.state`）；能力 `guide.changes`、`guide.wait`、`guide.waits`、`guide.reviews`；事件 `guide.change`、`guide.waited`；来源 `ui`、状态面 `ui` |
 | `Adapters.lua` | 面板适配：图标背后的游戏编号与原始值；常驻界面的登记 |
+| `FeedAH.lua`、`FeedMail.lua`、`FeedMerchant.lua` | 拍卖行、信箱、商人窗口的现状与四个反馈（购买、寄售、收取、买卖） |
 | `Guide.lua` | 指给玩家看：高亮、提示、导览、地图标记，回执 |
 
-载入顺序：`Guide.lua`、`Tree.lua`、`State.lua`、`Changes.lua`、`Adapters.lua`、`Debug.lua`、`Dom.lua`、`Debugger.lua`。
+载入顺序：`Guide.lua`、`Tree.lua`、`State.lua`、`Changes.lua`、`Adapters.lua`、`FeedAH.lua`、`FeedMail.lua`、`FeedMerchant.lua`、`Debug.lua`、`Dom.lua`、`Debugger.lua`。
 
 状态树是唯一的真相：`State.lua` 把各槽写进 `ui` 这一枝的格，`Changes.lua` 订阅这一枝（`passive`），把树的记录译成转换记录的条目、维护槽的镜像；条目的序号、环形缓冲、`lost` 都是它自己的（树的序号与环是各枝共用的：一台机器跑起来就会把界面的历史挤出去）。
 
