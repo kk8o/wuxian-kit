@@ -1,7 +1,8 @@
 -- 界面树的拍卖行 (the UI tree's auction house): the window's own state as T:Panel("AuctionHouseFrame") gives it - the
 -- search as it is set, the searches sent and what came back, buying a commodity, posting - and the hooks that read it
 -- again. Moved out of Adapters.lua as it was (K4c step 0); the readers it shares are T.Feed (Adapters.lua).
-local T = WuxianKit.UITree
+WuxianKit:Extension("guide")                 -- (its window: run alone, as a hot reload runs it, what it hears
+local T = WuxianKit.UITree                   -- takes the place of what it heard before)
 local F = T.Feed
 local isS, Plain, Yes, Name, Shown, Num = F.isS, F.Plain, F.Yes, F.Name, F.Shown, F.Num
 local Again, Now, Valid, Hear, guide = F.Again, F.Now, F.Valid, F.Hear, F.guide

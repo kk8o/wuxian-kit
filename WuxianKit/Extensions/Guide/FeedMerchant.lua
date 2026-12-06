@@ -1,7 +1,8 @@
 -- 界面树的商人 (the UI tree's merchant): T:Panel("MerchantFrame") - the buy-back tab's count and the last deal - and the
 -- hooks that read it again. Moved out of Adapters.lua as it was (K4c step 0); the merchant's adapter (its goods, what
 -- was sold) stays there. The readers it shares are T.Feed (Adapters.lua).
-local T = WuxianKit.UITree
+WuxianKit:Extension("guide")                 -- (its window: run alone, as a hot reload runs it, what it hears
+local T = WuxianKit.UITree                   -- takes the place of what it heard before)
 local F = T.Feed
 local isS, Plain, Yes, Shown, Num = F.isS, F.Plain, F.Yes, F.Shown, F.Num
 local Again, Now, Hear = F.Again, F.Now, F.Hear

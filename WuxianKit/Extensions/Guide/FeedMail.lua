@@ -1,7 +1,8 @@
 -- 界面树的信箱 (the UI tree's mailbox): T:Panel("MailFrame") - the inbox, the letter open, the last take - and the
 -- hooks that read it again. Moved out of Adapters.lua as it was (K4c step 0); the mailbox's adapter (an inbox line, an
 -- attachment) stays there. The readers it shares are T.Feed (Adapters.lua).
-local T = WuxianKit.UITree
+WuxianKit:Extension("guide")                 -- (its window: run alone, as a hot reload runs it, what it hears
+local T = WuxianKit.UITree                   -- takes the place of what it heard before)
 local F = T.Feed
 local Plain, Shown, Num = F.Plain, F.Shown, F.Num
 local Again, Now, Hear = F.Again, F.Now, F.Hear
