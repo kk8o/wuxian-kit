@@ -33,7 +33,7 @@ end
 function define(more)
 	local spec = {
 		window = "EffectFrame", key = "job", fields = { "itemID", "total" }, refused = { "working" },
-		closed = "EFFECT_CLOSED",
+		closed = "EFFECT_CLOSED", interaction = "MailInfo",
 		preempt = function(m, ev) note("preempt " .. m.run) return __verdict end,
 		ended = function(fx, info) note("ended " .. info.run .. " " .. info.phase) end,
 		initial = "waiting",
@@ -245,6 +245,26 @@ class Effects(unittest.TestCase):
                           ("SetItem", {"n": 2, "phase": "cancelled", "ended": True, "itemID": 2})))
         s.fire("EFFECT_CLOSED")
         self.assertIsNone(self.job(s))
+
+    def test_the_interaction_hidden(self):
+        # the mailbox on this client: no MAIL_CLOSED, only the interaction manager's hide (12-06, in the game)
+        s = self.start()
+        self.do(s, "__step = 'work' E.Begin(FX, { itemID = 1 }, 'H') E.Look(FX, 'H')")
+        self.take(s)
+        s.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 5)            # another interaction (a merchant): nothing
+        self.assertEqual(self.take(s), [])
+        self.assertEqual(self.sm(s)["phase"], "running")
+        s.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)           # MailInfo
+        self.assertEqual(self.take(s), ["ended 1 cancelled"])
+        self.assertEqual(self.sm(s)["end"], {"reason": "cancelled", "detail": "closed"})
+        self.assertIsNone(self.job(s))
+        # one that ended before is forgotten too, and the close event after it changes nothing
+        self.do(s, "E.Begin(FX, { itemID = 2 }, 'H') E.Cancel(FX, 'taken out', 'SetItem')")
+        self.assertEqual(self.job(s)["n"], 2)
+        s.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
+        s.fire("EFFECT_CLOSED")
+        self.assertIsNone(self.job(s))
+        self.assertEqual(self.sm(s)["end"], {"reason": "cancelled", "detail": "taken out"})
 
     # ------------------------------------------------------------------------------------------------ its own timer
 

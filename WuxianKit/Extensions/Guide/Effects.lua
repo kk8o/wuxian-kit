@@ -63,7 +63,10 @@
 -- does not end it (a timer, a when) reads them on the next frame, with its name (a when's: the by of the record that
 -- made it true). So guide.state and sm.guide.<name> say the same, and the window's change is named by what caused it.
 -- The close event (CLOSED, or spec.closed): the run under way is cancelled (detail "closed") and every run so far is
--- forgotten by the projection.
+-- forgotten by the projection. So is the interaction manager's hide of the window's interaction (INTERACTION, or
+-- spec.interaction: a name of Enum.PlayerInteractionType; false: none): seen in the game (12-06), MAIL_CLOSED never
+-- comes on this client (no Blizzard file registers it), the mailbox goes with PLAYER_INTERACTION_MANAGER_FRAME_HIDE
+-- (MailInfo). Both may come: the second finds nothing under way and forgets what is forgotten already.
 -- Begin, Look, Post and Send are for hooks, game events and timers, outside a machine's handling: called inside one
 -- (the mailbox busy) the first three wait for the next frame, Send answers nil. T:Panel's function calls E.Project
 -- only (with look, the one event it posts).
@@ -76,8 +79,10 @@ local E = { fx = {} }                                  -- name -> fx
 T.Effects = E
 
 E.CLOSED = { AuctionHouseFrame = "AUCTION_HOUSE_CLOSED", MailFrame = "MAIL_CLOSED", MerchantFrame = "MERCHANT_CLOSED" }
+E.INTERACTION = { AuctionHouseFrame = "Auctioneer", MailFrame = "MailInfo", MerchantFrame = "Merchant" }
 E.FINAL = { done = true, failed = true, cancelled = true }
 E.SPEC = { window = true, key = true, fields = true, refused = true, preempt = true, ended = true, closed = true,
+	interaction = true,
 	title = true, doc = true, initial = true, states = true }
 E.VERDICT = { done = true, partial = true, stopped = true, cancelled = true, keep = true }
 E.REFUSED = { "ui.message", note = { level = "error" } }
@@ -312,6 +317,15 @@ function E.Define(name, spec)
 	E.fx[name] = fx
 	if fx.closed and (not C_EventUtils or C_EventUtils.IsEventValid(fx.closed)) then
 		guide:On(fx.closed, function() E.Closed(fx) end)
+	end
+	local kind = spec.interaction
+	if kind == nil then kind = E.INTERACTION[spec.window] end
+	if kind ~= false and kind ~= nil and type(kind) ~= "string" then Bad(name, "interaction is a name of Enum.PlayerInteractionType or false") end
+	local code = kind and Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType[kind]
+	if code then
+		guide:On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, _, which)
+			if which == code then E.Closed(fx) end
+		end)
 	end
 	return fx
 end
