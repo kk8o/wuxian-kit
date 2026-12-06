@@ -10,6 +10,11 @@ local F = T.Feed
 local Plain, Shown, Num = F.Plain, F.Shown, F.Num
 local Hear = F.Hear
 
+local L = WuxianKit:Words {
+	zhCN = { TAKE = "信箱收取" },
+	enUS = { TAKE = "Mailbox take" },
+}
+
 local function Inbox()
 	if type(GetInboxNumItems) ~= "function" then return nil end
 	local n, total = GetInboxNumItems()
@@ -54,6 +59,7 @@ end
 -- Seen in the game: the slot empties 0.4 s after the click, a letter's last item closes it and 0.4 s later the inbox
 -- is one shorter. Every read of the window looks (E.Project with look: the letter hiding is what tells it, often)
 local Take = E.Define("take", {
+	title = L"TAKE",
 	window = "MailFrame", key = "take",
 	fields = { "mail", "slot", "itemID", "count", "money", "whole", "attachments" },
 	refused = { "taking" },

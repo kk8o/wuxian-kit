@@ -10,6 +10,11 @@ local F = T.Feed
 local isS, Plain, Yes, Shown, Num = F.isS, F.Plain, F.Yes, F.Shown, F.Num
 local Hear = F.Hear
 
+local L = WuxianKit:Words {
+	zhCN = { DEAL = "商人买卖" },
+	enUS = { DEAL = "Merchant deal" },
+}
+
 local function BackAt(i)
 	if not (GetBuybackItemInfo and i and i > 0) then return nil end
 	local ok, name, _, price, count = pcall(GetBuybackItemInfo, i)
@@ -68,6 +73,7 @@ local function Look(m) if Done(m) then m:Done() end end
 -- sale, 0.45 s after a buy-back, with MERCHANT_UPDATE; no chat line. One machine starts in one state: a buy-back
 -- starts in selling and goes on to buying at once (the event buy, before Begin returns)
 local Deal = E.Define("deal", {
+	title = L"DEAL",
 	window = "MerchantFrame", key = "deal",
 	fields = { "kind", "bag", "slot", "index", "itemID", "count", "price" },
 	refused = { "selling", "buying" },
