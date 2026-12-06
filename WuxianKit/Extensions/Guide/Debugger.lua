@@ -7,8 +7,8 @@
 -- A person marks a wrong move (T:Review): guide.reviews hands the marks on. 界面读取 is the watching's own account (who
 -- holds it, the operation the last mouse press began and what it clicked, each window read: its nodes, how long the read
 -- took, what this operation brought; the HUD's reads together): a window picked there shows its guide.tree, brief. The
--- nodes themselves are 界面树's (Dom.lua). It only reads: nothing here clicks. /wk sm, the button beside 界面树, or the
--- option.
+-- nodes themselves are 界面树's (Dom.lua). It only reads: nothing here clicks. /wk sm or the button beside 界面树 (gold
+-- while open).
 local Kit = WuxianKit
 local S, C = Kit.Skin, Kit.Skin.C
 local T = Kit.UITree
@@ -17,7 +17,8 @@ local D = T.Debug
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TITLE = "状态机", OPT = "状态机", OPT_HINT = "状态槽、转换记录、等待、人工标记，以及工坊 App 收到的 JSON。也可以用 /wk sm。重新登录或重载后关闭。",
+	zhCN = { TITLE = "状态机", TIP = "状态槽、转换记录、等待、人工标记，以及工坊 App 收到的 JSON。\n/wk sm",
+		PANELS_NOTE = "重新登录或重载后关闭。",
 		HELP = "打开或关闭状态机", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", TREE = "界面树",
 		SLOTS = "状态槽", STATES = "状态槽与消息", GRAPH = "状态图 · %s", STREAM = "转换记录", ALL = "全部", ONLY = "只看 %s", WAITS = "等待",
 		TRY = "试等", MISSED = "漏了", MARK = "标错", WRONG = "变错了", LATE = "晚了", UNWANTED = "不该变",
@@ -28,8 +29,9 @@ local L = Kit:Words {
 		PLAYER = "player", READ = "界面读取", WATCH_ON = "监视 开", WATCH_OFF = "监视 关", HOLDERS = "持有 %s", POLL = "每 %.1f 秒",
 		HUD = "HUD %d 个 · %.1f 毫秒", OP = "第 %d 次操作", CLICKED = "点了 %s", NO_OP = "还没有点击", READS = "%d 节点 · %.1f 毫秒",
 		SINCE_OP = "本次操作 +%d -%d ~%d", MARKED_AT = "改于 #%d", NO_READ = "没有在读的窗口" },
-	enUS = { TITLE = "State machines", OPT = "State machines", OPT_HINT = "The state slots, the changes, the waits, the "
-			.. "marks, and the JSON 无限工坊's App gets. Also /wk sm. Off again after a login or reload.",
+	enUS = { TITLE = "State machines", TIP = "The state slots, the changes, the waits, the marks, and the JSON "
+			.. "无限工坊's App gets.\n/wk sm",
+		PANELS_NOTE = "Off again after a login or reload.",
 		HELP = "open or close the state machines", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", TREE = "UI tree",
 		SLOTS = "Slots", STATES = "slots and messages", GRAPH = "Graph · %s", STREAM = "Changes", ALL = "all", ONLY = "only %s", WAITS = "Waits",
 		TRY = "Try a wait", MISSED = "Missed", MARK = "Mark", WRONG = "wrong", LATE = "late", UNWANTED = "unwanted",
@@ -342,7 +344,7 @@ local function Build()
 	win.title:SetText(L.TITLE)
 	win.seqText = S.Text(win, C.muted, true)
 	win.seqText:SetPoint("LEFT", win.title, "RIGHT", 10, 0)
-	win.close = Small(win, L.CLOSE, function() guide.db.smdebug = false; win:Hide() end, 48)
+	win.close = Small(win, L.CLOSE, function() guide.db.smdebug = false; win:Hide(); guide:Redraw() end, 48)
 	win.close:SetPoint("TOPRIGHT", -6, -6)
 	win.fold = Small(win, L.FOLD, function()
 		win.folded = not win.folded
@@ -766,16 +768,15 @@ local function Apply()
 end
 T.StateDebugger = Apply
 
-guide:Option("smdebug", { title = L"OPT", kind = "boolean", default = false, hint = L"OPT_HINT",
-	get = function() return guide.db.smdebug end, set = function(v) guide.db.smdebug = v and true or false end,
-	changed = function() Apply() end })
-
+-- a panel opened for a while, not a setting: the page's button (gold while open) and /wk sm, no option besides
 local function Toggle()
 	guide.db.smdebug = not guide.db.smdebug
 	Apply()
+	guide:Redraw()
 end
 T.ToggleStateDebugger = Toggle
 
 guide:Command("sm", Toggle, L"HELP")
-guide:Button(L"TITLE", Toggle)
+guide:Button(L"TITLE", Toggle, { on = function() return guide.db and guide.db.smdebug end, hint = L"TIP",
+	note = L"PANELS_NOTE" })
 guide:On("PLAYER_ENTERING_WORLD", Apply)

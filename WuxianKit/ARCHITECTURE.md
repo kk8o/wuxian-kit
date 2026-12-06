@@ -141,7 +141,7 @@ demo:Scope("settings", L"SCOPE")
 | `WuxianKit:Wants(topic)` | 此刻有没有人要这个事件：总线上有点名这个主题或它前缀的监听者（`WuxianKit:On`、听它的应用；听全部的 `"*"` 不算），或它声明的 `forward()` 说要，或 WoWBridge 的 `Listening(topic)` 为真。没人要时扩展可以不做（不记）这一条；`forward()` 里不要问自己的主题 |
 | `WuxianKit:Carries()` | WoWBridge 能不能说出谁在听（句柄有 `Listening`，0.10.3 起）。能时外送由无限工坊自己的订阅决定，扩展的租约（如界面指引的读者租约）只管留记录；更旧的 WoWBridge 说不出，这样的租约还得让 `forward()` 说要。「有没有人要」问 `WuxianKit:Wants` |
 | `ext:Command(word, fn, help)` | 斜杠命令 `/wk <word>` |
-| `ext:Status(fn)`、`ext:Button(label, fn)` | 窗口里这一页的一行状态和几个按钮 |
+| `ext:Status(fn)`、`ext:Button(label, fn, { on, hint, note })`、`ext:Redraw()` | 窗口里这一页的一行状态和几个按钮；`on` 给了就是开关按钮，为真时金色（临时打开的面板只用它，不再另设选项）；`hint` 悬停说明；`note` 按钮行下一行灰字（相同的只出一次）；别处（命令、面板自己的关闭键）改了开关调 `ext:Redraw()` 重画这一页 |
 | `ext:Hook(target, method, fn)`、`ext:Hook(name, fn)` | 钩住函数（`hooksecurefunc` 的两种形式：表的方法，或全局函数名）：每个扩展、目标、方法只装一次，调用时转给最后一次登记的 `fn`，参数与原函数相同；扩展停用期间不调；`fn` 出错照核心的安全调用处理，不影响原函数；`fn` 为 nil 不再转（0.10.5 起） |
 | `ext:HookScript(frame, script, fn)` | 钩住框体脚本（`frame:HookScript`），规则同 `ext:Hook`（0.10.5 起） |
 | `ext.loads` | 这个扩展的文件跑过几次：第一次 1，每热载一次加 1（同一帧里不重复算）；文件顶层的 `On`、`Every` 按它分轮替换（0.10.5 起，见「热载」） |
@@ -1049,8 +1049,8 @@ ext:On("ADDON_LOADED", function(self) if self.active then Offer() end end)
 | `Effects.lua` | 四个反馈改成机器时共用的帮手 `T.Effects`（界面指引内部，K4c） |
 | `State.lua`、`Changes.lua` | 状态槽与转换记录：`State.lua` 在内核的探针上声明状态树的 `ui` 这一枝，`Changes.lua` 是这一枝上的视图（`guide.state`、`guide.changes`、等待；见下「第二版接口」、第 18 节「`ui` 这一枝」） |
 | `Debug.lua` | 两个调试面板共用的部件：JSON 区、屏幕框、列表行、底衬 |
-| `Dom.lua` | 界面树面板与界面镜像（可视化 UI DOM）；选项 `inspector`、`mirror`，命令 `/wk tree`、`/wk mirror` |
-| `Debugger.lua` | 状态机；选项 `smdebug`、命令 `/wk sm` |
+| `Dom.lua` | 界面树面板与界面镜像（可视化 UI DOM）；页面开关按钮，命令 `/wk tree`、`/wk mirror` |
+| `Debugger.lua` | 状态机；页面开关按钮、命令 `/wk sm` |
 
 ### 节点
 
@@ -1161,9 +1161,9 @@ end)
 | `guide.highlight`、`note`、`tour` 的 `frame` | 除了全局名和路径，还可以写 `ui:<id>` |
 | 选项 `watch` | 持续跟踪界面，默认关 |
 | 选项 `poll` | 检查间隔，0.2–2 秒，默认 0.3 |
-| 选项 `inspector`、`/wk tree`、页面按钮 | 界面树面板 |
-| 选项 `mirror`、`/wk mirror`、页面按钮 | 界面镜像 |
-| 选项 `smdebug`、`/wk sm`、页面按钮 | 状态机 |
+| 页面按钮「界面树」、`/wk tree` | 界面树面板（开关按钮：开着时金色；没有对应选项，存在 `db.inspector`） |
+| 页面按钮「界面镜像」、`/wk mirror` | 界面镜像（同上，`db.mirror`） |
+| 页面按钮「状态机」、`/wk sm` | 状态机（同上，`db.smdebug`）。三个面板每次登录或重载都关着 |
 
 ### 第二版接口（v2：状态槽、转换记录、节点事实）
 
@@ -1311,7 +1311,7 @@ end)
 
 ### 界面镜像（Dom.lua，`/wk mirror`）
 
-一个单独的悬浮框（选项 `mirror`，位置存在 `uimirror`，底衬 `mirrorBack`），不占界面树面板。只用树的数据把一个窗口重新画出来，跟着操作实时更新（状态机每有一条变化、节点每变一次就重画，至多每 0.1 秒一次）。画面上缺什么，就是 Agent 拿不到什么，不用再一条条去问。和界面树面板各开各的，开着任一个都保持跟踪。
+一个单独的悬浮框（页面按钮「界面镜像」，开关存在 `db.mirror`，位置存在 `uimirror`，底衬 `mirrorBack`），不占界面树面板。只用树的数据把一个窗口重新画出来，跟着操作实时更新（状态机每有一条变化、节点每变一次就重画，至多每 0.1 秒一次）。画面上缺什么，就是 Agent 拿不到什么，不用再一条条去问。和界面树面板各开各的，开着任一个都保持跟踪。
 
 - 画的是哪个窗口：上方页签选中的；选「自动」时画鼠标最后停留的窗口（状态槽 `hover` 的 `window`），新开一个窗口就先画它。界面树面板里选中了某个窗口的节点时，画那个窗口。
 - 节点：界面树面板列出的那些（`guide.tree` 默认给的，`节点：全部` 时全部），各自放在树读到的 rect 上，按比例缩进画布（至多 1:1，居中）。边框按角色着色、带文字或 `label`；勾选画 `[x]`，选中的行或按钮填金色，不可用的淡，被挡的红框；没有文字也没有 `label` 的控件画「?」，即 Agent 叫不出名字的东西；这次操作新出现的填绿、变了的填橙。

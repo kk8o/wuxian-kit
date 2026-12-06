@@ -6,13 +6,13 @@
 --             gold, a text grey, what is blocked red, a disabled one faint). A line picked (or 拾取: the node under the
 --             mouse, found as guide.at finds it) shows at the bottom the JSON 无限工坊's App gets for it: guide.node, or
 --             its window's guide.tree with the node marked. What the last mouse press brought is marked +, what it
---             changed ~. /wk tree, the button 界面树, or the option
+--             changed ~. /wk tree or the button 界面树 (gold while open)
 --   界面镜像  a floating panel of its own: a window drawn again from the tree's data alone (the same nodes as the list,
 --             at their rects scaled into it, coloured by role, with their texts); by it the menu, a confirm dialog and the
 --             tooltip; the state machine's marks on it (the hovered node, the edit box with the keyboard, the picked
 --             node); above it the window's own choice and the other slots in words. It follows the play as it happens:
 --             what is not drawn is what an agent does not get. The window drawn is the one picked (a tab), else the one
---             the mouse last stayed in, else the newest. /wk mirror, the button 界面镜像, or the option
+--             the mouse last stayed in, else the newest. /wk mirror or the button 界面镜像
 -- A node under the mouse (a line, a box of the drawing) is framed on the screen. While either shows the UI is watched.
 -- They only read: nothing here clicks. The watching's own account (an operation, how long a read takes, what it
 -- brought) is in 状态机 (Debugger.lua).
@@ -24,8 +24,9 @@ local D = T.Debug
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TITLE = "界面树", OPT = "界面树", OPT_HINT = "可视化 UI DOM：Agent 读到的窗口与节点，框在屏幕上，下面是工坊 App 收到的 JSON。也可以用 /wk tree。重新登录或重载后关闭。",
-		MIRROR = "界面镜像", MIRROR_OPT_HINT = "Agent 读到的界面：按数据把窗口重画成线框，放在一个悬浮框里，随操作更新。也可以用 /wk mirror。重新登录或重载后关闭。",
+	zhCN = { TITLE = "界面树", TIP = "可视化 UI DOM：Agent 读到的窗口与节点，框在屏幕上，下面是工坊 App 收到的 JSON。\n/wk tree",
+		MIRROR = "界面镜像", MIRROR_TIP = "Agent 读到的界面：按数据把窗口重画成线框，放在一个悬浮框里，随操作更新。\n/wk mirror",
+		PANELS_NOTE = "重新登录或重载后关闭。",
 		MIRROR_HELP = "打开或关闭界面镜像", MIRROR_HINT = "鼠标移到画面里的节点上看它的数据；左键选中，界面树里显示它的 JSON。",
 		AUTO = "自动", MENU = "菜单", NO_STAGE = "没有可画的窗口：打开一个窗口（背包、拍卖行、信箱）。",
 		S_INTERACTION = "交互", S_MENU = "菜单", S_OPEN = "开", S_POPUP = "确认框", S_FOCUS = "焦点", S_CURSOR = "鼠标上",
@@ -47,10 +48,11 @@ local L = Kit:Words {
 		BUTTON = "按钮", EDIT = "输入", CHECK = "勾选", ROW = "行", TEXT = "文字", BLOCKED = "被挡", NEW = "新", CHANGED = "改",
 		PICK_HINT = "拾取：指向游戏界面，左键选中，右键退出", DISABLED = "不可用", SECRET = "读不到", OFF = "屏幕外", SELECTED = "选中",
 		NOTHING = "点一行看它的 JSON，悬停一行在屏幕上框出它。" },
-	enUS = { TITLE = "UI tree", OPT = "UI tree", OPT_HINT = "The UI as a DOM: the windows and nodes an agent reads, "
-			.. "framed on the screen, and below the JSON 无限工坊's App gets. Also /wk tree. Off again after a login or reload.",
-		MIRROR = "UI mirror", MIRROR_OPT_HINT = "The UI as an agent reads it: the windows drawn again from that data as "
-			.. "wireframes, in a floating panel, as you play. Also /wk mirror. Off again after a login or reload.",
+	enUS = { TITLE = "UI tree", TIP = "The UI as a DOM: the windows and nodes an agent reads, framed on the screen, "
+			.. "and below the JSON 无限工坊's App gets.\n/wk tree",
+		MIRROR = "UI mirror", MIRROR_TIP = "The UI as an agent reads it: the windows drawn again from that data as "
+			.. "wireframes, in a floating panel, as you play.\n/wk mirror",
+		PANELS_NOTE = "Off again after a login or reload.",
 		MIRROR_HELP = "open or close the UI mirror", MIRROR_HINT = "Point at a node of the drawing for its data; left click "
 			.. "picks it (the UI tree shows its JSON).",
 		AUTO = "auto", MENU = "menu",
@@ -1016,6 +1018,7 @@ local function Build()
 	win.close = D.Small(win, L.CLOSE, function()
 		guide.db.inspector = false
 		win:Hide()
+		guide:Redraw()
 	end, 48)
 	win.close:SetPoint("TOPRIGHT", -6, -6)
 	win.fold = D.Small(win, L.FOLD, function()
@@ -1135,6 +1138,7 @@ local function BuildMirror()
 	mirror.close = D.Small(mirror, L.CLOSE, function()
 		guide.db.mirror = false
 		mirror:Hide()
+		guide:Redraw()
 	end, 48)
 	mirror.close:SetPoint("TOPRIGHT", -6, -6)
 	mirror.fold = D.Small(mirror, L.FOLD, function()
@@ -1302,13 +1306,12 @@ T:On("*", function()
 	if Seen() then Soon() end
 end, true)                                          -- passive: showing, the panels hold the watching (it records)
 
-guide:Option("inspector", { title = L"OPT", kind = "boolean", default = false, hint = L"OPT_HINT",
-	get = function() return guide.db.inspector end, set = function(v) guide.db.inspector = v and true or false end,
-	changed = function() Apply() end })
-
+-- 界面树, 界面镜像 (and 状态机, Debugger.lua): a panel opened for a while, not a setting: one switch each, the page's
+-- button (gold while open), /wk tree, /wk mirror; no option besides. Each login and reload starts with them shut (Guide.lua)
 function Toggle()
 	guide.db.inspector = not guide.db.inspector
 	Apply()
+	guide:Redraw()
 end
 T.ToggleTree = Toggle
 
@@ -1325,13 +1328,10 @@ local function ApplyMirror()
 	end
 end
 
-guide:Option("mirror", { title = L"MIRROR", kind = "boolean", default = false, hint = L"MIRROR_OPT_HINT",
-	get = function() return guide.db.mirror end, set = function(v) guide.db.mirror = v and true or false end,
-	changed = function() ApplyMirror() end })
-
 function ToggleMirror()
 	guide.db.mirror = not guide.db.mirror
 	ApplyMirror()
+	guide:Redraw()
 end
 T.ToggleMirror = ToggleMirror
 -- the 状态机 panel opened or closed: the 界面树's switch says so
@@ -1339,8 +1339,10 @@ function T.PanelsChanged() if Up(win) then Render() end end
 
 guide:Command("tree", Toggle, L"HELP")
 guide:Command("mirror", ToggleMirror, L"MIRROR_HELP")
-guide:Button(L"TITLE", Toggle)
-guide:Button(L"MIRROR", ToggleMirror)
+guide:Button(L"TITLE", Toggle, { on = function() return guide.db and guide.db.inspector end, hint = L"TIP",
+	note = L"PANELS_NOTE" })
+guide:Button(L"MIRROR", ToggleMirror, { on = function() return guide.db and guide.db.mirror end, hint = L"MIRROR_TIP",
+	note = L"PANELS_NOTE" })
 guide:On("PLAYER_ENTERING_WORLD", function()
 	Apply()
 	ApplyMirror()

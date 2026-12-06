@@ -186,10 +186,20 @@ local function PutButton(x, y, label, primary, onClick, w)
 	local b = cv.buttons[cv.nButton]
 	if not b then
 		b = S.Button(cv.body, label, primary, function(self) if self.onClick then self.onClick() end end)
+		b:HookScript("OnEnter", function(self)              -- its hint, when it has one (an extension's button)
+			if not (self.hint and GameTooltip) then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(self.label:GetText() or "")
+			GameTooltip:AddLine(self.hint, 0.61, 0.62, 0.65, true)
+			GameTooltip:Show()
+		end)
+		b:HookScript("OnLeave", function(self)
+			if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+		end)
 		cv.buttons[cv.nButton] = b
 	end
 	b.label:SetText(label)
-	b.primary, b.onClick = primary, onClick
+	b.primary, b.onClick, b.hint = primary, onClick, nil
 	b:SetSize(w or 86, 22)
 	b:ClearAllPoints()
 	b:SetPoint("TOPLEFT", cv.body, "TOPLEFT", x, -y)
@@ -700,13 +710,25 @@ local function Page(e)
 			local ok, line = pcall(ext.status, ext)
 			if ok and line then Put(0, C.sky, ns.Text(line)) end
 		end
-		if ext.buttons then                                   -- its buttons
-			local y, x = cv.y, 0
+		if ext.buttons then                                   -- its buttons: a switch gold while on, its hint a tooltip
+			local y, x, notes, seen = cv.y, 0, {}, {}
 			for i, b in ipairs(ext.buttons) do
-				PutButton(x, y, ns.T(b.label), false, function() ns.Act("button", e.id, i) end)
+				local on = false
+				if b.on then
+					local ok, v = pcall(b.on, ext)
+					on = ok and v and true or false
+				end
+				local btn = PutButton(x, y, ns.T(b.label), on, function() ns.Act("button", e.id, i) end)
+				btn.hint = b.hint and ns.T(b.hint) or nil
 				x = x + 96
+				local note = b.note and ns.T(b.note)
+				if note and not seen[note] then
+					seen[note] = true
+					notes[#notes + 1] = note
+				end
 			end
 			cv.y = y + 30
+			for _, note in ipairs(notes) do Put(0, C.muted, note) end   -- the lines under the row
 		end
 	end
 	Apps(e)                                                 -- the apps it came with

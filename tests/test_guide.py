@@ -252,24 +252,51 @@ class Guide(unittest.TestCase):
         self.assertEqual(self.tour(s)[-1]["state"], "closed")
 
     def test_panels_and_watching_shut_at_each_login(self):
-        """界面树, 界面镜像, 状态机 and 持续跟踪界面 are off by default, and turned on they last until the next login or
-        reload: never kept on from one time to the next"""
+        """界面树, 界面镜像, 状态机 are one switch each: the page's button (gold while open, its hint a tooltip, one line
+        under the row) and /wk tree, /wk mirror, /wk sm; no option besides. They, and 持续跟踪界面, last until the next
+        login or reload: never kept on from one time to the next"""
         s = self.start()
-        get = lambda s, name: s.lua.eval(f"WuxianKit:Extension('guide'):Get({name!r})".encode())
-        names = ("inspector", "mirror", "smdebug", "watch")
-        self.assertEqual([get(s, n) for n in names], [False] * 4)
         guide = s.ns[b"extensions"][b"guide"]
-        for n in names:
-            s.ns[b"SetOption"](guide, n.encode(), True)
-        self.assertEqual([get(s, n) for n in names], [True] * 4)
+        self.assertEqual(sorted(py(guide[b"optionOrder"])), ["poll", "watch"])     # the settings only
+        db = lambda s: [bool(s.lua.eval(f"WuxianKit:Extension('guide').db.{n}".encode())) for n in ("inspector", "mirror", "smdebug")]
+        self.assertEqual(db(s), [False] * 3)
+        slash = s.g("SlashCmdList")[b"WUXIANKIT"]
+        slash(b"")                                                                   # the window, on the guide's page
+        w = s.g("WuxianKitWindow")
+        items = w[b"items"]
+        click(next(items[i] for i in range(1, len(items) + 1) if items[i][b"id"] == b"guide"))
+        def buttons():
+            b = w[b"buttons"]
+            return {b[i][b"label"][b"text"].decode(): b[i] for i in range(1, len(b) + 1) if b[i][b"shown"]}
+        names = ("UI tree", "UI mirror", "State machines")
+        self.assertEqual([bool(buttons()[n][b"primary"]) for n in names], [False] * 3)
+        checks = w[b"checks"]
+        shown = [checks[i][b"label"][b"text"].decode() for i in range(1, len(checks) + 1) if checks[i][b"shown"]]
+        self.assertFalse(set(names) & set(shown))                                   # no check box for them
+        self.assertEqual(texts(w[b"body"]).count("Off again after a login or reload."), 1)
+        tip = buttons()["UI mirror"]
+        tip[b"scripts"][b"OnEnter"](tip)
+        tip[b"scripts"][b"OnLeave"](tip)
+        self.assertEqual(py(s.g("GameTooltip")[b"lines"]), ["The UI as an agent reads it: the windows drawn again from "
+                                                            "that data as wireframes, in a floating panel, as you play.\n/wk mirror"])
+        click(buttons()["UI tree"])                                                  # the button
+        slash(b"mirror")                                                             # the command: the page drawn again
+        slash(b"sm")
+        self.assertEqual(db(s), [True] * 3)
+        self.assertEqual([bool(buttons()[n][b"primary"]) for n in names], [True] * 3)
+        s.g("WuxianKitStateDebugger")[b"close"].Click(s.g("WuxianKitStateDebugger")[b"close"])   # its own close
+        self.assertEqual(db(s), [True, True, False])
+        self.assertEqual([bool(buttons()[n][b"primary"]) for n in names], [True, True, False])
+        slash(b"sm")
+        s.ns[b"SetOption"](guide, b"watch", True)
         self.assertTrue(s.lua.eval(b"WuxianKit.UITree.watch.on"))
         s2 = s.reload()
         s2.login()
         s2.run(1)
-        self.assertEqual([get(s2, n) for n in names], [False] * 4)
+        self.assertEqual(db(s2), [False] * 3)
+        self.assertFalse(s2.lua.eval(b"WuxianKit:Extension('guide'):Get('watch')"))
         self.assertFalse(s2.lua.eval(b"WuxianKit.UITree.watch.on"))
         self.assertEqual(s2.errors(), [])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -124,7 +124,7 @@ function Region:SetColorTexture(r, g, b, a) self.rgb = { r, g, b, a } end
 function Region:SetVertexColor() end
 function Region:CreateFontString() return new("FontString", self) end
 function Region:SetText(t) self.text = t end
-function Region:GetText() return self.text end
+function Region:GetText() if type(self.text) ~= "table" then return self.text end end   -- (f.text: a child kept by the addon)
 function Region:SetTextColor(r, g, b, a) self.color = { r, g, b, a } end
 function Region:GetStringHeight() return 14 end
 function Region:SetFontString(fs) self.fontString = fs end
@@ -259,8 +259,9 @@ LOOT_ITEM_PUSHED_SELF = "你获得了物品：%s"
 LOOT_ITEM_PUSHED_SELF_MULTIPLE = "你获得了物品：%sx%d"
 LOOT_ITEM_SELF = "你获得了战利品：%s"
 GameTooltip = setmetatable({ kind = "GameTooltip", shown = false, scripts = {}, events = {} }, Region)
-function GameTooltip:SetOwner(owner) self.owner, self.link = owner, nil end
+function GameTooltip:SetOwner(owner) self.owner, self.link, self.lines = owner, nil, nil end
 function GameTooltip:GetOwner() return self.owner end
+function GameTooltip:AddLine(text) self.lines = self.lines or {} self.lines[#self.lines + 1] = text end
 function GameTooltip:SetHyperlink(link)
 	if type(link) ~= "string" or not link:find("^%a+:") then error("bad link") end
 	self.link = link

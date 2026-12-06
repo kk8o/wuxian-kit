@@ -23,7 +23,10 @@
 --                                          it again, so one dropped for speed is not told in kit.dropped
 --   ext:Char()                             its storage for this character (ext.db.chars[GUID]), made when asked
 --   ext:Tell(text)                         a chat line for the player, under its title
---   ext:Status(fn(self)), ext:Button(label, fn(self))   a line and buttons on its page in the window
+--   ext:Status(fn(self)), ext:Button(label, fn(self), { on, hint, note })   a line and buttons on its page in the
+--                                          window; on(self): a switch, gold while true (a panel open: one control for
+--                                          it, no option besides); hint: its tooltip; note: a line under the row (the
+--                                          same note once); ext:Redraw(): the page drawn again (a switch turned elsewhere)
 --   ext:Scope(name, title | { title, budget = { per, most } })   a category the player may let go without asking;
 --                                          name may have dots (guild.reply); budget: the limit suggested when it is
 --                                          ticked (ns.ScopeBudget)
@@ -411,15 +414,21 @@ function Extension:Status(fn)
 	self.status = fn
 end
 
-function Extension:Button(label, fn)
+function Extension:Button(label, fn, opts)
+	opts = type(opts) == "table" and opts or {}
 	self.buttons = self.buttons or {}
 	for _, b in ipairs(self.buttons) do                 -- the same label again (a hot reload): replaced in its place
 		if b.label == label then
-			b.fn = fn
+			b.fn, b.on, b.hint, b.note = fn, opts.on, opts.hint, opts.note
 			return
 		end
 	end
-	self.buttons[#self.buttons + 1] = { label = label, fn = fn }
+	self.buttons[#self.buttons + 1] = { label = label, fn = fn, on = opts.on, hint = opts.hint, note = opts.note }
+end
+
+-- its page drawn again, if the window shows it (a switch of its buttons turned by a command or a panel's own close)
+function Extension:Redraw()
+	if ns.UI and ns.UI.DrawWindow then ns.UI.DrawWindow() end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
