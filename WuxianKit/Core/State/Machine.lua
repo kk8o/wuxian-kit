@@ -72,7 +72,8 @@
 --                              in the same handler still sees the old one); outside one, at once, by "publish". What
 --                              a run published goes when the next run starts
 --   m:Done(result, detail), m:Fail(reason, detail)     ends the run, as an event of its own: what the caller does
---                              after it still runs
+--                              after it still runs. A reason of the behaviour's own: refused (the game said no: a red
+--                              error line, a notice with only its okay button), timeout, lost, preempted
 --   m:Start("<ext>.<name>", args) -> run        starts that machine as a child: its parent cell points here, this run
 --                              gets the event child { machine, run, phase, reason, detail, result } when it ends, a
 --                              pause or a resume of this run is the child's too, and when this run ends, however it
@@ -147,7 +148,7 @@ local M = {
 	W = W,
 	BUDGET = 200,                -- events handled in one go; more wait for the next frame
 	REASONS = { done = true, blocked = true, lost = true, manual = true, preempted = true, halted = true, timeout = true,
-		cancelled = true, declined = true, expired = true, replaced = true, reload = true, error = true },
+		cancelled = true, declined = true, expired = true, replaced = true, reload = true, error = true, refused = true },
 	PHASES = { waiting = true, running = true, paused = true, done = true, failed = true, cancelled = true },
 	FINAL = { done = true, failed = true, cancelled = true },
 	OUTER = { pause = "Paused", resume = "Resumed", cancel = "Cancelled", manual = "Manual", preempted = "Preempted",

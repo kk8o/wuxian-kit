@@ -126,7 +126,7 @@ class Definition(Machines):
                 "demo.x: state a: on.go has to, done, fail or action",
             "demo:Machine('x', { initial = 'a', states = { a = { on = { go = { fail = 'tired' } } } } })":
                 "demo.x: state a: on.go.fail is one of blocked, cancelled, declined, error, expired, halted, lost, manual, "
-                "preempted, reload, replaced, timeout (the behaviour's own words go in detail)",
+                "preempted, refused, reload, replaced, timeout (the behaviour's own words go in detail)",
             "demo:Machine('x', { initial = 'a', states = { a = { on = { go = { to = 'a', detail = 'x' } } } } })":
                 "demo.x: state a: on.go.detail is a string, beside fail or done = true",
             "demo:Machine('x', { initial = 'a', states = { a = { every = { tick = 0 }, on = { tick = print } } } })":
@@ -793,6 +793,25 @@ class Ended(Machines):
         self.assertEqual(self.get(s, "{ T:Cancel(), T:Pause(), T:Resume() }"), [False, False, False])   # nothing runs
         self.assertIn("m:Done(result, detail): a value is plain data",
                       self.get(s, "fails(function() T.cur:Done(print) end)"))
+
+    def test_refused(self):
+        """refused: the game said no (a red line, a notice with only its okay button); by m:Fail and by a handler's fail"""
+        s = self.start()
+        self.do(s, """
+            T = demo:Machine("t", { initial = "a", states = {
+                a = { on = {
+                    red = function(m, ev) m:Fail("refused", ev.data) end,
+                    gone = { fail = "refused", detail = "unavailable" },
+                } } } })
+            record()
+            T:Start()
+        """)
+        self.do(s, "T:Post(1, 'red', 'Not enough money')")
+        self.assertEqual(self.get(s, "cells('t')")["end"], {"reason": "refused", "detail": "Not enough money"})
+        self.assertEqual(self.get(s, "cells('t').phase"), "failed")
+        self.do(s, "T:Start() T:Post(2, 'gone')")
+        self.assertEqual(self.take(s, "batches")[-1], "gone: t.end={detail=unavailable,reason=refused}, t.phase=failed")
+        self.assertEqual(s.errors(), [])
 
 
 if __name__ == "__main__":

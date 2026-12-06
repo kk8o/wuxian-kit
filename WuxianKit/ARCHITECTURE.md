@@ -1542,7 +1542,7 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 | `sm.<扩展>.<名字>.run` | 第几次运行，从 1 起数，重载后重数 |
 | `.phase` | `waiting` → `running` ⇄ `paused` → `done` / `failed` / `cancelled` |
 | `.state` | 里层状态：`"walking"` 或 `"walking.side"`；结束后留着最后的状态 |
-| `.end` | `{ reason, detail?, result? }`，终态才有。`reason` 只用固定词：`done`、`blocked`、`lost`、`manual`、`preempted`、`halted`、`timeout`、`cancelled`、`declined`、`expired`、`replaced`、`reload`、`error`；行为自己的说法放 `detail` |
+| `.end` | `{ reason, detail?, result? }`，终态才有。`reason` 只用固定词：`done`、`blocked`、`lost`、`manual`、`preempted`、`halted`、`timeout`、`cancelled`、`declined`、`expired`、`replaced`、`reload`、`error`、`refused`（游戏拒绝了：红字、只剩「确定」的提示）；行为自己的说法放 `detail` |
 | `.waiting` | `phase = waiting` 时还缺什么：`{ when = true?, machines = { 编号, … }? }` |
 | `.parent` | `{ machine, run }`：由哪次 run 用 `m:Start` 开的 |
 | `.beat` | 心跳计数（声明了 `beat` 才有）。外面的执行器靠它分辨「没变化」和「链路断了」 |
