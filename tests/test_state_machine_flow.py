@@ -14,25 +14,25 @@ class Needs(Machines):
         s = self.start()
         self.do(s, """
             T = demo:Machine("t", {
-                needs = { when = { "demo.moving", ne = true }, machines = { ["demo.cal"] = "done" }, timeout = 30 },
+                needs = { when = { "demo.busy", ne = true }, machines = { ["demo.sort"] = "done" }, timeout = 30 },
                 initial = "a", states = { a = { enter = hook("a+"), on = { fin = { done = true } } } } })
-            C = simple("cal")
+            C = simple("sort")
             base = Clock:Count()
-            p:Set("moving", true, "x")
+            p:Set("busy", true, "x")
             record()
         """)
         self.assertEqual(self.get(s, "T:Start()"), 1)
         self.assertEqual(self.get(s, "cells('t')"), {"run": 1, "phase": "waiting",
-                                                    "waiting": {"when": True, "machines": ["demo.cal"]}})
-        self.assertEqual(self.take(s, "batches"), ["player: t.phase=waiting, t.run=1, t.waiting={machines={1=demo.cal},when=true}"])
+                                                    "waiting": {"when": True, "machines": ["demo.sort"]}})
+        self.assertEqual(self.take(s, "batches"), ["player: t.phase=waiting, t.run=1, t.waiting={machines={1=demo.sort},when=true}"])
         self.assertEqual((self.take(s), self.get(s, "T:Status().phase"), self.get(s, "Clock:Count() - base")),
                          ([], "waiting", 1))
         self.assertEqual(self.get(s, "two(T:Start())"), ["nil", "running"])         # it is under way
         self.do(s, "T:Post(1, 'fin')")                                              # in no state yet: nothing
-        self.do(s, "p:Set('moving', false, 'STOPPED')")
+        self.do(s, "p:Set('busy', false, 'IDLE')")
         seq = self.get(s, "S.seq")
         self.assertEqual((self.take(s, "batches"), self.get(s, "causes[#causes]")),
-                         (["needs: t.waiting={machines={1=demo.cal}}"], seq - 1))    # what is missing follows
+                         (["needs: t.waiting={machines={1=demo.sort}}"], seq - 1))    # what is missing follows
         self.do(s, "C:Start() C:Post(1, 'go')")
         self.assertEqual(self.get(s, "cells('t').phase"), "waiting")
         self.take(s)
@@ -40,10 +40,10 @@ class Needs(Machines):
         self.do(s, "C:Post(1, 'fin')")                                              # the last one met: it begins by itself
         self.assertEqual(self.take(s), ["b-", "a+"])
         got = self.take(s, "batches")
-        self.assertEqual(got, ["fin: cal.end={reason=done}, cal.phase=done",
+        self.assertEqual(got, ["fin: sort.end={reason=done}, sort.phase=done",
                                "needs: t.phase=running, t.state=a, t.waiting=gone"])
         self.assertEqual(self.get(s, "cells('t')"), {"run": 1, "phase": "running", "state": "a"})
-        self.assertEqual(self.get(s, "causes[#causes]"), self.get(s, "S.seq") - 3)  # the record of cal's phase
+        self.assertEqual(self.get(s, "causes[#causes]"), self.get(s, "S.seq") - 3)  # the record of sort's phase
         self.assertEqual((self.get(s, "Clock:Count() - base"), self.get(s, "next(S.watchers)")), (0, None))
         s.run(40)                                                                   # the timeout ended with the waiting
         self.assertEqual(self.get(s, "cells('t').phase"), "running")
@@ -54,10 +54,10 @@ class Needs(Machines):
     def test_needs_not_met_in_time(self):
         s = self.start()
         self.do(s, """
-            T = demo:Machine("t", { needs = { when = { "demo.moving", ne = true }, timeout = 3 },
+            T = demo:Machine("t", { needs = { when = { "demo.busy", ne = true }, timeout = 3 },
                 initial = "a", states = { a = { enter = hook("a+") } } })
             base = Clock:Count()
-            p:Set("moving", true, "x")
+            p:Set("busy", true, "x")
             record()
             T:Start()
             T:Wait(function(info) note("heard " .. info.reason .. " " .. tostring(info.detail)) end)
@@ -72,11 +72,11 @@ class Needs(Machines):
         # paused while it waits: the timeout stands still, and it begins when it is resumed
         self.do(s, "T:Start() T:Pause()")
         s.run(10)
-        self.do(s, "p:Set('moving', false, 'x')")
+        self.do(s, "p:Set('busy', false, 'x')")
         self.assertEqual((self.get(s, "cells('t').phase"), self.take(s)), ("paused", []))
         self.do(s, "T:Resume()")
         self.assertEqual((self.get(s, "cells('t').phase"), self.take(s)), ("running", ["a+"]))
-        self.do(s, "T:Cancel() p:Set('moving', true, 'x') T:Start() T:Cancel()")     # cancelled while it waits
+        self.do(s, "T:Cancel() p:Set('busy', true, 'x') T:Start() T:Cancel()")     # cancelled while it waits
         self.assertEqual((self.get(s, "cells('t').phase"), self.get(s, "cells('t').run"),
                           self.get(s, "Clock:Count() - base"), self.get(s, "next(S.watchers)")), ("cancelled", 3, 0, None))
 
@@ -155,46 +155,46 @@ class Children(Machines):
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class Proposed(Machines):
     lab = ("state", "sm")                                  # (the start capabilities are the lab module sm's)
-    DRIVE = """
-        D = demo:Machine("drive", { title = "Drive", doc = "walks a route", args = { route = "string" },
-            confirm = { title = "Walk the route", category = "move" },
+    COLLECT = """
+        D = demo:Machine("collect", { title = "Collect", doc = "collects the mail", args = { sender = "string" },
+            confirm = { title = "Collect the mail", category = "mail" },
             initial = "a", states = { a = { enter = hook("a+"), exit = hook("a-"), on = { fin = { done = true } } } } })
-        function call(args) return WuxianKit:Call("demo.drive.start", args, { source = "agent" }) end
+        function call(args) return WuxianKit:Call("demo.collect.start", args, { source = "agent" }) end
         function state(id) return WuxianKit:Proposal(id).state end
     """
 
     def test_started_by_a_proposal(self):
         s = self.start()
-        self.do(s, "N = simple('plain')" + self.DRIVE + "record()")
+        self.do(s, "N = simple('plain')" + self.COLLECT + "record()")
         self.assertEqual(self.get(s, "WuxianKit:Capability('demo.plain.start')"), None)    # no confirm, no args: Lua only
-        cap = self.get(s, "WuxianKit:Capability('demo.drive.start')")
+        cap = self.get(s, "WuxianKit:Capability('demo.collect.start')")
         self.assertEqual((cap["kind"], cap["title"], cap["args"], cap["undoable"]),
-                         ("do", "Walk the route", {"route": "string", "restart": "boolean?"}, True))
-        self.assertIn("proposes to start the machine demo.drive: walks a route", cap["doc"])
-        self.do(s, "pr = call({ route = 'north' })")
+                         ("do", "Collect the mail", {"sender": "string", "restart": "boolean?"}, True))
+        self.assertIn("proposes to start the machine demo.collect: collects the mail", cap["doc"])
+        self.do(s, "pr = call({ sender = 'bank' })")
         step = self.get(s, "pr.steps[1]")
         self.assertEqual((self.get(s, "pr.state"), step["cap"], step["scope"], step["preview"]),
-                         ("pending", "demo.drive.start", "demo.move", ["Walk the route"]))
-        self.assertEqual((self.get(s, "cells('drive')"), self.take(s)), ({}, []))   # nothing yet
+                         ("pending", "demo.collect.start", "demo.mail", ["Collect the mail"]))
+        self.assertEqual((self.get(s, "cells('collect')"), self.take(s)), ({}, []))   # nothing yet
         self.assertTrue(self.get(s, "NS.Act('run', pr.id)"))
         self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "WuxianKit:Proposal(pr.id).steps[1].result")),
                          ("done", {"run": 1}))                                      # done: it started, no more
-        self.assertEqual((self.get(s, "cells('drive')"), self.take(s)), ({"run": 1, "phase": "running", "state": "a"}, ["a+"]))
-        self.assertEqual(self.take(s, "batches"), ["proposal: drive.phase=running, drive.run=1, drive.state=a"])
-        self.assertEqual(self.get(s, "D.cur.args"), {"route": "north"})             # (restart is not the machine's)
+        self.assertEqual((self.get(s, "cells('collect')"), self.take(s)), ({"run": 1, "phase": "running", "state": "a"}, ["a+"]))
+        self.assertEqual(self.take(s, "batches"), ["proposal: collect.phase=running, collect.run=1, collect.state=a"])
+        self.assertEqual(self.get(s, "D.cur.args"), {"sender": "bank"})             # (restart is not the machine's)
         # under way: refused, unless restart
-        self.assertIn("demo.drive.start: demo.drive is running (run 1): restart = true replaces it",
-                      self.get(s, "fails(call, { route = 'south' })"))
-        self.assertIn("demo.drive.start: route is a string, not a number", self.get(s, "fails(call, { route = 5 })"))
-        self.do(s, "pr = call({ route = 'south', restart = true }) NS.Act('run', pr.id)")
-        self.assertEqual((self.take(s), self.get(s, "cells('drive').run"), self.get(s, "D.cur.args.route")),
-                         (["a-", "a+"], 2, "south"))
-        self.assertEqual(self.take(s, "batches"), ["restart: drive.end={reason=replaced}, drive.phase=cancelled",
-                                                   "proposal: drive.end=gone, drive.phase=running, drive.run=2"])
+        self.assertIn("demo.collect.start: demo.collect is running (run 1): restart = true replaces it",
+                      self.get(s, "fails(call, { sender = 'auction' })"))
+        self.assertIn("demo.collect.start: sender is a string, not a number", self.get(s, "fails(call, { sender = 5 })"))
+        self.do(s, "pr = call({ sender = 'auction', restart = true }) NS.Act('run', pr.id)")
+        self.assertEqual((self.take(s), self.get(s, "cells('collect').run"), self.get(s, "D.cur.args.sender")),
+                         (["a-", "a+"], 2, "auction"))
+        self.assertEqual(self.take(s, "batches"), ["restart: collect.end={reason=replaced}, collect.phase=cancelled",
+                                                   "proposal: collect.end=gone, collect.phase=running, collect.run=2"])
         # its category pre-approved: without the click
-        self.do(s, "D:Cancel() NS.Act('grant', 'demo.move', true) pr = call({ route = 'east' })")
-        self.assertEqual((self.get(s, "pr.state"), self.get(s, "pr.auto"), self.get(s, "cells('drive').run"),
-                          self.get(s, "cells('drive').phase")), ("done", True, 3, "running"))
+        self.do(s, "D:Cancel() NS.Act('grant', 'demo.mail', true) pr = call({ sender = 'guild' })")
+        self.assertEqual((self.get(s, "pr.state"), self.get(s, "pr.auto"), self.get(s, "cells('collect').run"),
+                          self.get(s, "cells('collect').phase")), ("done", True, 3, "running"))
         # a start that fails at once fails the proposal
         self.do(s, """
             B = demo:Machine("bad", { confirm = true, initial = "a", states = {
@@ -207,30 +207,30 @@ class Proposed(Machines):
 
     def test_undoing_the_proposal_cancels_that_run(self):
         s = self.start()
-        self.do(s, self.DRIVE + "pr = call({ route = 'north' }) NS.Act('run', pr.id)")
-        self.assertEqual((self.get(s, "WuxianKit:Proposal(pr.id).undoable"), self.get(s, "cells('drive').phase")), (True, "running"))
+        self.do(s, self.COLLECT + "pr = call({ sender = 'bank' }) NS.Act('run', pr.id)")
+        self.assertEqual((self.get(s, "WuxianKit:Proposal(pr.id).undoable"), self.get(s, "cells('collect').phase")), (True, "running"))
         self.assertTrue(self.get(s, "NS.Act('undo', pr.id)"))
-        self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('drive')")),
+        self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('collect')")),
                          ("undone", {"run": 1, "phase": "cancelled", "state": "a",
                                      "end": {"reason": "cancelled", "detail": "undone"}}))
         self.assertEqual(self.take(s), ["a+", "a-"])
         # a run that is no longer the current one is left alone, and the undo says it did nothing
-        self.do(s, "pr = call({ route = 'north' }) NS.Act('run', pr.id) D:Post(2, 'fin') D:Start({ route = 'mine' })")
-        self.assertEqual(self.get(s, "{ NS.Act('undo', pr.id) }"), [False, "That run of Drive is over: nothing to undo"])
-        self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('drive').run"), self.get(s, "cells('drive').phase")),
+        self.do(s, "pr = call({ sender = 'bank' }) NS.Act('run', pr.id) D:Post(2, 'fin') D:Start({ sender = 'mine' })")
+        self.assertEqual(self.get(s, "{ NS.Act('undo', pr.id) }"), [False, "That run of Collect is over: nothing to undo"])
+        self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('collect').run"), self.get(s, "cells('collect').phase")),
                          ("done", 3, "running"))
-        self.assertIn("That run of Drive is over: nothing to undo", s.chat())
+        self.assertIn("That run of Collect is over: nothing to undo", s.chat())
         self.do(s, "D:Post(3, 'fin')")                                              # over, and no other run since: the same
-        self.assertEqual(self.get(s, "{ NS.Act('undo', pr.id) }"), [False, "That run of Drive is over: nothing to undo"])
+        self.assertEqual(self.get(s, "{ NS.Act('undo', pr.id) }"), [False, "That run of Collect is over: nothing to undo"])
 
     def test_in_combat_the_start_waits(self):
         s = self.start()
-        self.do(s, self.DRIVE)
+        self.do(s, self.COLLECT)
         s.g("__combat")(True)
-        self.do(s, "pr = call({ route = 'north' }) NS.Act('run', pr.id)")
-        self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('drive')")), ("queued", {}))
+        self.do(s, "pr = call({ sender = 'bank' }) NS.Act('run', pr.id)")
+        self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('collect')")), ("queued", {}))
         s.g("__combat")(False)
-        self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('drive').phase")), ("done", "running"))
+        self.assertEqual((self.get(s, "state(pr.id)"), self.get(s, "cells('collect').phase")), ("done", "running"))
 
     def test_in_combat_a_confirmation_runs_at_once(self):
         """the start waits for the end of combat; a running machine's confirmation does not (it changes nothing in the
@@ -327,10 +327,10 @@ class Proposed(Machines):
         to start nor on the way"""
         s = self.start()
         self.do(s, """
-            D = demo:Machine("trip", { title = "Trip", confirm = { title = "Go", category = "move" },
-                initial = "walk", states = {
-                    walk = { on = { gate = "ask" } },
-                    ask = { confirm = { title = "Through the gate", category = "move" }, on = { confirmed = "on" } },
+            D = demo:Machine("parcel", { title = "Parcel", confirm = { title = "Send", category = "mail" },
+                initial = "write", states = {
+                    write = { on = { seal = "ask" } },
+                    ask = { confirm = { title = "Seal the parcel", category = "mail" }, on = { confirmed = "on" } },
                     on = { on = { fin = { done = true } } } } })
             function pending()
                 local n = 0
@@ -340,21 +340,21 @@ class Proposed(Machines):
                 return n
             end
         """)
-        self.do(s, "pr = WuxianKit:Call('demo.trip.start', {}, { source = 'agent' })")
-        self.assertEqual((self.get(s, "pr.state"), self.get(s, "pr.steps[1].scope")), ("pending", "demo.move"))
-        self.do(s, "NS.Act('run', pr.id) D:Post(1, 'gate')")
-        self.assertEqual((self.get(s, "pending()"), self.get(s, "cells('trip').state")), (1, "ask"))   # not ticked: asked
-        self.do(s, "D:Cancel() NS.Act('grant', 'demo.move', true)")                 # the player ticks Moving
-        self.do(s, "pr = WuxianKit:Call('demo.trip.start', {}, { source = 'agent' }) D:Post(2, 'gate')")
-        self.assertEqual((self.get(s, "pr.auto"), self.get(s, "pending()"), self.get(s, "cells('trip').state")),
+        self.do(s, "pr = WuxianKit:Call('demo.parcel.start', {}, { source = 'agent' })")
+        self.assertEqual((self.get(s, "pr.state"), self.get(s, "pr.steps[1].scope")), ("pending", "demo.mail"))
+        self.do(s, "NS.Act('run', pr.id) D:Post(1, 'seal')")
+        self.assertEqual((self.get(s, "pending()"), self.get(s, "cells('parcel').state")), (1, "ask"))   # not ticked: asked
+        self.do(s, "D:Cancel() NS.Act('grant', 'demo.mail', true)")                 # the player ticks Mail
+        self.do(s, "pr = WuxianKit:Call('demo.parcel.start', {}, { source = 'agent' }) D:Post(2, 'seal')")
+        self.assertEqual((self.get(s, "pr.auto"), self.get(s, "pending()"), self.get(s, "cells('parcel').state")),
                          (True, 0, "on"))
         # only the core's own capability may name another extension's category
         self.do(s, """
             other = WuxianKit:Extension("other", { title = "Other" })
-            cap = other:Do("ride", { title = "Ride", scope = function() return "move", demo end, apply = function() end })
+            cap = other:Do("stamp", { title = "Stamp", scope = function() return "mail", demo end, apply = function() end })
         """)
         s.run(0.1)
-        self.assertEqual(self.get(s, "WuxianKit:Call('other.ride', {}).steps[1].scope"), "other.move")
+        self.assertEqual(self.get(s, "WuxianKit:Call('other.stamp', {}).steps[1].scope"), "other.mail")
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
@@ -508,9 +508,9 @@ class Gate(Machines):
             caps = M.Declare(labx, "sm.")
             ids = {}
             for i, c in ipairs(caps) do ids[i] = c.id .. " " .. c.kind end
-            D = demo:Machine("drive", { title = "Drive", doc = "walks", args = { route = "string" }, beat = 2,
-                accepts = { "bumped", "arrived" }, initial = "a", states = { a = { on = {
-                    arrived = { done = "arrived" }, bumped = function(m, ev) note("bumped " .. tostring(ev.data)) end,
+            D = demo:Machine("collect", { title = "Collect", doc = "collects", args = { sender = "string" }, beat = 2,
+                accepts = { "full", "taken" }, initial = "a", states = { a = { on = {
+                    taken = { done = "taken" }, full = function(m, ev) note("full " .. tostring(ev.data)) end,
                     secret = hook("secret") } } } })
             function call(name, args, opts) return WuxianKit:Call("labx.sm." .. name, args, opts) end
             M.OnWaited = function(data) waited = data end
@@ -519,69 +519,69 @@ class Gate(Machines):
                                               "labx.sm.cancel keep", "labx.sm.resume do", "labx.sm.wait see",
                                               "labx.sm.post keep"])
         self.assertEqual([r for r in self.get(s, "call('list')") if not r["machine"].startswith("guide.")], [   # (and the guide's)
-            {"machine": "demo.drive", "title": "Drive", "doc": "walks", "args": {"route": "string"},
-             "start": "demo.drive.start", "beat": 2, "accepts": ["arrived", "bumped"], "states": ["a"]}])
+            {"machine": "demo.collect", "title": "Collect", "doc": "collects", "args": {"sender": "string"},
+             "start": "demo.collect.start", "beat": 2, "accepts": ["full", "taken"], "states": ["a"]}])
         seq = self.get(s, "S.seq")
-        self.assertEqual(self.get(s, "call('status', { machine = 'demo.drive' })"), {"machine": "demo.drive", "seq": seq})
+        self.assertEqual(self.get(s, "call('status', { machine = 'demo.collect' })"), {"machine": "demo.collect", "seq": seq})
         self.assertIn("no machine demo.nope (labx.sm.list lists them)", self.get(s, "fails(call, 'status', { machine = 'demo.nope' })"))
-        self.assertIn("demo.drive is not running", self.get(s, "fails(call, 'pause', { machine = 'demo.drive' })"))
-        self.assertIn("demo.drive has not run yet", self.get(s, "fails(call, 'wait', { machine = 'demo.drive' })"))
-        self.do(s, "D:Start({ route = 'r' })")
-        got = self.get(s, "call('status', { machine = 'demo.drive' })")
+        self.assertIn("demo.collect is not running", self.get(s, "fails(call, 'pause', { machine = 'demo.collect' })"))
+        self.assertIn("demo.collect has not run yet", self.get(s, "fails(call, 'wait', { machine = 'demo.collect' })"))
+        self.do(s, "D:Start({ sender = 'r' })")
+        got = self.get(s, "call('status', { machine = 'demo.collect' })")
         got.pop("seq")
-        self.assertEqual(got, {"machine": "demo.drive", "run": 1, "phase": "running", "state": "a", "beat": 0})
-        row = [r for r in self.get(s, "call('list')") if r["machine"] == "demo.drive"][0]
+        self.assertEqual(got, {"machine": "demo.collect", "run": 1, "phase": "running", "state": "a", "beat": 0})
+        row = [r for r in self.get(s, "call('list')") if r["machine"] == "demo.collect"][0]
         self.assertEqual((row["run"], row["phase"], row["state"]), (1, "running", "a"))
         # pause at once, resume by a proposal
-        self.assertEqual(self.get(s, "call('pause', { machine = 'demo.drive' })"), {"run": 1, "phase": "paused"})
-        self.assertIn("run 2 of demo.drive is not its current run (1)",
-                      self.get(s, "fails(call, 'resume', { machine = 'demo.drive', run = 2 })"))
-        self.do(s, "pr = call('resume', { machine = 'demo.drive', run = 1 })")
+        self.assertEqual(self.get(s, "call('pause', { machine = 'demo.collect' })"), {"run": 1, "phase": "paused"})
+        self.assertIn("run 2 of demo.collect is not its current run (1)",
+                      self.get(s, "fails(call, 'resume', { machine = 'demo.collect', run = 2 })"))
+        self.do(s, "pr = call('resume', { machine = 'demo.collect', run = 1 })")
         self.assertEqual((self.get(s, "pr.state"), self.get(s, "pr.steps[1].preview[1]"), self.get(s, "D:Status().phase")),
-                         ("pending", "Resume: Drive", "paused"))
+                         ("pending", "Resume: Collect", "paused"))
         self.do(s, "NS.Act('run', pr.id)")
         self.assertEqual((self.get(s, "WuxianKit:Proposal(pr.id).steps[1].result"), self.get(s, "D:Status().phase")),
                          ({"run": 1, "phase": "running"}, "running"))
-        self.assertIn("demo.drive is not paused", self.get(s, "fails(call, 'resume', { machine = 'demo.drive' })"))
+        self.assertIn("demo.collect is not paused", self.get(s, "fails(call, 'resume', { machine = 'demo.collect' })"))
         # post: what the machine accepts, and halted
-        self.assertEqual(self.get(s, "call('post', { machine = 'demo.drive', run = 1, event = 'bumped', data = 'wall' })"),
+        self.assertEqual(self.get(s, "call('post', { machine = 'demo.collect', run = 1, event = 'full', data = 'bags' })"),
                          {"run": 1, "phase": "running"})
-        self.assertEqual(self.take(s), ["bumped wall"])
-        self.assertIn("demo.drive takes halted, arrived, bumped from outside, not secret",
-                      self.get(s, "fails(call, 'post', { machine = 'demo.drive', run = 1, event = 'secret' })"))
-        self.assertIn("demo.drive takes halted, arrived, bumped from outside, not cancel",
-                      self.get(s, "fails(call, 'post', { machine = 'demo.drive', run = 1, event = 'cancel' })"))
-        self.assertIn("run 2 of demo.drive is not its current run (1)",
-                      self.get(s, "fails(call, 'post', { machine = 'demo.drive', run = 2, event = 'bumped' })"))
+        self.assertEqual(self.take(s), ["full bags"])
+        self.assertIn("demo.collect takes halted, full, taken from outside, not secret",
+                      self.get(s, "fails(call, 'post', { machine = 'demo.collect', run = 1, event = 'secret' })"))
+        self.assertIn("demo.collect takes halted, full, taken from outside, not cancel",
+                      self.get(s, "fails(call, 'post', { machine = 'demo.collect', run = 1, event = 'cancel' })"))
+        self.assertIn("run 2 of demo.collect is not its current run (1)",
+                      self.get(s, "fails(call, 'post', { machine = 'demo.collect', run = 2, event = 'full' })"))
         self.assertEqual(self.take(s), [])
         # wait: told when the run ends
-        w = self.get(s, "call('wait', { machine = 'demo.drive', timeout = 5 })")
+        w = self.get(s, "call('wait', { machine = 'demo.collect', timeout = 5 })")
         self.assertEqual((sorted(w), w["seq"], w["epoch"], self.get(s, "waited")),
                          (["epoch", "seq", "wait"], self.get(s, "S.seq"), self.get(s, "S.epoch"), None))
-        self.do(s, "call('post', { machine = 'demo.drive', run = 1, event = 'arrived' })")
+        self.do(s, "call('post', { machine = 'demo.collect', run = 1, event = 'taken' })")
         self.assertEqual(self.get(s, "waited"), {"wait": w["wait"], "ok": True, "seq": self.get(s, "S.seq"),
-                                                 "machine": "demo.drive", "run": 1, "phase": "done", "reason": "done",
-                                                 "detail": "arrived"})
-        self.assertEqual(self.get(s, "call('wait', { machine = 'demo.drive', run = 1 })"),
-                         {"ended": True, "machine": "demo.drive", "run": 1, "phase": "done", "reason": "done",
-                          "detail": "arrived"})                                     # ended already: at once
-        self.assertIn("demo.drive has no run 2 yet", self.get(s, "fails(call, 'wait', { machine = 'demo.drive', run = 2 })"))
-        self.do(s, "waited = nil D:Start({ route = 'r' }) w = call('wait', { machine = 'demo.drive', timeout = 1 })")
-        self.assertIn("run 1 of demo.drive is over and not kept (its current run is 2)",
-                      self.get(s, "fails(call, 'wait', { machine = 'demo.drive', run = 1 })"))
+                                                 "machine": "demo.collect", "run": 1, "phase": "done", "reason": "done",
+                                                 "detail": "taken"})
+        self.assertEqual(self.get(s, "call('wait', { machine = 'demo.collect', run = 1 })"),
+                         {"ended": True, "machine": "demo.collect", "run": 1, "phase": "done", "reason": "done",
+                          "detail": "taken"})                                     # ended already: at once
+        self.assertIn("demo.collect has no run 2 yet", self.get(s, "fails(call, 'wait', { machine = 'demo.collect', run = 2 })"))
+        self.do(s, "waited = nil D:Start({ sender = 'r' }) w = call('wait', { machine = 'demo.collect', timeout = 1 })")
+        self.assertIn("run 1 of demo.collect is over and not kept (its current run is 2)",
+                      self.get(s, "fails(call, 'wait', { machine = 'demo.collect', run = 1 })"))
         s.run(1.1)
         self.assertEqual(self.get(s, "waited"), {"wait": self.get(s, "w.wait"), "ok": False, "timeout": True,
-                                                 "seq": self.get(s, "waited.seq"), "machine": "demo.drive", "run": 2})
-        self.do(s, "waited = nil w = call('wait', { machine = 'demo.drive' }) D:Start({ route = 'r' }, nil, true)")
+                                                 "seq": self.get(s, "waited.seq"), "machine": "demo.collect", "run": 2})
+        self.do(s, "waited = nil w = call('wait', { machine = 'demo.collect' }) D:Start({ sender = 'r' }, nil, true)")
         self.assertEqual((self.get(s, "waited.ok"), self.get(s, "waited.run"), self.get(s, "waited.phase"),
                           self.get(s, "waited.reason")), (True, 2, "cancelled", "replaced"))    # replaced: it ended
         # halted from outside, and cancel at once
-        self.assertEqual(self.get(s, "call('post', { machine = 'demo.drive', run = 3, event = 'halted', data = 'lost' })"),
+        self.assertEqual(self.get(s, "call('post', { machine = 'demo.collect', run = 3, event = 'halted', data = 'lost' })"),
                          {"run": 3, "phase": "failed"})
-        self.do(s, "D:Start({ route = 'r' })")
-        self.assertEqual(self.get(s, "call('cancel', { machine = 'demo.drive' }, { source = 'agent' })"),
+        self.do(s, "D:Start({ sender = 'r' })")
+        self.assertEqual(self.get(s, "call('cancel', { machine = 'demo.collect' }, { source = 'agent' })"),
                          {"run": 4, "phase": "cancelled"})
-        self.assertEqual(self.get(s, "(S:Snapshot('sm.demo.drive.end'))"), {"reason": "cancelled", "detail": "agent"})
+        self.assertEqual(self.get(s, "(S:Snapshot('sm.demo.collect.end'))"), {"reason": "cancelled", "detail": "agent"})
         self.assertEqual(self.lines(s), [])
 
     def test_the_start_capabilities_wait_for_the_lab(self):

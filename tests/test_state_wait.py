@@ -23,8 +23,8 @@ SPEC = {
 	off = function(ext, sub, path) hooks[#hooks + 1] = "off:" .. sub end,
 }
 p = demo:Provide("demo", SPEC)
-reads, facing = 0, 1.5
-function signals() p:Signal("facing", { read = function() reads = reads + 1 return facing end }) end
+reads, gauge = 0, 1.5
+function signals() p:Signal("gauge", { read = function() reads = reads + 1 return gauge end }) end
 signals()
 OPEN = { "demo.w.Mail.open", eq = true }
 RED = { "demo.msg", note = { level = "error" } }
@@ -304,35 +304,35 @@ class StateWait(unittest.TestCase):
         s = self.start()
         s.run(1)
         self.assertEqual(self.get(s, "reads"), 0)
-        self.do(s, "w = wait({ 'demo.facing', near = 3, within = 0.1 }, 5)")
-        self.assertEqual(self.take(s, "hooks"), ["on:facing"])                      # a want of the provider's
+        self.do(s, "w = wait({ 'demo.gauge', near = 3, within = 0.1 }, 5)")
+        self.assertEqual(self.take(s, "hooks"), ["on:gauge"])                      # a want of the provider's
         self.assertEqual(self.get(s, "reads"), 2)                                   # as it began
         s.run(0.55)
         self.assertEqual(self.get(s, "reads"), 7)                                   # every 0.1 s
         self.assertEqual(self.get(s, "S.seq"), 0)                                   # never a record
-        self.do(s, "facing = 3.05")
+        self.do(s, "gauge = 3.05")
         s.run(0.1)
         self.assertEqual(self.take(s), [{"ok": True, "id": 1, "seq": 0}])           # at a sample: no record made it so
-        self.assertEqual(self.take(s, "hooks"), ["off:facing"])
+        self.assertEqual(self.take(s, "hooks"), ["off:gauge"])
         reads = self.get(s, "reads")
         s.run(2)
         self.assertEqual((self.get(s, "reads"), self.get(s, "Clock:Count()"), self.get(s, "idle()")), (reads, 0, True))
-        self.do(s, "w = wait({ 'demo.facing', gt = 3 }, 5)")                        # there already: at once, nothing set up
+        self.do(s, "w = wait({ 'demo.gauge', gt = 3 }, 5)")                        # there already: at once, nothing set up
         self.assertEqual((self.get(s, "w.ended"), self.get(s, "reads"), self.take(s, "hooks")), (True, reads + 1, []))
         # with a cell: judged at the cell's record too, with the last sample
-        self.do(s, "w = wait({ all = { { 'demo.facing', gt = 3 }, { 'demo.n', eq = 1 } } }, 5) reads = 0 p:Set('n', 1, 'a')")
+        self.do(s, "w = wait({ all = { { 'demo.gauge', gt = 3 }, { 'demo.n', eq = 1 } } }, 5) reads = 0 p:Set('n', 1, 'a')")
         self.assertEqual([(r["ok"], r["rec"]["path"]) for r in self.take(s)[1:]], [(True, "demo.n")])
         self.assertEqual(self.get(s, "reads"), 0)
         # the timeout ends the sampling as well
-        self.do(s, "w = wait({ 'demo.facing', lt = 0 }, 1)")
+        self.do(s, "w = wait({ 'demo.gauge', lt = 0 }, 1)")
         s.run(1.1)
         reads = self.get(s, "reads")
         s.run(1)
         self.assertEqual((self.get(s, "reads"), self.take(s)[0].get("timeout"), self.get(s, "idle()")), (reads, True, True))
         # the signals take no part in a replay: as they are now
-        self.do(s, "S:Lease('demo', 600, 'reader') since = S:Told() p:Set('n', 5, 'a') p:Set('n', 6, 'a') facing = 0 "
-                   "a = wait({ all = { { 'demo.facing', gt = 3 }, { 'demo.n', eq = 5 } } }, 1, { since = since }) facing = 4 "
-                   "b = wait({ all = { { 'demo.facing', gt = 3 }, { 'demo.n', eq = 5 } } }, 1, { since = since })")
+        self.do(s, "S:Lease('demo', 600, 'reader') since = S:Told() p:Set('n', 5, 'a') p:Set('n', 6, 'a') gauge = 0 "
+                   "a = wait({ all = { { 'demo.gauge', gt = 3 }, { 'demo.n', eq = 5 } } }, 1, { since = since }) gauge = 4 "
+                   "b = wait({ all = { { 'demo.gauge', gt = 3 }, { 'demo.n', eq = 5 } } }, 1, { since = since })")
         self.assertEqual(self.get(s, "{ a.ended, b.ended, b.r.rec.to }"), [False, True, 5])
 
     def test_one_subscription_for_a_cell(self):
@@ -444,7 +444,7 @@ class StateWait(unittest.TestCase):
             sig, phase = {}, {}
             p:Set("s", "x", "a")
             a = watch({ "demo.s", eq = "x" })
-            b = watch({ "demo.facing", gt = 1 }, sig)
+            b = watch({ "demo.gauge", gt = 1 }, sig)
             c = watch({ "demo.t.phase", eq = "a" }, phase)
             w = wait(OPEN, 60)
             p:Set("t", { phase = "a" }, "a")
@@ -486,31 +486,31 @@ class StateWait(unittest.TestCase):
         s = self.start()
         self.do(s, """
             x = WuxianKit:Extension("x", { title = "X" })
-            speed, moving = 0, false
+            queue, busy = 0, false
             q = x:Provide("x", {
-                shape = { moving = "boolean", zone = "string" },
+                shape = { busy = "boolean", zone = "string" },
                 on = function(ext, sub)                              -- wanted: its signal is registered, its cell written
-                    q:Signal("speed", { read = function() return speed end })
+                    q:Signal("queue", { read = function() return queue end })
                     q:Set("zone", "Elwynn", "on")
-                    q:Set("moving", moving, "on")
+                    q:Set("busy", busy, "on")
                 end,
-                off = function(ext, sub) q:Signal("speed", nil) q:Set("zone", S.NONE, "off") end,
+                off = function(ext, sub) q:Signal("queue", nil) q:Set("zone", S.NONE, "off") end,
             })
         """)
         s.run(0.1)
-        self.do(s, "a = watch({ 'x.moving', eq = true }) w = wait({ 'x.zone', eq = 'Elwynn' }, 5)")
+        self.do(s, "a = watch({ 'x.busy', eq = true }) w = wait({ 'x.zone', eq = 'Elwynn' }, 5)")
         self.assertEqual((self.get(s, "a.holds"), self.get(s, "w.ended"), self.take(s, "seen")), (False, True, []))
-        self.do(s, "b = watch({ 'x.speed', gt = 5 }, {}) q:Set('moving', true, 'a') speed = 7")
+        self.do(s, "b = watch({ 'x.queue', gt = 5 }, {}) q:Set('busy', true, 'a') queue = 7")
         s.run(0.15)
-        self.assertEqual(self.take(s, "seen"), [[True, self.get(s, "S.seq"), "x.moving"]])
+        self.assertEqual(self.take(s, "seen"), [[True, self.get(s, "S.seq"), "x.busy"]])
         self.assertTrue(self.get(s, "S.tokens[b.token].holds"))
         self.do(s, "S:Off(a.token) S:Off(b.token)")                                 # the last one gone: the signal is taken back
-        self.assertTrue(self.get(s, "idle() and Clock:Count() == 0 and S.signals['x.speed'] == nil"))
+        self.assertTrue(self.get(s, "idle() and Clock:Count() == 0 and S.signals['x.queue'] == nil"))
 
     def test_the_extension_goes_off(self):
         s = self.start()
         self.do(s, "p:Set('s', 'x', 'a') a = wait({ 'demo.s', has = false }, 5) b = wait({ 'demo.n', eq = 1 }, 60) "
-                   "c = watch({ 'demo.facing', gt = 1 }) NS.Switch('demo', false)")
+                   "c = watch({ 'demo.gauge', gt = 1 }) NS.Switch('demo', false)")
         self.assertEqual([(r["ok"], r["rec"].get("gone"), r["rec"]["by"]) for r in self.take(s)], [(True, True, "off")])
         self.do(s, "p:Set('n', 1, 'a')")                                            # off: its writes are not taken
         s.run(1)

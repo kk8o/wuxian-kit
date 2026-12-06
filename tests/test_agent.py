@@ -178,61 +178,61 @@ class Agent(unittest.TestCase):
         self.assertTrue(self.ns[b"Act"](b"lab", b"sm", True)[0])          # the player ticks it: state goes on with it
         s.lua.execute(b"""
             local demo = WuxianKit:Extension("demo", { title = "Demo" })
-            demo:Scope("move", "Moving")
-            __walk = WuxianKit:Lab("sm"):Machine(demo, "walk", {
-                title = "Walk", doc = "walks a route", args = { route = "string" },
-                confirm = { title = "Walk the route", category = "move" }, accepts = { "arrived" },
-                initial = "walking", states = {
-                    walking = { enter = function(m) m:Publish("keys", { W = true }) end,
-                        exit = function(m) m:Publish("keys", {}) end,
-                        on = { arrived = { done = "arrived" } } } } })
+            demo:Scope("mail", "Mail")
+            __collect = WuxianKit:Lab("sm"):Machine(demo, "collect", {
+                title = "Collect", doc = "collects the mail", args = { sender = "string" },
+                confirm = { title = "Collect the mail", category = "mail" }, accepts = { "taken" },
+                initial = "taking", states = {
+                    taking = { enter = function(m) m:Publish("want", { count = 3 }) end,
+                        exit = function(m) m:Publish("want", {}) end,
+                        on = { taken = { done = "taken" } } } } })
         """)
         s.run(4)
         self.assertEqual([(m["id"], m["on"]) for m in self.call("kit.lab.list")], [("state", True), ("sm", True)])
-        for want in ("lab.sm.list", "lab.sm.status", "lab.sm.wait", "lab.sm.post", "lab.state.wait", "demo.walk.start"):
+        for want in ("lab.sm.list", "lab.sm.status", "lab.sm.wait", "lab.sm.post", "lab.state.wait", "demo.collect.start"):
             self.assertIn(want, names())
-        row = next(m for m in self.call("lab.sm.list") if m["machine"] == "demo.walk")
-        self.assertEqual((row["start"], row["accepts"], row["states"]), ("demo.walk.start", ["arrived"], ["walking"]))
-        self.assertTrue(self.ns[b"Act"](b"grant", b"demo.move", True))    # the player lets Moving go without asking
-        st = self.call("kit.app.open", {"app": "legs", "minutes": 5, "temp": {"hear": ["state:sm.demo.walk"]}})
-        self.assertEqual(st["hear"], ["state:sm.demo.walk"])
-        res = self.call("demo.walk.start", {"route": "north"})
+        row = next(m for m in self.call("lab.sm.list") if m["machine"] == "demo.collect")
+        self.assertEqual((row["start"], row["accepts"], row["states"]), ("demo.collect.start", ["taken"], ["taking"]))
+        self.assertTrue(self.ns[b"Act"](b"grant", b"demo.mail", True))    # the player lets Mail go without asking
+        st = self.call("kit.app.open", {"app": "clerk", "minutes": 5, "temp": {"hear": ["state:sm.demo.collect"]}})
+        self.assertEqual(st["hear"], ["state:sm.demo.collect"])
+        res = self.call("demo.collect.start", {"sender": "bank"})
         self.assertEqual((res["state"], res["auto"], res["steps"][0]["scope"], res["steps"][0]["result"]),
-                         ("done", True, "demo.move", {"run": 1}))
+                         ("done", True, "demo.mail", {"run": 1}))
         s.run(4)
-        items = [i for e in self.events("app.legs") for i in e["data"]["items"]]
-        cells = {i["path"][len("sm.demo.walk."):]: i.get("to") for i in items}
-        self.assertEqual(cells, {"run": 1, "phase": "running", "state": "walking", "pub.keys": {"W": True}})
-        epoch = self.call("lab.state.get", {"path": "sm.demo.walk.run"})
+        items = [i for e in self.events("app.clerk") for i in e["data"]["items"]]
+        cells = {i["path"][len("sm.demo.collect."):]: i.get("to") for i in items}
+        self.assertEqual(cells, {"run": 1, "phase": "running", "state": "taking", "pub.want": {"count": 3}})
+        epoch = self.call("lab.state.get", {"path": "sm.demo.collect.run"})
         self.assertEqual(epoch["value"], 1)
         self.assertEqual({i["epoch"] for i in items}, {self.call("lab.state.watch", {"prefixes": ["sm"], "seconds": 0})["epoch"]})
         self.assertEqual([i["prev"] for i in items], [0] + [i["seq"] for i in items[:-1]])   # nothing missing between
         self.assertTrue(all(i["by"] == "proposal" and i["source"] == "state" for i in items))
-        wait = self.call("lab.sm.wait", {"machine": "demo.walk", "timeout": 60})
+        wait = self.call("lab.sm.wait", {"machine": "demo.collect", "timeout": 60})
         self.assertEqual(set(wait), {"wait", "seq", "epoch"})
         self.assertEqual(self.events("kit.state.waited"), [])
-        self.assertEqual(self.call("lab.sm.post", {"machine": "demo.walk", "run": 1, "event": "arrived"}),
+        self.assertEqual(self.call("lab.sm.post", {"machine": "demo.collect", "run": 1, "event": "taken"}),
                          {"run": 1, "phase": "done"})
         s.run(4)
         told = [e["data"] for e in self.events("kit.state.waited")]
         self.assertEqual(len(told), 1)
         self.assertEqual({k: told[0][k] for k in ("wait", "ok", "machine", "run", "phase", "reason", "detail")},
-                         {"wait": wait["wait"], "ok": True, "machine": "demo.walk", "run": 1, "phase": "done",
-                          "reason": "done", "detail": "arrived"})
+                         {"wait": wait["wait"], "ok": True, "machine": "demo.collect", "run": 1, "phase": "done",
+                          "reason": "done", "detail": "taken"})
         self.assertEqual(told[0]["epoch"], items[0]["epoch"])
-        after = [i for e in self.events("app.legs") for i in e["data"]["items"]][len(items):]
-        # (an empty Lua table has no kind: on the wire the keys let go are [], not {})
-        self.assertEqual({i["path"][len("sm.demo.walk."):]: i.get("to") for i in after},
-                         {"end": {"reason": "done", "detail": "arrived"}, "phase": "done", "pub.keys": []})
+        after = [i for e in self.events("app.clerk") for i in e["data"]["items"]][len(items):]
+        # (an empty Lua table has no kind: on the wire the want let go is [], not {})
+        self.assertEqual({i["path"][len("sm.demo.collect."):]: i.get("to") for i in after},
+                         {"end": {"reason": "done", "detail": "taken"}, "phase": "done", "pub.want": []})
         self.assertEqual(after[0]["prev"], items[-1]["seq"])
-        status = self.call("lab.sm.status", {"machine": "demo.walk"})
-        self.assertEqual((status["phase"], status["end"], status["seq"]), ("done", {"reason": "done", "detail": "arrived"},
+        status = self.call("lab.sm.status", {"machine": "demo.collect"})
+        self.assertEqual((status["phase"], status["end"], status["seq"]), ("done", {"reason": "done", "detail": "taken"},
                                                                          told[0]["seq"]))
         # a state wait through the link: ended as it is asked, and a condition that does not read is the error
-        self.assertEqual(self.call("lab.state.wait", {"until": {"path": "sm.demo.walk.phase", "eq": "done"}})["ok"], True)
+        self.assertEqual(self.call("lab.state.wait", {"until": {"path": "sm.demo.collect.phase", "eq": "done"}})["ok"], True)
         with self.assertRaises(ApiError) as cm:
-            self.call("lab.state.wait", {"until": {"path": "sm.demo.walk.fase", "eq": "done"}})
-        self.assertIn("until: sm.demo.walk.fase names no cell or signal", cm.exception.message)
+            self.call("lab.state.wait", {"until": {"path": "sm.demo.collect.fase", "eq": "done"}})
+        self.assertIn("until: sm.demo.collect.fase names no cell or signal", cm.exception.message)
         self.assertEqual(py(s.lua.eval(b"__errors")) or [], [])
 
 

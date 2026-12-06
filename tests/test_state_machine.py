@@ -13,8 +13,8 @@ SETUP = rb"""
 local ns = ...
 S, Clock, M, NS = ns.State, ns.Clock, ns.Machines, ns
 demo = WuxianKit:Extension("demo", { title = "Demo" })
-demo:Scope("move", "Moving")
-p = demo:Provide("demo", { shape = { n = "number", moving = "boolean", msg = "note", t = "table" } })
+demo:Scope("mail", "Mail")
+p = demo:Provide("demo", { shape = { n = "number", busy = "boolean", msg = "note", t = "table" } })
 log = {}
 function note(x) log[#log + 1] = x end
 function hook(name) return function(m, ev) note(name) end end
@@ -105,7 +105,7 @@ class Definition(Machines):
         s = self.start()
         ok = "initial = 'a', states = { a = { on = { go = 'b' } }, b = {} }"
         bad = {
-            "demo:Machine('Drive', {})": "demo: ext:Machine(name, spec): name is lowercase letters, digits and _",
+            "demo:Machine('Collect', {})": "demo: ext:Machine(name, spec): name is lowercase letters, digits and _",
             "demo:Machine('x', 5)": "demo.x: ext:Machine(name, spec): spec is a table",
             "demo:Machine('x', { " + ok + ", onn = {} })": "demo.x: the spec has no field onn (it has accepts, args, beat",
             "demo:Machine('x', { initial = 'a', states = {} })": "demo.x: states is { name = state }",
@@ -151,7 +151,7 @@ class Definition(Machines):
                 "demo.x: state a: initial goes with states",
             "demo:Machine('x', { " + ok + ", args = { restart = 'boolean' } })":
                 "demo.x: args: restart is the start capability's own",
-            "demo:Machine('x', { " + ok + ", args = { route = 5 } })": "demo.x: args: an argument's spec is a string",
+            "demo:Machine('x', { " + ok + ", args = { sender = 5 } })": "demo.x: args: an argument's spec is a string",
             "demo:Machine('x', { " + ok + ", confirm = { titel = 'x' } })": "demo.x: confirm has no field titel",
             "demo:Machine('x', { " + ok + ", beat = 0 })": "demo.x: beat is seconds, above 0",
             "demo:Machine('x', { " + ok + ", on_manual = 'ignore' })": "demo.x: on_manual is \"pause\" or \"fail\"",
@@ -183,9 +183,9 @@ class Definition(Machines):
     def test_start_and_its_args(self):
         s = self.start()
         self.do(s, """
-            D = demo:Machine("drive", { args = { route = "string", speed = "number?" }, initial = "a", states = {
+            D = demo:Machine("collect", { args = { sender = "string", count = "number?" }, initial = "a", states = {
                 a = { enter = function(m, ev)
-                    seen = { ev.name, ev.by, ev.data == m.args, m.args.route, m.run, m.machine == D, next(m.data) == nil,
+                    seen = { ev.name, ev.by, ev.data == m.args, m.args.sender, m.run, m.machine == D, next(m.data) == nil,
                         m.state, m.phase }
                     m.data.n = (m.data.n or 0) + 1
                     datas = datas or {}
@@ -193,30 +193,30 @@ class Definition(Machines):
                 end, on = { fin = { done = true } } } } })
             record()
         """)
-        self.assertIn("demo.drive: route is missing (string)", self.get(s, "fails(D.Start, D)"))
-        self.assertIn("demo.drive: speed is a number, not a string",
-                      self.get(s, "fails(D.Start, D, { route = 'r', speed = 'fast' })"))
-        self.assertIn("demo.drive: no argument restart (it takes route (string), speed (number?))",
-                      self.get(s, "fails(D.Start, D, { route = 'r', restart = true })"))
-        self.assertIn("by is a string", self.get(s, "fails(D.Start, D, { route = 'r' }, 5)"))
-        self.assertEqual(self.get(s, "cells('drive')"), {})
-        self.assertEqual(self.get(s, "{ D:Start({ route = 'north' }) }"), [1])
-        self.assertEqual(self.get(s, "seen"), ["start", "player", True, "north", 1, True, True, "a", "running"])
-        self.assertEqual(self.get(s, "cells('drive')"), {"run": 1, "phase": "running", "state": "a"})
-        self.assertEqual(self.take(s, "batches"), ["player: drive.phase=running, drive.run=1, drive.state=a"])
-        self.assertEqual(self.get(s, "D:Status()"), {"machine": "demo.drive", "run": 1, "phase": "running", "state": "a"})
+        self.assertIn("demo.collect: sender is missing (string)", self.get(s, "fails(D.Start, D)"))
+        self.assertIn("demo.collect: count is a number, not a string",
+                      self.get(s, "fails(D.Start, D, { sender = 'r', count = 'many' })"))
+        self.assertIn("demo.collect: no argument restart (it takes count (number?), sender (string))",
+                      self.get(s, "fails(D.Start, D, { sender = 'r', restart = true })"))
+        self.assertIn("by is a string", self.get(s, "fails(D.Start, D, { sender = 'r' }, 5)"))
+        self.assertEqual(self.get(s, "cells('collect')"), {})
+        self.assertEqual(self.get(s, "{ D:Start({ sender = 'bank' }) }"), [1])
+        self.assertEqual(self.get(s, "seen"), ["start", "player", True, "bank", 1, True, True, "a", "running"])
+        self.assertEqual(self.get(s, "cells('collect')"), {"run": 1, "phase": "running", "state": "a"})
+        self.assertEqual(self.take(s, "batches"), ["player: collect.phase=running, collect.run=1, collect.state=a"])
+        self.assertEqual(self.get(s, "D:Status()"), {"machine": "demo.collect", "run": 1, "phase": "running", "state": "a"})
         # one run at a time
-        self.assertEqual(self.get(s, "two(D:Start({ route = 'south' }))"), ["nil", "running"])
-        self.assertEqual(self.get(s, "cells('drive').run"), 1)
+        self.assertEqual(self.get(s, "two(D:Start({ sender = 'auction' }))"), ["nil", "running"])
+        self.assertEqual(self.get(s, "cells('collect').run"), 1)
         self.do(s, "D:Post(1, 'fin')")
-        self.assertEqual(self.get(s, "{ D:Start({ route = 'south' }, 'test') }"), [2])     # counted on, by as given
-        self.assertEqual(self.take(s, "batches"), ["fin: drive.end={reason=done}, drive.phase=done",
-                                                   "test: drive.end=gone, drive.phase=running, drive.run=2"])
+        self.assertEqual(self.get(s, "{ D:Start({ sender = 'auction' }, 'test') }"), [2])     # counted on, by as given
+        self.assertEqual(self.take(s, "batches"), ["fin: collect.end={reason=done}, collect.phase=done",
+                                                   "test: collect.end=gone, collect.phase=running, collect.run=2"])
         self.assertEqual(self.get(s, "{ seen[2], seen[4], seen[5], #datas, datas[1] ~= datas[2], datas[2].n }"),
-                         ["test", "south", 2, 2, True, 1])                                 # m.data is new with each run
+                         ["test", "auction", 2, 2, True, 1])                                 # m.data is new with each run
         # a machine of an extension that is off does not start
         self.do(s, "NS.Switch('demo', false)")
-        self.assertEqual(self.get(s, "two(D:Start({ route = 'x' }))"), ["nil", "off"])
+        self.assertEqual(self.get(s, "two(D:Start({ sender = 'x' }))"), ["nil", "off"])
 
     def test_a_transition_in_its_order(self):
         s = self.start()
@@ -326,8 +326,8 @@ class Events(Machines):
         s = self.start()
         self.do(s, """
             T = demo:Machine("t", { initial = "a", states = {
-                a = { every = { steer = 0.5 }, after = { tired = 1.2, never = 60 },
-                    on = { steer = function(m, ev) note("steer " .. ev.name) end, tired = "b", never = "b" } },
+                a = { every = { check = 0.5 }, after = { tired = 1.2, never = 60 },
+                    on = { check = function(m, ev) note("check " .. ev.name) end, tired = "b", never = "b" } },
                 b = { after = { rested = 1 }, on = { rested = "a" } },
             } })
             base = Clock:Count()
@@ -335,7 +335,7 @@ class Events(Machines):
         """)
         self.assertEqual(self.get(s, "Clock:Count() - base"), 3)
         s.run(1.15)
-        self.assertEqual((self.take(s), self.get(s, "cells('t').state")), (["steer steer", "steer steer"], "a"))
+        self.assertEqual((self.take(s), self.get(s, "cells('t').state")), (["check check", "check check"], "a"))
         s.run(0.1)
         self.assertEqual((self.get(s, "cells('t').state"), self.get(s, "Clock:Count() - base")), ("b", 1))
         s.run(0.85)
@@ -345,7 +345,7 @@ class Events(Machines):
         s.run(0.3)
         self.assertEqual(self.take(s), [])                                          # and begin anew when it is entered
         s.run(0.25)
-        self.assertEqual(self.take(s), ["steer steer"])
+        self.assertEqual(self.take(s), ["check check"])
         self.do(s, "T:Cancel()")
         self.assertEqual(self.get(s, "Clock:Count() - base"), 0)
         s.run(5)
@@ -358,12 +358,12 @@ class Events(Machines):
         self.do(s, """
             seen = {}
             T = demo:Machine("t", { initial = "a", states = {
-                a = { every = { steer = 0.1 }, on = { steer = function(m, ev) seen[#seen + 1] = ev end } } } })
+                a = { every = { check = 0.1 }, on = { check = function(m, ev) seen[#seen + 1] = ev end } } } })
             T:Start()
         """)
         s.run(0.55)
         self.assertEqual(self.get(s, "{ #seen, seen[1] == seen[2] and seen[2] == seen[5], seen[1].run, seen[1].name, "
-                                     "seen[1].data == nil }"), [5, True, 1, "steer", True])
+                                     "seen[1].data == nil }"), [5, True, 1, "check", True])
         self.do(s, "first = seen[1] seen = {} T:Start(nil, nil, true)")
         s.run(0.25)
         self.assertEqual(self.get(s, "{ #seen, seen[1] == seen[2], seen[1] ~= first, seen[1].run, first.run }"),
@@ -373,36 +373,36 @@ class Events(Machines):
         s = self.start()
         self.do(s, """
             T = demo:Machine("t", { initial = "a", states = {
-                a = { when = { stuck = { "demo.moving", eq = false }, said = { "demo.msg", note = true } },
-                    on = { stuck = function(m, ev) note("stuck " .. tostring(ev.cause)) end,
+                a = { when = { free = { "demo.busy", eq = false }, said = { "demo.msg", note = true } },
+                    on = { free = function(m, ev) note("free " .. tostring(ev.cause)) end,
                         said = function(m, ev) note("said " .. tostring(ev.cause)) end, go = "b" } },
-                b = { when = { stuck = { "demo.moving", eq = false } },
-                    on = { stuck = { to = "a", action = function(m, ev) note("b stuck " .. tostring(ev.cause)) end } } },
+                b = { when = { free = { "demo.busy", eq = false } },
+                    on = { free = { to = "a", action = function(m, ev) note("b free " .. tostring(ev.cause)) end } } },
             } })
             -- the watches that judge now; kept(): all there are (those of the states the run is not in stand still)
             watching = function() local n = 0 for w in pairs(S.watchers) do if not w.idle then n = n + 1 end end return n end
             kept = function() local n = 0 for _ in pairs(S.watchers) do n = n + 1 end return n end
-            p:Set("moving", true, "x")
+            p:Set("busy", true, "x")
             T:Start()
             record()
         """)
         self.assertEqual((self.take(s), self.get(s, "watching()")), ([], 2))
-        self.do(s, "p:Set('moving', false, 'STOPPED')")
+        self.do(s, "p:Set('busy', false, 'IDLE')")
         seq = self.get(s, "S.seq")
-        self.assertEqual(self.take(s), [f"stuck {seq}"])                            # the record it came from is its cause
-        self.do(s, "p:Set('moving', true, 'x') p:Set('moving', false, 'x') p:Note('msg', { text = 'hi' }, 'x')")
-        self.assertEqual(self.take(s), [f"stuck {seq + 2}", f"said {seq + 3}"])
+        self.assertEqual(self.take(s), [f"free {seq}"])                            # the record it came from is its cause
+        self.do(s, "p:Set('busy', true, 'x') p:Set('busy', false, 'x') p:Note('msg', { text = 'hi' }, 'x')")
+        self.assertEqual(self.take(s), [f"free {seq + 2}", f"said {seq + 3}"])
         # true as the state is entered: posted at once (no record: no cause), and the transition's batch has the cause
         self.do(s, "T:Post(1, 'go')")
         self.assertEqual((self.take(s), self.get(s, "cells('t').state"), self.get(s, "watching()"), self.get(s, "kept()")),
-                         (["b stuck nil", "stuck nil"], "a", 2, 3))                 # b's is kept for the run, standing still
-        self.assertEqual(self.take(s, "batches"), ["go: t.state=b", "stuck: t.state=a"])
-        self.do(s, "p:Set('moving', true, 'x') T:Post(1, 'go') p:Set('moving', false, 'MOVE')")
+                         (["b free nil", "free nil"], "a", 2, 3))                 # b's is kept for the run, standing still
+        self.assertEqual(self.take(s, "batches"), ["go: t.state=b", "free: t.state=a"])
+        self.do(s, "p:Set('busy', true, 'x') T:Post(1, 'go') p:Set('busy', false, 'FREED')")
         seq = self.get(s, "S.seq")
-        self.assertEqual(self.take(s), [f"b stuck {seq - 1}", "stuck nil"])
+        self.assertEqual(self.take(s), [f"b free {seq - 1}", "free nil"])
         self.assertEqual((self.take(s, "batches"), self.get(s, "causes[#causes]")),
-                         (["go: t.state=b", "stuck: t.state=a"], seq - 1))
-        self.do(s, "T:Cancel() p:Set('moving', true, 'x') p:Set('moving', false, 'x')")
+                         (["go: t.state=b", "free: t.state=a"], seq - 1))
+        self.do(s, "T:Cancel() p:Set('busy', true, 'x') p:Set('busy', false, 'x')")
         self.assertEqual((self.take(s), self.get(s, "kept()")), ([], 0))            # ended: nothing is watched
 
     def test_the_mailbox_handles_one_event_at_a_time(self):
@@ -611,11 +611,11 @@ class Paused(Machines):
             t0 = GetTime()
             local function at(what) note(what .. " " .. math.floor((GetTime() - t0) * 10 + 0.01) / 10) end
             T = demo:Machine("t", {
-                pause = function(m, ev) at("pause hook " .. ev.name) m:Publish("keys", {}) end,
-                resume = function(m, ev) at("resume hook") m:Publish("keys", { W = true }) end,
+                pause = function(m, ev) at("pause hook " .. ev.name) m:Publish("want", {}) end,
+                resume = function(m, ev) at("resume hook") m:Publish("want", { count = 3 }) end,
                 initial = "a", states = {
                 -- (each a little short of a frame's time: which frame it comes due in is then certain)
-                a = { after = { late = 1.98 }, every = { tick = 1.48 }, when = { stuck = { "demo.moving", eq = false } },
+                a = { after = { late = 1.98 }, every = { tick = 1.48 }, when = { free = { "demo.busy", eq = false } },
                     activity = function(m)
                         m:Wait(1.18)
                         at("waited")
@@ -623,29 +623,29 @@ class Paused(Machines):
                         at("for " .. tostring(r.ok))
                     end,
                     on = { late = function() at("late") end, tick = function() at("tick") end,
-                        stuck = function() at("stuck") end, hello = function(m, ev) at("hello " .. ev.data) end } } } })
-            p:Set("moving", true, "x")
+                        free = function() at("free") end, hello = function(m, ev) at("hello " .. ev.data) end } } } })
+            p:Set("busy", true, "x")
             T:Start()
             record()
         """)
         s.run(1)
         self.assertEqual(self.get(s, "{ T:Pause(), T:Pause() }"), [True, True])     # (again: nothing)
         self.assertEqual(self.take(s), ["pause hook pause 1"])
-        self.assertEqual(self.take(s, "batches"), ["pause: t.phase=paused, t.pub.keys={}"])
-        self.do(s, "p:Set('moving', false, 'x') T:Post(1, 'hello', 'one') T:Post(1, 'hello', 'two')")
+        self.assertEqual(self.take(s, "batches"), ["pause: t.phase=paused, t.pub.want={}"])
+        self.do(s, "p:Set('busy', false, 'x') T:Post(1, 'hello', 'one') T:Post(1, 'hello', 'two')")
         s.run(10)
         self.assertEqual((self.take(s), self.take(s, "batches")), ([], []))         # nothing moves while it is paused
         self.assertEqual(self.get(s, "T:Status().phase"), "paused")
         self.do(s, "T:Resume()")
-        self.assertEqual(self.take(s), ["resume hook 11", "stuck 11", "hello one 11", "hello two 11"])   # in their order
-        self.assertEqual(self.take(s, "batches"), ["resume: t.phase=running, t.pub.keys={W=true}"])
+        self.assertEqual(self.take(s), ["resume hook 11", "free 11", "hello one 11", "hello two 11"])   # in their order
+        self.assertEqual(self.take(s, "batches"), ["resume: t.phase=running, t.pub.want={count=3}"])
         s.run(0.3)
         self.assertEqual(self.take(s), ["waited 11.2"])                             # 1.2 s of its own time
         s.run(0.4)
         self.assertEqual(self.take(s), ["tick 11.5"])
         self.do(s, "T:Post(1, 'manual')")                                           # by default the player's hand pauses
         self.assertEqual((self.take(s), self.take(s, "batches")),
-                         (["pause hook manual 11.7"], ["manual: t.phase=paused, t.pub.keys={}"]))
+                         (["pause hook manual 11.7"], ["manual: t.phase=paused, t.pub.want={}"]))
         s.run(5)
         self.assertEqual(self.take(s), [])                                          # the WaitFor's timeout stands still too
         self.do(s, "T:Resume() T:Resume()")
@@ -667,11 +667,11 @@ class Published(Machines):
         s = self.start()
         self.do(s, """
             T = demo:Machine("t", { initial = "a", states = {
-                a = { enter = function(m) m:Publish("keys", { W = true }) m:Publish("n", 1) m:Publish("n", 2) end,
-                    exit = function(m) m:Publish("keys", {}) end,
-                    on = { go = "b", steer = function(m, ev)
-                        m:Publish("pulse", ev.data)
-                        note(show(S:Get("sm.demo.t.pub.pulse")))               -- with the event's batch: not yet
+                a = { enter = function(m) m:Publish("want", { count = 3 }) m:Publish("n", 1) m:Publish("n", 2) end,
+                    exit = function(m) m:Publish("want", {}) end,
+                    on = { go = "b", check = function(m, ev)
+                        m:Publish("item", ev.data)
+                        note(show(S:Get("sm.demo.t.pub.item")))               -- with the event's batch: not yet
                     end } },
                 b = { enter = function(m) m:Publish("n", nil) end, on = { fin = { done = true } } },
             } })
@@ -680,27 +680,27 @@ class Published(Machines):
             m1 = T.cur
         """)
         self.assertEqual(self.take(s, "batches"),
-                         ["player: t.phase=running, t.pub.keys={W=true}, t.pub.n=2, t.run=1, t.state=a"])
-        self.do(s, "T:Post(1, 'steer', { n = 1, key = 'A', ms = 200 })")
-        self.assertEqual((self.take(s), self.take(s, "batches")), (["nil"], ["steer: t.pub.pulse={key=A,ms=200,n=1}"]))
-        self.do(s, "T:Post(1, 'steer', { n = 1, key = 'A', ms = 200 })")            # the value there: no record
+                         ["player: t.phase=running, t.pub.n=2, t.pub.want={count=3}, t.run=1, t.state=a"])
+        self.do(s, "T:Post(1, 'check', { n = 1, item = 'A', count = 200 })")
+        self.assertEqual((self.take(s), self.take(s, "batches")), (["nil"], ["check: t.pub.item={count=200,item=A,n=1}"]))
+        self.do(s, "T:Post(1, 'check', { n = 1, item = 'A', count = 200 })")            # the value there: no record
         self.assertEqual(self.take(s, "batches"), [])
         self.do(s, "m1:Publish('note', 'hi')")                                      # outside an event: at once
         self.assertEqual((self.take(s, "batches"), self.get(s, "S:Get('sm.demo.t.pub.note')")),
                          (["publish: t.pub.note=hi"], "hi"))
         self.do(s, "T:Post(1, 'go')")
-        self.assertEqual(self.take(s, "batches"), ["go: t.pub.keys={}, t.pub.n=gone, t.state=b"])
+        self.assertEqual(self.take(s, "batches"), ["go: t.pub.n=gone, t.pub.want={}, t.state=b"])
         self.do(s, "m1:Publish('note', S.NONE)")
         self.assertEqual(self.take(s, "batches"), ["publish: t.pub.note=gone"])
         self.assertIn("m:Publish(key, value): key is letters, digits and _", self.get(s, "fails(m1.Publish, m1, 'a.b', 1)"))
         self.assertIn("m:Publish(fn, value): a value is plain data", self.get(s, "fails(m1.Publish, m1, 'fn', { f = print })"))
         self.do(s, "T:Post(1, 'fin')")
-        self.assertEqual(self.get(s, "cells('t').pub"), {"keys": {}, "pulse": {"n": 1, "key": "A", "ms": 200}})   # they stay
+        self.assertEqual(self.get(s, "cells('t').pub"), {"want": {}, "item": {"n": 1, "item": "A", "count": 200}})   # they stay
         self.take(s, "batches")
         self.assertEqual(self.get(s, "m1:Publish('late', 1)"), False)               # a run that ended publishes nothing
         self.do(s, "T:Start()")                                                     # and go when the next run starts
         self.assertEqual(self.take(s, "batches"),
-                         ["player: t.end=gone, t.phase=running, t.pub.keys={W=true}, t.pub.n=2, t.pub.pulse=gone, t.run=2, "
+                         ["player: t.end=gone, t.phase=running, t.pub.item=gone, t.pub.n=2, t.pub.want={count=3}, t.run=2, "
                           "t.state=a"])
         self.assertEqual(self.get(s, "m1:Publish('late', 1)"), False)
 
@@ -737,7 +737,7 @@ class Published(Machines):
             ["sm.demo.t.end", "gone", "player", 7], ["sm.demo.t.phase", "running", "player", 7],
             ["sm.demo.t.run", "2", "player", 7], ["sm.demo.t.state", "a", "player", 7]])
         self.assertEqual(self.get(s, "out.lost"), None)
-        self.assertEqual(self.get(s, "S:Shape('sm.demo.t.pub.keys').type"), "any")
+        self.assertEqual(self.get(s, "S:Shape('sm.demo.t.pub.want').type"), "any")
         self.assertEqual(self.get(s, "S.providers.sm.ext.id"), "kit")               # the core's branch, one provider
         # nobody records it: the values follow all the same
         self.do(s, "S:Lease('sm', 0, 'test') seq = S:Told() T:Post(2, 'go')")
@@ -754,7 +754,7 @@ class Ended(Machines):
                     ok = function(m, ev) m:Done(ev.data, "all of it") note("after done") end,
                     no = function(m, ev) m:Fail(ev.data, "my words") end,
                     lost = { fail = "lost", detail = "the mob left", action = hook("action") },
-                    fin = { done = "arrived" },
+                    fin = { done = "taken" },
                 } } } })
             function heard(info) note("heard " .. show(info)) end
             record()
@@ -785,7 +785,7 @@ class Ended(Machines):
         self.assertEqual(self.take(s), ["a-", "action"])
         self.assertEqual(self.get(s, "cells('t')")["end"], {"reason": "lost", "detail": "the mob left"})
         self.do(s, "T:Start() T:Post(5, 'fin')")
-        self.assertEqual(self.get(s, "cells('t')")["end"], {"reason": "done", "detail": "arrived"})
+        self.assertEqual(self.get(s, "cells('t')")["end"], {"reason": "done", "detail": "taken"})
         self.take(s)
         self.do(s, "T:Start() T:Wait(heard) T:Cancel(nil, 'enough')")
         self.assertEqual(self.take(s), ["a-", "cancel hook",

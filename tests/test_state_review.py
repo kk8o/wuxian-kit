@@ -163,16 +163,16 @@ class M1Batch(Base):
         self.assertEqual(self.said(s), ["when 2 a"])
         # a machine's start batch: end, phase, run, state: no moment at which phase is running and state the last run's
         self.do(s, """
-            A = demo:Machine("a", { initial = "walking", states = {
-                walking = { on = { turn = "turning", fin = { done = true } } },
-                turning = { on = { fin = { done = true } } } } })
-            local r = A:Start() A:Post(r, "turn") A:Post(r, "fin")
-            S:Watch({ all = { { "sm.demo.a.phase", eq = "running" }, { "sm.demo.a.state", eq = "turning" } } },
+            A = demo:Machine("a", { initial = "taking", states = {
+                taking = { on = { sort = "sorting", fin = { done = true } } },
+                sorting = { on = { fin = { done = true } } } } })
+            local r = A:Start() A:Post(r, "sort") A:Post(r, "fin")
+            S:Watch({ all = { { "sm.demo.a.phase", eq = "running" }, { "sm.demo.a.state", eq = "sorting" } } },
                 function(holds, rec) say("watch", holds, rec and rec.path) end)
             r = A:Start()
         """)
         self.assertEqual(self.said(s), [])
-        self.do(s, "A:Post(A.cur.run, 'turn')")
+        self.do(s, "A:Post(A.cur.run, 'sort')")
         self.assertEqual(self.said(s), ["watch true sm.demo.a.state"])
 
 
@@ -297,21 +297,21 @@ class S3LeftState(Base):
         s = self.start()
         self.do(s, """
             Mx = demo:Machine("mx", { initial = "a", states = {
-                a = { when = { stuck = { "demo.b", eq = true } },
+                a = { when = { full = { "demo.b", eq = true } },
                     on = { poke = function(m) m:Post("go") p:Set("b", true, "x") end, go = "b",
-                        stuck = { fail = "blocked", detail = "a was stuck" } } },
-                b = { when = { stuck = { "demo.n", eq = 99 } },          -- b's own: never true here
-                    on = { stuck = { fail = "blocked", detail = "b was stuck" }, back = "a" } } } })
+                        full = { fail = "blocked", detail = "a was full" } } },
+                b = { when = { full = { "demo.n", eq = 99 } },          -- b's own: never true here
+                    on = { full = { fail = "blocked", detail = "b was full" }, back = "a" } } } })
             run = Mx:Start()
             lines()
             Mx:Post(run, "poke")
         """)
         self.assertEqual(self.get(s, "{ S:Get('sm.demo.mx.state'), S:Get('sm.demo.mx.phase') }"), ["b", "running"])
-        self.assertIn("the event stuck: the state a it came from was left", self.get(s, "NS.LogLines('sm')[1].text"))
+        self.assertIn("the event full: the state a it came from was left", self.get(s, "NS.LogLines('sm')[1].text"))
         self.assertEqual(self.get(s, "lines()"), ["dropped demo.mx#1"])
         # b's own when still fails the run, and a entered again gets its own
         self.do(s, "Mx:Post(run, 'back')")
-        self.assertEqual(self.get(s, "{ S:Get('sm.demo.mx.phase'), S:Get('sm.demo.mx.end').detail }"), ["failed", "a was stuck"])
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.mx.phase'), S:Get('sm.demo.mx.end').detail }"), ["failed", "a was full"])
 
     def test_a_timer_of_the_state_that_was_left(self):
         s = self.start()
@@ -382,13 +382,13 @@ class S2Owned(Base):
             State:Watch(ext, { "demo.n", gt = 100 }, function(holds) heard[#heard + 1] = "watch" end)
             State:Wait(ext, { "demo.n", eq = 500 }, 60, function(r) heard[#heard + 1] = "wait" end)
             State:Lease(ext, "demo.w", 60)
-            if State.Tick then State:Tick(ext, "demo.facing", 0.1, function() ticks = ticks + 1 end) end
+            if State.Tick then State:Tick(ext, "demo.gauge", 0.1, function() ticks = ticks + 1 end) end
             if not kept then                             -- registered once, behind a guard of its own
                 kept = State:On(ext, "demo.s", function(rec) heard[#heard + 1] = "kept" end)
             end
         end
         heard, ticks = {}, 0
-        p:Signal("facing", { read = function() return 1 end })
+        p:Signal("gauge", { read = function() return 1 end })
         State = WuxianKit:Lab("state")
         function took() local n = 0 for _, o in ipairs(S.owned[NS.extensions.other] or {}) do n = n + 1 end return n end
     """
@@ -663,10 +663,10 @@ class S6Kept(Base):
         s = self.start()
         self.do(s, """
             reads = 0
-            p:Signal("facing", { read = function() reads = reads + 1 return 1 end })
+            p:Signal("gauge", { read = function() reads = reads + 1 return 1 end })
             Mx = demo:Machine("mx", { initial = "a", states = {
-                a = { when = { odd = { "demo.b", eq = true }, turned = { "demo.facing", gt = 2 } },
-                    on = { odd = function(m, ev) say("odd", ev.cause ~= nil) end, turned = function() end, go = "b" } },
+                a = { when = { odd = { "demo.b", eq = true }, high = { "demo.gauge", gt = 2 } },
+                    on = { odd = function(m, ev) say("odd", ev.cause ~= nil) end, high = function() end, go = "b" } },
                 b = { when = { big = { "demo.n", gt = 10 } }, on = { big = function() say("big") end, go = "a" } } } })
             run = Mx:Start()
             Mx:Post(run, "go") Mx:Post(run, "go")            -- each state entered once
@@ -754,25 +754,25 @@ class Promised(Base):
         s = self.start()
         self.do(s, self.RECORD + """
             D = demo:Machine("d", { beat = 1, initial = "a", states = {
-                a = { enter = function(m) m:Publish("keys", { W = true }) end, exit = function(m) m:Publish("keys", {}) end,
-                    on = { fin = { done = "arrived" }, bad = { fail = "timeout" } } } } })
+                a = { enter = function(m) m:Publish("want", { count = 3 }) end, exit = function(m) m:Publish("want", {}) end,
+                    on = { fin = { done = "taken" }, bad = { fail = "timeout" } } } } })
             run = D:Start()
         """)
         got = self.get(s, "took()")
-        self.assertEqual([b["cells"] for b in got], [{"d.run": 1, "d.phase": "running", "d.state": "a", "d.beat": 0, "d.pub.keys": "table"}])
+        self.assertEqual([b["cells"] for b in got], [{"d.run": 1, "d.phase": "running", "d.state": "a", "d.beat": 0, "d.pub.want": "table"}])
         self.assertEqual(got[0]["more"], "++++.")                                    # one batch: more until its last record
         self.do(s, "D:Post(run, 'fin')")
-        self.assertEqual(self.cells(s), [{"d.phase": "done", "d.end": "done", "d.pub.keys": "table"}])
+        self.assertEqual(self.cells(s), [{"d.phase": "done", "d.end": "done", "d.pub.want": "table"}])
         # the next run: run written, end gone, with what the run before left, in one batch; its end another batch
         self.do(s, "run = D:Start() D:Post(run, 'bad')")
         self.assertEqual(self.cells(s), [
-            {"d.run": 2, "d.end": "gone", "d.phase": "running", "d.pub.keys": "table"},
-            {"d.phase": "failed", "d.end": "timeout", "d.pub.keys": "table"}])
+            {"d.run": 2, "d.end": "gone", "d.phase": "running", "d.pub.want": "table"},
+            {"d.phase": "failed", "d.end": "timeout", "d.pub.want": "table"}])
         # replaced by a restart: the old run's end batch, then the new run's start batch
         self.do(s, "run = D:Start() took() run = D:Start(nil, nil, true)")
         self.assertEqual(self.cells(s), [
-            {"d.phase": "cancelled", "d.end": "replaced", "d.pub.keys": "table"},
-            {"d.run": 4, "d.end": "gone", "d.phase": "running", "d.pub.keys": "table"}])
+            {"d.phase": "cancelled", "d.end": "replaced", "d.pub.want": "table"},
+            {"d.run": 4, "d.end": "gone", "d.phase": "running", "d.pub.want": "table"}])
         self.do(s, "D:Cancel(run) took()")
 
     def test_a_run_that_ends_as_it_starts_has_both_batches(self):

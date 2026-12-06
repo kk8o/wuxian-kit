@@ -18,7 +18,7 @@ reads, log, own = {}, {}, {}
 game = { cursor = false, menu = false, n = 1, nodes = {}, x = 1, y = 2, hover = false }
 SHAPE = {
 	cursor = "table", menu = "table", num = "number", hover = { type = "table", settle = 0.15 }, nodes = "note",
-	msg = "note", ["player.x"] = "number", ["player.y"] = "number",
+	msg = "note", ["inbox.x"] = "number", ["inbox.y"] = "number",
 	["w.*.open"] = "boolean", ["w.*.order"] = "number", ["w.*.tab"] = "number", ["w.*.state.*"] = "any",
 }
 function Spec()
@@ -414,15 +414,15 @@ class StateProbe(unittest.TestCase):
 
     def test_a_map_of_one_probe_is_one_batch(self):
         s = self.start()
-        self.do(s, "p:Probe('player', { read = function() count('player') return { x = game.x, y = game.y } end, "
-                   "wake = { 'PLAYER_MOVED' } })")
-        self.assertEqual(self.get(s, "(S:Snapshot('demo.player'))"), {"x": 1, "y": 2})     # at rest: read through its anchor
-        self.do(s, "hear('demo.player')")
+        self.do(s, "p:Probe('inbox', { read = function() count('inbox') return { x = game.x, y = game.y } end, "
+                   "wake = { 'MAIL_INBOX_UPDATE' } })")
+        self.assertEqual(self.get(s, "(S:Snapshot('demo.inbox'))"), {"x": 1, "y": 2})     # at rest: read through its anchor
+        self.do(s, "hear('demo.inbox')")
         self.do(s, "game.x, game.y = 5, 6")
-        s.fire("PLAYER_MOVED")
+        s.fire("MAIL_INBOX_UPDATE")
         s.frame()
         got = self.raw(s)
-        self.assertEqual([(r["path"], r["to"]) for r in got], [("demo.player.x", 5), ("demo.player.y", 6)])
+        self.assertEqual([(r["path"], r["to"]) for r in got], [("demo.inbox.x", 5), ("demo.inbox.y", 6)])
         self.assertEqual(got[0]["batch"], got[1]["batch"])
 
     # ------------------------------------------------------------------------------------------------ notes

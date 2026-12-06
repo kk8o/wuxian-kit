@@ -119,7 +119,7 @@ class StateTree(unittest.TestCase):
                 ("x:Provide('demo.other', { shape = {} })", "is not this extension's to provide"),
                 ("x:Provide('y', { shape = {} })", "y is the root of the extension of that id"),
                 ("x:Provide('sm', { shape = {} })", "sm is extension kit's (kit, sm and lab are the core's, ui the guide's)"),
-                ("x:Provide('sm.x.drive', { shape = {} })", "sm is extension kit's"),
+                ("x:Provide('sm.x.collect', { shape = {} })", "sm is extension kit's"),
                 ("x:Provide('kit.x', { shape = {} })", "kit is extension kit's"),
                 ("x:Provide('lab', { shape = {} })", "lab is extension kit's"),
                 ("x:Provide('ui', { shape = {} })", "ui is extension guide's"),
@@ -131,7 +131,7 @@ class StateTree(unittest.TestCase):
             err = self.get(s, f"fails(function() {call} end)")
             self.assertTrue(err and word in err, f"{call}: {err}")
         self.assertEqual(self.own(s), ["demo"])                                     # nothing of them was registered
-        self.assertIsNone(self.get(s, "S.providers.y or S.providers['sm.x.drive'] or S.providers['kit.x'] or S.providers['demo.more']"))
+        self.assertIsNone(self.get(s, "S.providers.y or S.providers['sm.x.collect'] or S.providers['kit.x'] or S.providers['demo.more']"))
         # the owners' own: not refused for whose it is (the core and the guide may hold some of these already, or a
         # branch over them: that is another error)
         for call in ("kit:Provide('sm.k2test', { shape = { phase = 'string' } })", "kit:Provide('kit.k2test', { shape = {} })",
@@ -322,12 +322,12 @@ class StateTree(unittest.TestCase):
     def test_signals(self):
         s = self.start()
         self.do(s, """
-            reads, facing = 0, 1.5
-            p:Signal("facing", { read = function() reads = reads + 1 return facing end })
+            reads, gauge = 0, 1.5
+            p:Signal("gauge", { read = function() reads = reads + 1 return gauge end })
             p:Signal("at", { read = function() return { x = 10, y = 20, unit = "<secret>u" } end })
             hear("demo")
         """)
-        self.assertEqual(self.get(s, "S:Get('demo.facing')"), 1.5)                  # read when asked
+        self.assertEqual(self.get(s, "S:Get('demo.gauge')"), 1.5)                  # read when asked
         self.assertEqual(self.get(s, "S:Get('demo.at.y')"), 20)
         self.assertEqual(self.get(s, "S:Get('demo.at.unit')"), {"secret": True})
         self.assertEqual(self.get(s, "S:Cell('demo.at.x'):Get()"), 10)
@@ -337,27 +337,27 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.take(s), [])                                          # never a record
         self.assertEqual(self.get(s, "(S:Snapshot('demo'))"), {})                     # nor in a snapshot
         self.take(s, "hooks")
-        self.do(s, "ticks = {} tick = S:Tick('demo.facing', 0.1, function(v) ticks[#ticks + 1] = v end)")
-        self.assertEqual(self.take(s, "hooks"), ["on:facing:demo.facing"])          # a tick is a want of the provider's
+        self.do(s, "ticks = {} tick = S:Tick('demo.gauge', 0.1, function(v) ticks[#ticks + 1] = v end)")
+        self.assertEqual(self.take(s, "hooks"), ["on:gauge:demo.gauge"])          # a tick is a want of the provider's
         s.run(0.55)
-        self.do(s, "facing = 2")
+        self.do(s, "gauge = 2")
         s.run(0.5)
         self.assertEqual(self.take(s, "ticks"), [1.5] * 5 + [2] * 5)
         self.assertEqual(self.get(s, "reads"), 11)
         self.assertEqual(self.get(s, "S:Changes(0).seq"), 0)                        # no number taken
         self.do(s, "S:Off(tick)")
-        self.assertEqual(self.take(s, "hooks"), ["off:facing:demo.facing"])
+        self.assertEqual(self.take(s, "hooks"), ["off:gauge:demo.gauge"])
         s.run(1)
         self.assertEqual((self.get(s, "reads"), self.get(s, "Clock:Count()")), (11, 0))
         for call, word in (("S:Tick('demo.n', 0.1, print)", "is no signal"),
-                           ("S:Tick('demo.facing', 0, print)", "above 0"),
+                           ("S:Tick('demo.gauge', 0, print)", "above 0"),
                            ("p:Signal('n', { read = print })", "where the shape has the cell n"),
                            ("p:Signal('w.Mail', { read = print })", "where the shape has the cell"),
                            ("p:Signal('t.inside', { read = print })", "where the shape has the cell t"),
                            ("p:Signal('x', {})", "spec has read")):
             self.assertIn(word, self.get(s, f"fails(function() {call} end)"), call)
-        self.do(s, "p:Signal('facing', nil)")
-        self.assertIsNone(self.get(s, "S:Get('demo.facing')"))
+        self.do(s, "p:Signal('gauge', nil)")
+        self.assertIsNone(self.get(s, "S:Get('demo.gauge')"))
 
     # ------------------------------------------------------------------------------------------------ the record
 
@@ -648,7 +648,7 @@ class StateTree(unittest.TestCase):
     def test_the_extension_goes_off_and_on(self):
         s = self.start()
         self.do(s, "h = hear('demo') n = p:Cell('n') p:Patch({ n = 1, s = 'x' }, 'a') p:Set('hover', { path = 'A' }, 'a') "
-                   "p:Signal('facing', { read = function() return 1 end })")
+                   "p:Signal('gauge', { read = function() return 1 end })")
         self.take(s)
         self.take(s, "hooks")
         self.do(s, "NS.Switch('demo', false)")
@@ -660,8 +660,8 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.get(s, "(S:Snapshot('demo'))"), {})
         self.assertFalse(self.get(s, "n:Set(2, 'a') or p:Set('s', 'y', 'a') or p:Note('msg', 1, 'a') or p:Patch({ n = 3 }, 'a') > 0"))
         self.assertIsNone(self.get(s, "S:Get('demo.n')"))                           # off: its writes are not taken
-        self.assertIsNone(self.get(s, "S:Get('demo.facing')"))                      # nor its signals read
-        self.do(s, "ticks = 0 tick = S:Tick('demo.facing', 0.1, function() ticks = ticks + 1 end)")
+        self.assertIsNone(self.get(s, "S:Get('demo.gauge')"))                      # nor its signals read
+        self.do(s, "ticks = 0 tick = S:Tick('demo.gauge', 0.1, function() ticks = ticks + 1 end)")
         s.run(1)
         self.assertEqual(self.take(s), [])                                          # what waited to settle went too
         self.assertEqual(self.get(s, "ticks"), 0)
@@ -671,7 +671,7 @@ class StateTree(unittest.TestCase):
         self.assertEqual(self.take(s, "hooks"), ["on::demo"])
         self.assertTrue(self.get(s, "n:Set(2, 'a')"))                               # the same handle
         self.assertEqual(self.paths(s), [("demo.n", 2)])
-        self.assertEqual(self.get(s, "S:Get('demo.facing')"), 1)
+        self.assertEqual(self.get(s, "S:Get('demo.gauge')"), 1)
         # with nobody recording: gone all the same, and lost to a reader from before
         self.do(s, "S:Off(h) seq = S:Told() NS.Switch('demo', false)")
         self.assertEqual((self.get(s, "S:Get('demo.n')"), self.get(s, "S:Changes(seq).lost")), (None, 1))
@@ -683,7 +683,7 @@ class StateTree(unittest.TestCase):
             n, s_, open = p:Cell("n"), p:Cell("s"), p:Cell("w.Mail.open")
             reader = S:Cell("demo.s")
             p:Patch({ n = 1, s = "x", ["w.Mail.open"] = true }, "a")
-            p:Signal("facing", { read = function() return 1 end })
+            p:Signal("gauge", { read = function() return 1 end })
             gen = S.gen
             heard = {}
             NS.OnChange(function(what, x) if what == "provider" then heard[#heard + 1] = x.prefix end end)
@@ -707,7 +707,7 @@ class StateTree(unittest.TestCase):
         self.assertIsNone(self.get(s, "S.cells['demo.s']"))
         self.assertIn("is not a cell", self.get(s, "fails(function() p:Cell('s') end)"))
         self.assertIsNone(self.get(s, "reader:Get()"))                              # a reader looks its path up again
-        self.assertIsNone(self.get(s, "S:Get('demo.facing')"))                      # the signals are registered anew
+        self.assertIsNone(self.get(s, "S:Get('demo.gauge')"))                      # the signals are registered anew
         self.assertTrue(self.get(s, "p:Set('fresh', 'new', 'a')"))
         self.assertEqual(self.paths(s), [("demo.n", 2), ("demo.fresh", "new")])
         self.do(s, "demo:Provide('demo', SPEC)")                                    # s is back: a new cell, the reader finds it

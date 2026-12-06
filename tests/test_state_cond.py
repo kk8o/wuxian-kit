@@ -17,9 +17,9 @@ SHAPE = {
 	hover = { type = "table", settle = 0.15 },
 }
 p = demo:Provide("demo", { title = "Demo", shape = SHAPE })
-reads, facing = 0, 1.5
+reads, gauge = 0, 1.5
 function signals()
-	p:Signal("facing", { read = function() reads = reads + 1 return facing end })
+	p:Signal("gauge", { read = function() reads = reads + 1 return gauge end })
 	p:Signal("at", { read = function() return { x = 10, y = 20 } end })
 end
 signals()
@@ -131,7 +131,7 @@ class StateCond(unittest.TestCase):
             (f"{{ all = {{ {T}, {{ any = {{ {F}, {{ none = {F} }} }} }} }} }}", True),
             (f"{{ all = {{ {T}, {{ any = {{ {F}, {{ none = {T} }} }} }} }} }}", False),
             ('{ all = { { "demo.w.Mail.open", eq = true }, { "demo.w.Mail.state.take", match = { phase = "taking" } }, '
-             '{ "demo.s", among = { "x", "y" } }, { "demo.facing", near = 1.57, within = 0.1 } } }', True),
+             '{ "demo.s", among = { "x", "y" } }, { "demo.gauge", near = 1.57, within = 0.1 } } }', True),
         ))
 
     def test_secret_values(self):
@@ -148,18 +148,18 @@ class StateCond(unittest.TestCase):
         s = self.start()
         before, seq = self.get(s, "reads"), self.get(s, "S.seq")
         self.table(s, (
-            ('{ "demo.facing", near = 1.57, within = 0.1 }', True), ('{ "demo.facing", near = 1.57, within = 0.05 }', False),
-            ('{ "demo.facing", gt = 1 }', True), ('{ "demo.facing", lt = 1 }', False), ('{ "demo.facing", eq = 1.5 }', True),
-            ('{ "demo.facing", has = true }', True),
+            ('{ "demo.gauge", near = 1.57, within = 0.1 }', True), ('{ "demo.gauge", near = 1.57, within = 0.05 }', False),
+            ('{ "demo.gauge", gt = 1 }', True), ('{ "demo.gauge", lt = 1 }', False), ('{ "demo.gauge", eq = 1.5 }', True),
+            ('{ "demo.gauge", has = true }', True),
             ('{ "demo.at.x", lt = 11 }', True), ('{ "demo.at", match = { y = 20 } }', True), ('{ "demo.at.z", has = false }', True),
         ))
         self.assertEqual(self.get(s, "reads") - before, 6)                          # read when judged, once a leaf
-        self.do(s, 'c = Cond.Compile({ all = { { "demo.facing", gt = 1 }, { "demo.at.x", gt = 1 }, { "demo.at.y", gt = 1 }, '
+        self.do(s, 'c = Cond.Compile({ all = { { "demo.gauge", gt = 1 }, { "demo.at.x", gt = 1 }, { "demo.at.y", gt = 1 }, '
                    '{ "demo.n", gt = 1 } } })')
-        self.assertEqual(self.get(s, "c:Signals()"), ["demo.facing", "demo.at"])
+        self.assertEqual(self.get(s, "c:Signals()"), ["demo.gauge", "demo.at"])
         self.assertEqual(self.get(s, "c:Paths()"), ["demo.n"])
-        self.do(s, "facing = nil")
-        self.table(s, (('{ "demo.facing", has = false }', True), ('{ "demo.facing", near = 0, within = 9 }', False)))
+        self.do(s, "gauge = nil")
+        self.table(s, (('{ "demo.gauge", has = false }', True), ('{ "demo.gauge", near = 0, within = 9 }', False)))
         self.assertEqual(self.get(s, "S.seq"), seq)                                 # nothing of it is recorded
 
     # ------------------------------------------------------------------------------------------------ edge tests, views
@@ -215,7 +215,7 @@ class StateCond(unittest.TestCase):
         self.assertTrue(self.get(s, "holds({ 'demo.w.Mail.open', eq = false }, { ['demo.w.Mail.open'] = false })"))
         self.assertTrue(self.get(s, "holds({ 'demo.t.phase', eq = 'old' }, { ['demo.t'] = { phase = 'old' } })"))
         before = self.get(s, "reads")
-        self.assertTrue(self.get(s, "holds({ 'demo.facing', gt = 3 }, { ['demo.facing'] = 3.1 })"))    # a signal's sample
+        self.assertTrue(self.get(s, "holds({ 'demo.gauge', gt = 3 }, { ['demo.gauge'] = 3.1 })"))    # a signal's sample
         self.assertTrue(self.get(s, "holds({ 'demo.at.x', eq = 1 }, { ['demo.at'] = { x = 1 } })"))
         self.assertEqual(self.get(s, "reads"), before)                              # not read
 
@@ -264,7 +264,7 @@ class StateCond(unittest.TestCase):
                 ("{ 'demo.w.Mail', has = true }", "Next to it: demo.w.*.open, demo.w.*.state.*, demo.w.*.tab"),
                 ("{ 'demo.w.Mail.state', has = true }", "Next to it: demo.w.*.state.* (* stands for one segment)"),
                 ("{ 'demo.nope', eq = 1 }", "demo.nope names no cell or signal: the state branch demo has nothing there. The branch "
-                                            "has: demo.any, demo.at (a signal), demo.b, demo.facing (a signal), demo.hover, "
+                                            "has: demo.any, demo.at (a signal), demo.b, demo.gauge (a signal), demo.hover, "
                                             "demo.msg (takes notes), demo.n, demo.s, demo.t, demo.w.*.open, demo.w.*.state.*, "
                                             "demo.w.*.tab (* stands for one segment)"),
                 ("{ 'demo', has = true }", "demo is a state branch, not a cell. In it: demo.any, demo.at (a signal)"),
@@ -284,7 +284,7 @@ class StateCond(unittest.TestCase):
                 ("{ 'demo.msg', has = true }", "takes notes only"), ("{ 'demo.msg', changed = true }", "takes notes only"),
                 ("{ 'demo.msg.level', note = true }", "the cell is demo.msg, a cell that takes notes, which has no fields"),
                 ("{ 'demo.t.phase', note = true }", "a note comes to the cell (demo.t), not to a field in it"),
-                ("{ 'demo.facing', changed = true }", "demo.facing is a signal: a signal is not recorded, so changed never holds; "
+                ("{ 'demo.gauge', changed = true }", "demo.gauge is a signal: a signal is not recorded, so changed never holds; "
                                                       "test its value (near with within, gt, lt, eq)"),
                 ("{ 'demo.at.x', note = true }", "is a signal")):
             err = self.get(s, f"why({cond})")
@@ -302,19 +302,19 @@ class StateCond(unittest.TestCase):
         # these are taken: the shape cannot say what is inside a table, or in a cell of any type
         for cond in ("{ 'demo.t.phase', gt = 1 }", "{ 'demo.any', gt = 1 }", "{ 'demo.any', match = { a = 1 } }",
                      "{ 'demo.s', eq = { secret = true } }", "{ 'demo.n', note = true }", "{ 'demo.hover.path', changed = true }",
-                     "{ 'demo.w.Anything.open', has = false }", "{ path = 'demo.facing', near = 0, within = 0 }"):
+                     "{ 'demo.w.Anything.open', has = false }", "{ path = 'demo.gauge', near = 0, within = 0 }"):
             self.assertFalse(self.get(s, f"why({cond})"), cond)
 
     def test_a_compiled_condition(self):
         s = self.start()
         self.do(s, """
             src = { all = { { "demo.t.phase", eq = "done" }, { "demo.t", match = { tags = { "a" } } }, { "demo.n", gt = 1 },
-                { "demo.facing", gt = 1 } } }
+                { "demo.gauge", gt = 1 } } }
             c = Cond.Compile(src)
         """)
         self.assertTrue(self.get(s, "Cond.Compile(c) == c and Cond.Build(c) == c"))   # compiled already: itself
         self.assertEqual(self.get(s, "c:Paths()"), ["demo.t", "demo.n"])            # the cells, each once
-        self.assertEqual(self.get(s, "c:Signals()"), ["demo.facing"])
+        self.assertEqual(self.get(s, "c:Signals()"), ["demo.gauge"])
         self.assertEqual(self.get(s, "#c.leaves"), 4)
         self.assertTrue(self.get(s, "c.leaves[1].node == p:Cell('t') and c.leaves[1].rest[1] == 'phase'"))   # looked up once
         self.assertTrue(self.get(s, "c:Holds()"))
@@ -330,7 +330,7 @@ class StateCond(unittest.TestCase):
     def test_looked_up_again_when_a_provider_is_registered_anew(self):
         s = self.start()
         self.do(s, """
-            c = Cond.Compile({ any = { { "demo.s", eq = "x" }, { "demo.t.phase", eq = "new" }, { "demo.facing", gt = 2 } } })
+            c = Cond.Compile({ any = { { "demo.s", eq = "x" }, { "demo.t.phase", eq = "new" }, { "demo.gauge", gt = 2 } } })
             gone = Cond.Compile({ "demo.s", has = false })
             old = c.leaves[1].node
         """)
@@ -339,15 +339,15 @@ class StateCond(unittest.TestCase):
         self.do(s, "demo:Provide('demo', { shape = { n = 'number', ['t.phase'] = 'string' } })")
         self.assertEqual(self.get(s, "{ c:Holds(), gone:Holds() }"), [False, True])   # nothing is at demo.s: no value, no error
         self.assertTrue(self.get(s, "old.dead and c.leaves[1].node == nil and c.gen == S.gen"))
-        self.assertEqual(self.get(s, "c:Paths()"), ["demo.s", "demo.t.phase", "demo.facing"])   # what names nothing: by its path
+        self.assertEqual(self.get(s, "c:Paths()"), ["demo.s", "demo.t.phase", "demo.gauge"])   # what names nothing: by its path
         self.assertEqual(self.get(s, "#c:Signals()"), 0)
         self.do(s, "p:Set('t.phase', 'new', 'a')")
         self.assertTrue(self.get(s, "c:Holds()"))                                   # the new cell
         self.assertTrue(self.get(s, "c.leaves[2].node == p:Cell('t.phase') and c.leaves[2].rest == nil"))
-        self.do(s, "p:Set('t.phase', 'other', 'a') facing = 3 signals()")           # the signal is registered again
+        self.do(s, "p:Set('t.phase', 'other', 'a') gauge = 3 signals()")           # the signal is registered again
         self.assertTrue(self.get(s, "c:Holds()"))
-        self.assertEqual(self.get(s, "c:Signals()"), ["demo.facing"])
-        self.do(s, "facing = 1 demo:Provide('demo', { shape = SHAPE }) p:Set('s', 'x', 'a')")   # the first shape again
+        self.assertEqual(self.get(s, "c:Signals()"), ["demo.gauge"])
+        self.do(s, "gauge = 1 demo:Provide('demo', { shape = SHAPE }) p:Set('s', 'x', 'a')")   # the first shape again
         self.assertEqual(self.get(s, "{ c:Holds(), gone:Holds() }"), [True, False])
         self.assertTrue(self.get(s, "c.leaves[1].node == p:Cell('s') and c.leaves[1].node ~= old"))
         self.do(s, "demo:Provide('demo', nil)")                                     # taken back: nothing anywhere

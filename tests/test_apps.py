@@ -540,21 +540,21 @@ class Wakes(AppCase):
         addon's labels are texts of its own: the declaration saw them in one language only)"""
         s = self.start()
         s.lua.execute("""
-            local W = WuxianKit:Words { enUS = { GO = 'Walk', RUN = 'Faster' }, zhCN = { GO = '走', RUN = 'go' } }
-            WuxianKit:App('legs', { title = 'Legs', controls = { { cmd = 'go', label = W'GO' },
+            local W = WuxianKit:Words { enUS = { GO = 'Fetch', RUN = 'Sort' }, zhCN = { GO = '取信', RUN = 'go' } }
+            WuxianKit:App('clerk', { title = 'Clerk', controls = { { cmd = 'go', label = W'GO' },
                 { cmd = 'run', label = W'RUN' }, 'stop' } })""".encode())
-        self.agent(s, "kit.app.open", "{ app = 'legs' }")
-        said = lambda: self.wakes(s, "legs")[-1]["items"][-1]["cmd"]
-        for word, cmd in (("go", "go"), ("Walk", "go"), ("Faster", "run"), ("GO", "go"), ("Run", "run")):
-            self.assertIs(s.lua.eval(f"(WuxianKit:AppControl('legs', '{word}'))".encode()), True, word)
+        self.agent(s, "kit.app.open", "{ app = 'clerk' }")
+        said = lambda: self.wakes(s, "clerk")[-1]["items"][-1]["cmd"]
+        for word, cmd in (("go", "go"), ("Fetch", "go"), ("Sort", "run"), ("GO", "go"), ("Run", "run")):
+            self.assertIs(s.lua.eval(f"(WuxianKit:AppControl('clerk', '{word}'))".encode()), True, word)
             self.assertEqual(said(), cmd, word)
         s.ns.SetLanguage(b"zhCN")                                         # run's label now reads as go's cmd
-        self.assertEqual([(c[b"cmd"], s.ns.T(c[b"label"])) for c in s.ns.AppControls(b"legs").values()],
-                         [(b"go", "走".encode()), (b"run", b"go"), (b"stop", "停止".encode())])
-        for word, cmd in (("go", "go"), ("run", "run"), ("走", "go")):
-            self.assertIs(s.lua.eval(f"(WuxianKit:AppControl('legs', '{word}'))".encode()), True, word)
+        self.assertEqual([(c[b"cmd"], s.ns.T(c[b"label"])) for c in s.ns.AppControls(b"clerk").values()],
+                         [(b"go", "取信".encode()), (b"run", b"go"), (b"stop", "停止".encode())])
+        for word, cmd in (("go", "go"), ("run", "run"), ("取信", "go")):
+            self.assertIs(s.lua.eval(f"(WuxianKit:AppControl('clerk', '{word}'))".encode()), True, word)
             self.assertEqual(said(), cmd, word)
-        self.assertIs(s.lua.eval(b"(WuxianKit:AppControl('legs', 'STOP'))"), True)   # the core's word, whatever its case
+        self.assertIs(s.lua.eval(b"(WuxianKit:AppControl('clerk', 'STOP'))"), True)   # the core's word, whatever its case
         self.assertEqual(said(), "stop")
 
     def test_control_labels_in_chinese(self):
