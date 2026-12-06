@@ -1,22 +1,14 @@
 -- 界面树的商人 (the UI tree's merchant): T:Panel("MerchantFrame") - the buy-back tab's count and the last deal - and the
--- hooks that read it again. Moved out of Adapters.lua as it was (K4c step 0); the merchant's adapter (its goods, what
--- was sold) stays there. The readers it shares are T.Feed (Adapters.lua).
+-- hooks that read it again. The deal is a machine of the core, guide.deal (sm.guide.deal), written with the guide's
+-- effects helper (Effects.lua, k4c.md 3); the merchant's adapter (its goods, what was sold) stays in Adapters.lua.
+-- The readers it shares are T.Feed (Adapters.lua).
 WuxianKit:Extension("guide")                 -- (its window: run alone, as a hot reload runs it, what it hears
-local T = WuxianKit.UITree                   -- takes the place of what it heard before)
+local _, ns = ...                            -- takes the place of what it heard before)
+local T = WuxianKit.UITree
+local E = T.Effects
 local F = T.Feed
 local isS, Plain, Yes, Shown, Num = F.isS, F.Plain, F.Yes, F.Shown, F.Num
-local Again, Now, Hear = F.Again, F.Now, F.Hear
-
--- the merchant's own state: the buy-back tab's count and the last deal, a sale or a buy-back, judged from the buy-back
--- tab. A sale starts when an item in the bags is right-clicked while the merchant is open (C_Container.UseContainerItem:
--- what the slot held kept), a buy-back when one is clicked on the buy-back tab (BuybackItem); a sale is done when the
--- buy-back tab's last line changes (one more, or with twelve the oldest goes and the last is another), a buy-back when
--- that line goes (one fewer, or another in its place). A sale heard only on the buy-back tab (an item dropped on the
--- merchant) is a done one at once. A red line while dealing: failed; another deal asked for before one ends: stopped.
--- Seen in the game: the money and the tab change together 0.5-0.8 s after a sale, 0.45 s after a buy-back, with
--- MERCHANT_UPDATE; no chat line. n counts up for the session
-local deal, deals = false, 0
-local seen                                  -- the buy-back tab as last read: whether a sale came with no start heard
+local Hear = F.Hear
 
 local function BackAt(i)
 	if not (GetBuybackItemInfo and i and i > 0) then return nil end
@@ -37,52 +29,82 @@ local function Backs()
 end
 local function Moved(a, b) return a.n ~= b.n or a.id ~= b.id or a.count ~= b.count end
 
--- the deal as the buy-back tab shows it now; a sale with no start heard
-local function DealRead()
-	local now, before = Backs(), seen
-	seen = now
-	if deal and not deal.ended then
-		local gone
-		if deal.kind == "sell" then
-			-- the tab's last line moved, or the bag slot it came from no longer holds it (with twelve lines of the same
-			-- stack the tab looks the same after the sale)
-			gone = Moved(now, deal.backs)
-			if not gone and deal.bag and deal.slot and C_Container and C_Container.GetContainerItemInfo then
-				local ok, info = pcall(C_Container.GetContainerItemInfo, deal.bag, deal.slot)
-				if ok and not isS(info) then
-					gone = type(info) ~= "table" or Num(info.itemID) ~= deal.itemID or Num(info.stackCount) ~= deal.count
-				end
+-- the buy-back tab as last checked for a sale with no start heard (an item dropped on the merchant): set when the
+-- merchant shows, when a deal begins or ends and at each MERCHANT_UPDATE. Not a phase of a deal (those are the
+-- machine's): an observation kept between two events, since only a comparison with the tab before tells such a sale
+local seen
+
+-- whether the deal (m.data: what the hook knew, backs the tab then) is done by the buy-back tab now. A sale: the tab's
+-- last line moved (one more, or with twelve the oldest goes and the last is another), or the bag slot it came from no
+-- longer holds it (with twelve lines of the same stack the tab looks the same after the sale); its price then the
+-- tab's. A buy-back: its line gone (one fewer, or another in its place)
+local function Done(m)
+	local d, now = m.data, Backs()
+	if d.kind == "sell" then
+		local gone = Moved(now, d.backs)
+		if not gone and d.bag and d.slot and C_Container and C_Container.GetContainerItemInfo then
+			local ok, info = pcall(C_Container.GetContainerItemInfo, d.bag, d.slot)
+			if ok and not isS(info) then
+				gone = type(info) ~= "table" or Num(info.itemID) ~= d.itemID or Num(info.stackCount) ~= d.count
 			end
-			if gone and now.id == deal.itemID then deal.price = select(3, BackAt(now.n)) or deal.price end
-		else
-			local id, count = BackAt(deal.index)
-			gone = now.n < deal.backs.n or id ~= deal.itemID or count ~= deal.count
 		end
-		if gone then deal.phase, deal.ended = "done", true end
-	elseif before and now.id and (now.n > before.n or (now.n == before.n and Moved(now, before))) then
-		deals = deals + 1
-		deal = { n = deals, kind = "sell", itemID = now.id, count = now.count, price = select(3, BackAt(now.n)),
-			phase = "done", ended = true }
+		if gone and now.id == d.itemID then
+			local price = select(3, BackAt(now.n))
+			if price then m:Publish("price", price) end
+		end
+		return gone
 	end
+	local id, count = BackAt(d.index)
+	return now.n < d.backs.n or id ~= d.itemID or count ~= d.count
 end
 
-local function Dealing(fields, by)
-	if deal and not deal.ended then
-		DealRead()
-		if not deal.ended then deal.phase, deal.ended = "stopped", true end
-		Now(by)                                  -- its end, as its own change
-	end
-	deals = deals + 1
-	deal = fields
-	deal.n, deal.phase, deal.backs = deals, fields.kind == "sell" and "selling" or "buying", Backs()
-	seen = deal.backs
-	Again(by)
-end
+local function Look(m) if Done(m) then m:Done() end end
 
-local hookedMerchant = false
+-- guide.deal: one sale or buy-back, from the click (an item right-clicked in the bags while the merchant is open:
+-- C_Container.UseContainerItem; a line clicked on the buy-back tab: BuybackItem) until the buy-back tab shows it
+-- (done). A sale heard only on the tab begins and is done at once. A red line while dealing: failed, reason refused;
+-- another deal asked for before one ends: done when the tab shows it by now, else stopped (failed, reason preempted);
+-- the merchant closed: cancelled, forgotten. Seen in the game: the money and the tab change together 0.5-0.8 s after a
+-- sale, 0.45 s after a buy-back, with MERCHANT_UPDATE; no chat line. One machine starts in one state: a buy-back
+-- starts in selling and goes on to buying at once (the event buy, before Begin returns)
+local Deal = E.Define("deal", {
+	window = "MerchantFrame", key = "deal",
+	fields = { "kind", "bag", "slot", "index", "itemID", "count", "price" },
+	refused = { "selling", "buying" },
+	doc = "a sale to the merchant or a buy-back: pub kind (sell, buyback), bag and slot (a sale) or index (a "
+		.. "buy-back), itemID, count, price; done once the buy-back tab shows it (a sale seen only there: done as it "
+		.. "starts), failed refused on a red line (pub.reason), failed preempted when the next deal came first, "
+		.. "cancelled when the merchant closed. State selling or buying (a buy-back passes through selling at its start)",
+	preempt = function(m) if Done(m) then return "done" end return "stopped" end,
+	ended = function() seen = Backs() end,
+	initial = "selling",
+	states = {
+		selling = {
+			enter = function(m)
+				if m.data.seen then m:Done()
+				elseif m.data.kind == "buyback" then m:Post("buy") end
+			end,
+			on = { look = Look, buy = "buying" },
+		},
+		buying = { on = { look = Look } },
+	},
+})
+
+-- the hooks: made once for the UI session (a hook stays through a hot reload: made again, each click would begin two
+-- deals, the second preempting the first), they call the feed of the last load (keep.merchant)
+local function Begin(fields, by)
+	fields.backs = Backs()                              -- (m.data only: the tab before the game moves on)
+	seen = fields.backs
+	E.Begin(Deal, fields, by, true)
+end
+local keep = ns.guideKeep or {}
+ns.guideKeep = keep
+keep.merchant = { Begin = Begin, BackAt = BackAt }
+
 local function HookMerchant()
-	if hookedMerchant then return end
-	hookedMerchant = true
+	if keep.merchantHooked then return end
+	keep.merchantHooked = true
+	local function Feed() return keep.merchant end
 	if C_Container and type(C_Container.UseContainerItem) == "function" then
 		hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
 			if not Shown(MerchantFrame) or not C_Container.GetContainerItemInfo then return end
@@ -90,36 +112,38 @@ local function HookMerchant()
 			if not ok or type(info) ~= "table" or isS(info) or Yes(info.hasNoValue) then return end
 			local id, count = Num(info.itemID), Num(info.stackCount) or 1
 			local unit = id and C_Item and C_Item.GetItemInfo and Num(select(11, C_Item.GetItemInfo(id)))
-			Dealing({ kind = "sell", bag = Num(bag), slot = Num(slot), itemID = id, count = count,
+			Feed().Begin({ kind = "sell", bag = Num(bag), slot = Num(slot), itemID = id, count = count,
 				price = unit and unit * count or nil }, "UseContainerItem")
 		end)
 	end
 	if type(BuybackItem) == "function" then
 		hooksecurefunc("BuybackItem", function(index)
-			local id, count, price = BackAt(Num(index))
-			Dealing({ kind = "buyback", index = Num(index), itemID = id, count = count, price = price }, "BuybackItem")
+			local f = Feed()
+			local id, count, price = f.BackAt(Num(index))
+			f.Begin({ kind = "buyback", index = Num(index), itemID = id, count = count, price = price }, "BuybackItem")
 		end)
 	end
 end
 Hear("MERCHANT_SHOW", function() HookMerchant() seen = nil end)
-Hear("MERCHANT_UPDATE", function() end)                  -- the deal's answer: read at once (Hear)
-Hear("MERCHANT_CLOSED", function() deal, seen = false, nil end)
-T:On("message", function(item)
-	if not deal or deal.ended or type(item) ~= "table" or item.level ~= "error" then return end
-	deal.phase, deal.ended, deal.reason = "failed", true, item.text
-	Now("UI_ERROR_MESSAGE")
-end, true)                                          -- passive: read while its window is open (T.PanelOpen)
+-- the deal's answer: read at once (Hear), the read looks. With no deal under way, a tab that grew or moved since it
+-- was last checked is a sale with no start heard: one begun and done at once
+Hear("MERCHANT_UPDATE", function()
+	local now, before = Backs(), seen
+	seen = now
+	if E.Live(Deal) or not (before and now.id) then return end
+	if now.n > before.n or (now.n == before.n and Moved(now, before)) then
+		E.Begin(Deal, { kind = "sell", itemID = now.id, count = now.count, price = select(3, BackAt(now.n)),
+			seen = true }, "MERCHANT_UPDATE")
+	end
+end)
+-- (the helper's too: the deal cancelled and forgotten, heard first: defined above)
+Hear("MERCHANT_CLOSED", function() seen = nil end)
 
 T:Panel("MerchantFrame", function()
 	HookMerchant()
-	DealRead()
-	local st = { buyback = seen and seen.n > 0 and seen.n or nil }          -- none: the tab empty
-	if deal then
-		local copy = {}
-		for k, v in pairs(deal) do
-			if k ~= "backs" then copy[k] = v end
-		end
-		st.deal = copy
-	end
+	local now = Backs()
+	if seen == nil then seen = now end                  -- (the first look at the tab since the merchant showed)
+	local st = { buyback = now.n > 0 and now.n or nil }  -- none: the tab empty
+	E.Project(Deal, st, true)
 	return st
 end)
