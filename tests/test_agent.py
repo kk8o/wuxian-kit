@@ -148,7 +148,7 @@ class Agent(unittest.TestCase):
             self.assertIn(want, names())
         self.assertIn("lab", {e["id"] for e in self.call("kit.extensions")})
         watch = self.call("lab.state.watch", {"prefixes": ["demo"], "seconds": 60})
-        self.assertEqual(set(watch), {"seq", "epoch"})
+        self.assertEqual((set(watch), watch["seconds"]), ({"seq", "epoch", "seconds"}, 60))
         s.lua.execute(b"__p:Set('n', 7, 'x') __p:Set('w.MailFrame.open', true, 'MAIL_SHOW')")
         s.run(4)
         self.assertEqual(self.call("lab.state.get", {"path": "demo.w.MailFrame.open"})["value"], True)

@@ -12,13 +12,21 @@
 --                              true, seq the last one's: the caller reads on from it. A record's value (to, note)
 --                              that alone is more than Out.BYTES goes as { cut = true, bytes } (Out.Cut), as does
 --                              lab.state.get's value: one page always holds one record
---   lab.state.watch (See)      { prefixes, seconds?, who? } -> { seq, epoch }: the caller's lease on each prefix,
---                              taken or renewed (120 s, at most 600; 0 gives it back): the branch is recorded, and its
---                              records go out as the event kit.state. The caller is the call's source (opts.source)
+--   lab.state.watch (See)      { prefixes, seconds?, who? } -> { seq, epoch, seconds }: the caller's lease on each
+--                              prefix, taken or renewed (120 s, at most 12 hours; 0 gives it back): the branch is
+--                              recorded, and its records go out as the event kit.state. seconds: what was granted (0
+--                              when given back). The caller is the call's source (opts.source)
 --                              and the name it gives itself (who): every call that comes through WoWBridge has the
 --                              source "agent" and nothing else to tell one reader from another, so readers that
 --                              share the game each pass a who of their own, and one that gives its lease back
---                              leaves the others' alone (Out.Who: "out:agent:<who>"; no who: "out:agent", shared)
+--                              leaves the others' alone (Out.Who: "out:agent:<who>"; no who: "out:agent", shared).
+--                              The last call of a who decides: its seconds from now, fewer too. A long lease outlives
+--                              its reader, so (Out.Check): past its first SURE seconds from a call a watch keeps its
+--                              branch recorded only while someone hears kit.state (given back to the tree after QUIET
+--                              seconds unheard, taken again when heard: a reader reads lost and reads anew); with a
+--                              WoWBridge that cannot say who listens the lease itself sends, and a watch is at most
+--                              BLIND seconds. At most WATCHES at once: one more lets go one nobody hears, else the
+--                              oldest call's. A reload ends them all (epoch: the reader reads anew)
 --   lab.state.wait (See)       { until, timeout?, since?, fail?, who? } -> a wait on a condition (Cond.lua; S:Wait).
 --                              Ended as it is asked: { ok, seq, rec?, timeout?, lost? }. Else { wait, seq, epoch }
 --                              (epoch: the UI session, as the event's: wait ids start again at a reload), and its
@@ -65,13 +73,20 @@ local W = Kit:Words {
 local Out = {
 	LIMIT = 6000,                -- an event's bytes on the wire; more goes as { more = true }
 	ITEMS = 256,                 -- records gathered for one event; more goes as { more = true }
-	SECONDS = 120, MOST = 600,   -- a watch's seconds: when not given, at most
+	SECONDS = 120, MOST = 43200, -- a watch's seconds: when not given, at most
+	BLIND = 600,                 -- at most, with a WoWBridge that cannot say who listens (the lease itself sends then)
+	SURE = 600,                  -- the seconds from a call that a watch records, heard or not
+	QUIET = 60,                  -- past them, kit.state unheard this long: the watch stops recording till it is heard
+	CHECK = 15,                  -- how often that is asked, while a watch is longer than SURE
+	WATCHES = 256,               -- watches at once (who|prefix)
 	PREFIXES = 16,               -- prefixes in one call
 	COPY = 16,                   -- levels of tables copied of a value handed out
 	BYTES = ns.ANSWER_BYTES,     -- a value handed out that alone is more on the wire goes as { cut = true, bytes }
 	WHO = 40,                    -- bytes of the name a caller gives itself
 	PASSIVE = { passive = true },
-	watches = {},                -- who|prefix -> { key, prefix, lease (its token), timer }: the leases taken here
+	watches = {}, count = 0,     -- who|prefix -> { key, prefix, who, lease (its token; nil: not recording), timer, at
+	                             -- (Clock:Now() of its last call), long (more than SURE seconds) }: the leases taken here
+	heard = 0,                   -- Clock:Now() when kit.state was last heard (Out.Check), or a watch came
 	subs = {},                   -- prefix -> { n, token }: one passive subscription for each watched prefix
 	items = {}, n = 0, last = 0, -- the records of this frame; the seq of the last one taken
 }
@@ -167,7 +182,8 @@ function Out.Hear(rec)
 end
 
 -- whether the watched records go out by the leases alone: with a WoWBridge that says who listens (Kit:Carries) its
--- Listening decides, and a lease that outlived its reader sends nothing; with one that cannot, or none, the lease does
+-- Listening decides, and a lease that outlived its reader sends nothing (and past SURE records nothing: Out.Check);
+-- with one that cannot, or none, the lease does (and is at most BLIND seconds)
 function Out.Heard()
 	return next(Out.watches) ~= nil and not Kit:Carries()
 end
@@ -204,40 +220,95 @@ function Out.Sub(prefix, on)
 	end
 end
 
+-- a watch ends (its time is up, it is given back or let go): its lease with it (a token already gone is nothing)
 function Out.Unwatch(w)
 	if Out.watches[w.key] ~= w then return end
 	Out.watches[w.key] = nil
+	Out.count = Out.count - 1
 	w.timer:Cancel()
+	if w.lease then S:Off(w.lease) end
 	Out.Sub(w.prefix, false)
+	Out.Checking()
 end
 
--- the watch's time is up: gone with its lease (the lease's timer is set first and for the same moment, so it has run)
-function Out.Expired(w)
-	local left = S:Left(w.lease)
-	if left then
-		w.timer:Restart(left)
-	else
-		Out.Unwatch(w)
+-- whether the watch's branch is recorded for it (on) or not: its lease taken again for the time it has left, or given
+-- back to the tree (the watch stays, and its passive subscription: heard again, it records again)
+function Out.Record(w, on)
+	local recording = w.lease ~= nil and S:Left(w.lease) ~= nil
+	if on and not recording then
+		local left = w.timer:Left()
+		w.lease = nil
+		if left and left > 0 then
+			local _, lease = S:Lease(w.prefix, left, w.who)
+			w.lease = lease
+		end
+	elseif not on and w.lease then
+		S:Off(w.lease)
+		w.lease = nil
 	end
 end
 
--- who watches prefix for seconds from now (0: no longer)
+-- the check runs while a watch is longer than SURE: is kit.state heard (a listener on the bus, 无限工坊's Listening)?
+-- A watch past its SURE seconds records while it was heard within QUIET seconds
+function Out.Checking()
+	local long = false
+	for _, w in pairs(Out.watches) do
+		if w.long then long = true break end
+	end
+	if long and not Out.checker then
+		Out.checker = Clock:Every(Out.CHECK, Out.Check)
+	elseif not long and Out.checker then
+		Out.checker:Cancel()
+		Out.checker = nil
+	end
+end
+
+function Out.Check()
+	local now = Clock:Now()
+	if Kit:Wants("kit.state") then Out.heard = now end
+	local heard = now - Out.heard < Out.QUIET
+	for _, w in pairs(Out.watches) do
+		if w.long and now - w.at >= Out.SURE then Out.Record(w, heard) end
+	end
+end
+
+-- room for one more watch: the one that does not record (nobody heard it), else the one whose last call is oldest, goes
+function Out.Room()
+	if Out.count < Out.WATCHES then return end
+	local pick
+	for _, w in pairs(Out.watches) do
+		if not pick or ((w.lease == nil) == (pick.lease == nil) and w.at < pick.at) or (w.lease == nil and pick.lease ~= nil) then
+			pick = w
+		end
+	end
+	ns.Log(("state: %d watches: let go of %s"):format(Out.WATCHES, pick.key), "state")
+	Out.Unwatch(pick)
+end
+
+-- who watches prefix for seconds from now (0: no longer). The last call decides: seconds from now, fewer too
 function Out.Watch(prefix, seconds, who)
-	local _, lease = S:Lease(prefix, seconds, who)
 	local key = who .. "|" .. prefix                       -- (one watch for a caller and a prefix, as the lease)
 	local w = Out.watches[key]
 	if seconds <= 0 then
 		if w then Out.Unwatch(w) end
 		return
 	end
+	local now = Clock:Now()
+	Out.heard = now                                        -- (a call: its reader is there)
+	if not w then Out.Room() end
+	local _, lease = S:Lease(prefix, seconds, who)
 	if w then
+		w.lease, w.at = lease, now
 		w.timer:Restart(seconds)
-		return
+	else
+		w = { key = key, prefix = prefix, who = who, lease = lease, at = now }
+		Out.watches[key] = w
+		Out.count = Out.count + 1
+		w.timer = Clock:After(seconds, function() Out.Unwatch(w) end)
+		Out.Sub(prefix, true)
 	end
-	w = { key = key, prefix = prefix, lease = lease }
-	Out.watches[key] = w
-	w.timer = Clock:After(seconds, function() Out.Expired(w) end)
-	Out.Sub(prefix, true)
+	w.long = seconds > Out.SURE
+	Out.Checking()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -322,20 +393,26 @@ function Out.Start(host)
 		end })
 
 	lab:See("state.watch", { title = W"WATCH", args = { prefixes = "table", seconds = "number?", who = "string?" },
-		doc = "keeps the branches at `prefixes` (a list of path prefixes, at most 16) recorded for `seconds` (120, at most "
-			.. "600; 0: no longer) from now, for this caller; calling again renews it. While it lasts lab.state.changes has "
-			.. "every record of them, and each frame's records go out as the event kit.state. who: a name of your own "
-			.. "(letters, digits, _ . : -); give one, the same each time, when other readers may watch the same game: the "
-			.. "lease is yours alone then, and giving it back (seconds = 0) leaves theirs. Answers {seq, epoch}: read "
-			.. "lab.state.get, then lab.state.changes from that seq",
+		doc = ("keeps the branches at `prefixes` (a list of path prefixes, at most 16) recorded for `seconds` (%d, at most "
+			.. "%d, 12 hours; 0: no longer) from now, for this caller; calling again renews it (your last call decides, "
+			.. "fewer seconds too). While it lasts lab.state.changes has every record of them, and each frame's records go "
+			.. "out as the event kit.state. Past %d seconds from your last call they stay recorded only while kit.state is "
+			.. "heard (you subscribed to it): a lease that nobody hears for %d seconds stops recording until it is heard "
+			.. "again (lab.state.changes then says lost: read lab.state.get again); a reader that only reads changes renews "
+			.. "within %d seconds. With an older WoWBridge (one that cannot say who listens) a lease is at most %d seconds. "
+			.. "who: a name of your own (letters, digits, _ . : -); give one, the same each time, when other readers may "
+			.. "watch the same game: the lease is yours alone then, and giving it back (seconds = 0) leaves theirs. Answers "
+			.. "{seq, epoch, seconds (what was granted; 0: given back)}: read lab.state.get, then lab.state.changes from that "
+			.. "seq; renew before seconds run out. A UI reload ends every lease (another epoch)"):format(Out.SECONDS,
+			Out.MOST, Out.SURE, Out.QUIET, Out.SURE, Out.BLIND),
 		run = function(_, a, opts)
 			local prefixes = Out.List(a.prefixes, "prefixes")
 			local seconds = a.seconds == nil and Out.SECONDS or a.seconds
 			if not ns.Finite(seconds) then error("seconds is a number (0: no longer)", 0) end
-			seconds = math.max(0, math.min(seconds, Out.MOST))
+			seconds = math.max(0, math.min(seconds, Kit:Carries() and Out.MOST or Out.BLIND))
 			local who = Out.Who(opts, a.who)
 			for _, prefix in ipairs(prefixes) do Out.Watch(prefix, seconds, who) end
-			return { seq = S:Told(), epoch = S.epoch }
+			return { seq = S:Told(), epoch = S.epoch, seconds = seconds }
 		end })
 
 	lab:See("state.wait", { title = W"WAIT",

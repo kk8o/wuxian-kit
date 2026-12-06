@@ -1614,7 +1614,7 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 |---|---|---|
 | `lab.state.get` | 读取 | `{ path }` → `{ value, seq }`，格没有值时 `{ none = true, seq }`；`{ prefix, depth? }` → `{ tree, seq }`（`prefix = ""` 是整棵树）。值是拷贝；`path` 读到的值单独超过约 192 KB（`ns.ANSWER_BYTES`，按 WoWBridge 的写法用 `ns.WireSize` 量）时答 `{ cut = true, bytes }`，用更长的路径读进去 |
 | `lab.state.changes` | 读取 | `{ since?, prefixes?, epoch?, limit? }` → `{ seq, epoch, items, lost?, reset?, more? }`。`epoch` 给了且不是现在的，从 0 读并带 `reset`。它自己不续租。`limit` 条数 1–1,000，另按约 192 KB 截住：`more = true` 时 `seq` 是最后一条的，拿它当 `since` 续读，不丢不重。一条记录的值（`to`、`note`）单独超过约 192 KB 时换成 `{ cut = true, bytes }`（`Out.Cut`），按换过的大小分页，所以一页至少放得下一条，读者不会卡在同一个 `since` 上；来源 `state` 的条目同样处理 |
-| `lab.state.watch` | 读取 | `{ prefixes, seconds?, who? }` → `{ seq, epoch }`：给调用者取或续外部租约（默认 120 秒，最多 600，0 是退租）。租约期间这一枝在录，记录进事件 `kit.state`。经 WoWBridge 来的调用分不出是谁，几个读者同时在读时各自给一个固定的 `who`，租约就各是各的 |
+| `lab.state.watch` | 读取 | `{ prefixes, seconds?, who? }` → `{ seq, epoch, seconds }`：给调用者取或续外部租约（默认 120 秒，最多 43,200 即 12 小时，0 是退租）。答的 `seconds` 是实际批给的秒数（裁到上限后的；退租答 0），只认 `seq`、`epoch` 的旧调用方照常工作。租约期间这一枝在录，记录进事件 `kit.state`。经 WoWBridge 来的调用分不出是谁，几个读者同时在读时各自给一个固定的 `who`，租约就各是各的；同一个 `who` 再调，以最后一次为准（从现在起算，可以比原来短）。长租约的规矩见下面「长租约」 |
 | `lab.state.wait` | 读取 | `{ until, timeout?, since?, fail?, who? }`：当场结束答 `{ ok, seq, rec?, timeout?, lost? }`；否则答 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited`（`wait` 与 `epoch` 都对得上才是这一次的：等待编号重载后重数）。`timeout` 默认 10 秒，最多 120。条件不合格是这个能力的报错，文字即条件校验的原话 |
 
 | 能力（模块 `sm`） | 类 | 参数 → 答 |
@@ -1635,6 +1635,13 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 | 来源 `state` | 应用 `hear` 写 `state:<路径前缀>`（`state:sm.act.drive`、`state:ui.window.MailFrame`），前缀下每条记录是一个条目：记录的拷贝，字段直接在条目上（`path`、`seq`、`t`、`by`、`to` / `gone` / `note`…），另加 `epoch` 和 `prev`（这个听条目上发的前一条记录的序号，第一条是 0）。应用在跑，这一枝就在录；重发的条目和第一次的一样 |
 
 推送只当提醒：读者要准，就拿 `since` 读 `lab.state.changes`，或看条目的 `prev` 接不接得上。
+
+**长租约**（0.10.5 起）：上限从 600 秒提到 12 小时，是给订阅了 `kit.state` 的镜像（无限工坊 SDK 的 Mirror）用的：每次续约都要往游戏发一条消息、占一格信箱，一局只有 4,096 格。租约长了，读者走了它还在，所以：
+
+- 外送：WoWBridge 能说出谁在听（`Kit:Carries()`）时由 `Listening` 决定，读者走了就不发。说不出时租约本身就是外送的依据，长租约等于读者走了还发 12 小时，所以这时最多仍是 600 秒（`Out.BLIND`），答复的 `seconds` 照实说。
+- 在录：每次调用后的头 600 秒（`Out.SURE`）不论有没有人听都录，只读 `lab.state.changes` 的读者照旧在 600 秒内续约。超过 600 秒的租约另有检查（`Out.Check`，每 15 秒，只在有这样的租约时跑）：`kit.state` 连续 60 秒（`Out.QUIET`）没人听（总线上点名的监听者、WoWBridge 的 `Listening`），这份租约把这一枝交还给树、不再录；又有人听时按剩下的时间重新取租约。中间的变化读者读 `lab.state.changes` 时算进 `lost`，重读 `lab.state.get` 即可。再调一次 `lab.state.watch` 也会重新开始这 600 秒。
+- 记录与内存：记录在共用的环里（1,000 条），租约长短不增加内存；没人听时停录，也不把别人要的记录挤出环。租约本身最多 256 份（`Out.WATCHES`，按 `who` 与前缀算）：再来一份时先放掉不在录的（没人听的），没有就放掉最后一次调用最早的，记一行核心日志。读者每次用同一个 `who`，重启后的调用就是续它原来那份，不会越积越多。
+- 界面重载：租约都随 Lua 一起没了，`epoch` 换了，调用方照 `epoch` 重新整读、重新 `watch`。
 
 ### `ui` 这一枝
 

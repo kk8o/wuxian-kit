@@ -99,7 +99,7 @@ class StateOut(unittest.TestCase):
         self.assertEqual((first["items"], first["lost"]), ({}, 1))
         seq = self.get(s, "S.seq")
         answer = self.get(s, "call('lab.state.watch', { prefixes = { 'demo' } }, { source = 'agent' })")
-        self.assertEqual(answer, {"seq": seq, "epoch": self.get(s, "S.epoch")})
+        self.assertEqual(answer, {"seq": seq, "epoch": self.get(s, "S.epoch"), "seconds": 120})
         self.assertEqual(self.get(s, "S.leases['out:agent|demo'].who"), "out:agent")
         self.assertEqual(self.get(s, "S.leases['out:agent|demo'].timer:Left()"), 120)
         self.do(s, "p:Set('n', 2, 'x') p:Patch({ ['w.MailFrame.open'] = true, s = 'hi' }, 'MAIL_SHOW') "
@@ -145,9 +145,11 @@ class StateOut(unittest.TestCase):
         self.assertEqual(self.get(s, "{ Clock:Count(), #S.subs, #S.wants }"), idle)             # all of it gone
         self.assertEqual((self.get(s, "Out.watches"), self.get(s, "Out.subs"), self.get(s, "S.leases")), ({}, {}, {}))
         self.assertFalse(self.get(s, "p:Cell('n'):Wanted()"))
-        # two callers on one prefix: one subscription; 0 seconds gives a lease back; at most 600
+        # two callers on one prefix: one subscription; 0 seconds gives a lease back; with no WoWBridge that says who
+        # listens (the lease itself sends) at most 600
         self.do(s, "call('lab.state.watch', { prefixes = { 'demo' } }, { source = 'agent' }) "
-                   "call('lab.state.watch', { prefixes = { 'demo' }, seconds = 9999 }, { source = 'addon:x' })")
+                   "__got = call('lab.state.watch', { prefixes = { 'demo' }, seconds = 9999 }, { source = 'addon:x' })")
+        self.assertEqual(self.get(s, "__got.seconds"), 600)
         self.assertEqual(self.get(s, "{ Out.subs.demo.n, #S.subs - " + str(idle[1]) + " }"), [2, 1])
         self.assertEqual(self.get(s, "S.leases['out:addon:x|demo'].timer:Left()"), 600)
         self.do(s, "call('lab.state.watch', { prefixes = { 'demo' }, seconds = 0 }, { source = 'agent' })")
@@ -181,6 +183,97 @@ class StateOut(unittest.TestCase):
             self.assertIn("who is a name of your own: letters, digits, _ . : -, at most 40 bytes",
                           self.get(s, f"fails(call, 'lab.state.watch', {{ prefixes = {{ 'demo' }}, who = {who} }})"), who)
         self.assertIn("who is a string", self.get(s, "fails(call, 'lab.state.watch', { prefixes = { 'demo' }, who = 5 })"))
+
+    def test_a_long_lease_and_what_was_granted(self):
+        """with a WoWBridge that says who listens a lease is up to 12 hours; the answer says the seconds granted (cut
+        to the most, 0 when given back); a who's last call decides, fewer seconds too"""
+        s = self.start(listen=False, saved={"WoWBridge": CARRIER})
+        idle = self.get(s, "{ Clock:Count(), #S.subs, #S.wants }")
+        watch = "call('lab.state.watch', {{ prefixes = {{ 'demo' }}, who = 'mirror'{} }}, {{ source = 'agent' }})"
+        key = "S.leases['out:agent:mirror|demo']"
+        for args, granted in ((", seconds = 43200", 43200), (", seconds = 99999", 43200), ("", 120),
+                              (", seconds = 1800.5", 1800.5)):
+            got = self.get(s, watch.format(args))
+            self.assertEqual((got["seconds"], set(got)), (granted, {"seq", "epoch", "seconds"}), args)
+            self.assertEqual(self.get(s, key + ".timer:Left()"), granted, args)
+        self.assertEqual(self.get(s, "Out.count"), 1)                                      # the same one, renewed
+        self.do(s, "__long = Out.checker ~= nil")
+        self.assertTrue(self.get(s, "__long"))                                              # longer than SURE: checked
+        self.assertEqual(self.get(s, watch.format(", seconds = 60"))["seconds"], 60)       # fewer: the last call decides
+        self.assertEqual((self.get(s, key + ".timer:Left()"), self.get(s, "Out.checker == nil")), (60, True))
+        for args in (", seconds = 0", ", seconds = -5"):
+            got = self.get(s, watch.format(args))
+            self.assertEqual(got["seconds"], 0, args)                                       # given back
+        self.assertEqual((self.get(s, "Out.watches"), self.get(s, "S.leases"), self.get(s, "Out.count")), ({}, {}, 0))
+        self.assertEqual(self.get(s, "{ Clock:Count(), #S.subs, #S.wants }"), idle)
+
+    def test_a_long_lease_nobody_hears_stops_recording(self):
+        """past its first 600 s a long lease records only while kit.state is heard (WoWBridge's Listening): unheard
+        for a minute it gives the branch back (a reader reads lost), heard again it records and sends again; a call
+        renews the 600 s; at its end all of it goes"""
+        s = self.start(listen=False, saved={"WoWBridge": CARRIER})
+        idle = self.get(s, "{ Clock:Count(), #S.subs, #S.wants }")
+        sent = lambda: [[r["to"] for r in e["data"]["items"]] for e in self.get(s, "__sent") or [] if e["topic"] == "kit.state"]
+        self.do(s, "__listening['kit.state'] = true __sent = {}")
+        self.do(s, "call('lab.state.watch', { prefixes = { 'demo' }, seconds = 43200, who = 'mirror' }, { source = 'agent' })")
+        s.run(3 * 3600, dt=60)                                                         # heard all along: recorded
+        self.do(s, "p:Set('n', 1, 'x')")
+        s.run(0.05)
+        self.assertEqual((self.get(s, "p:Cell('n'):Wanted()"), sent()), (True, [[1]]))
+        # the reader goes: nothing goes out at once (Listening), and a minute later nothing is recorded either
+        self.do(s, "__listening['kit.state'] = nil __sent = {}")
+        seq = self.get(s, "S.seq")
+        s.run(90, dt=5)
+        self.assertFalse(self.get(s, "p:Cell('n'):Wanted()"))
+        self.assertEqual((sorted(self.get(s, "Out.watches")), self.get(s, "S.leases")), (["out:agent:mirror|demo"], {}))
+        self.do(s, "p:Set('n', 2, 'x')")
+        s.run(0.05)
+        got = self.get(s, f"call('lab.state.changes', {{ since = {seq}, prefixes = {{ 'demo' }} }})")
+        self.assertEqual((got["items"], got["lost"], sent()), ({}, 1, []))
+        # heard again: recorded and sent again, the lease for the time the watch has left
+        self.do(s, "__listening['kit.state'] = true")
+        s.run(15, dt=5)
+        self.assertTrue(self.get(s, "p:Cell('n'):Wanted()"))
+        left = self.get(s, "S.leases['out:agent:mirror|demo'].timer:Left()")
+        self.assertAlmostEqual(left, self.get(s, "Out.watches['out:agent:mirror|demo'].timer:Left()"), places=3)
+        self.assertLess(left, 43200 - 3 * 3600)
+        self.do(s, "p:Set('n', 3, 'x')")
+        s.run(0.05)
+        self.assertEqual(sent(), [[3]])
+        # a call renews the 600 s: recorded unheard till they are over
+        self.do(s, "__listening['kit.state'] = nil "
+                   "call('lab.state.watch', { prefixes = { 'demo' }, seconds = 43200, who = 'mirror' }, { source = 'agent' })")
+        s.run(590, dt=5)
+        self.assertTrue(self.get(s, "p:Cell('n'):Wanted()"))
+        s.run(30, dt=5)
+        self.assertFalse(self.get(s, "p:Cell('n'):Wanted()"))
+        # a lease of 600 s or fewer is not checked: recorded unheard till its end (a reader that reads changes only)
+        self.do(s, "call('lab.state.watch', { prefixes = { 'other' }, seconds = 600, who = 'poll' }, { source = 'agent' })")
+        s.run(595, dt=5)
+        self.assertTrue(self.get(s, "q:Cell('n'):Wanted()"))
+        s.run(10, dt=5)
+        self.assertEqual(sorted(self.get(s, "Out.watches")), ["out:agent:mirror|demo"])
+        s.run(43200, dt=300)                                                           # the long one's end: all gone
+        self.assertEqual((self.get(s, "Out.watches"), self.get(s, "S.leases"), self.get(s, "Out.checker == nil")),
+                         ({}, {}, True))
+        self.assertEqual(self.get(s, "{ Clock:Count(), #S.subs, #S.wants }"), idle)
+
+    def test_watches_at_most(self):
+        """at most WATCHES at once: one more lets go one that does not record (nobody heard it), else the oldest call's"""
+        s = self.start(listen=False, saved={"WoWBridge": CARRIER})
+        self.do(s, "Out.WATCHES = 3")
+        watch = "call('lab.state.watch', {{ prefixes = {{ 'demo' }}, seconds = 3600, who = '{}' }}, {{ source = 'agent' }})"
+        for who in ("a", "b", "c"):
+            self.do(s, watch.format(who))
+            s.run(1)
+        self.do(s, watch.format("a"))                                                  # renewed: a's call is newest now
+        self.do(s, watch.format("d"))
+        self.assertEqual(sorted(self.get(s, "Out.watches")), ["out:agent:a|demo", "out:agent:c|demo", "out:agent:d|demo"])
+        self.do(s, "Out.Record(Out.watches['out:agent:d|demo'], false)")             # (as nobody heard it)
+        self.do(s, watch.format("e"))
+        self.assertEqual(sorted(self.get(s, "Out.watches")), ["out:agent:a|demo", "out:agent:c|demo", "out:agent:e|demo"])
+        self.assertEqual((self.get(s, "Out.count"), self.get(s, "Out.subs.demo.n"), len(self.get(s, "S.leases"))), (3, 3, 3))
+        self.assertIn("let go of out:agent:b|demo", "\n".join(l["text"] for l in self.get(s, "NS.LogLines('state')") or []))
 
     # ------------------------------------------------------------------------------------------------ lab.state.wait
 
