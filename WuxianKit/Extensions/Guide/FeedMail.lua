@@ -1,21 +1,14 @@
 -- 界面树的信箱 (the UI tree's mailbox): T:Panel("MailFrame") - the inbox, the letter open, the last take - and the
--- hooks that read it again. Moved out of Adapters.lua as it was (K4c step 0); the mailbox's adapter (an inbox line, an
--- attachment) stays there. The readers it shares are T.Feed (Adapters.lua).
+-- hooks that read it again. The take is a machine of the core, guide.take (sm.guide.take), written with the guide's
+-- effects helper (Effects.lua, k4c.md 3); the mailbox's adapter (an inbox line, an attachment) stays in Adapters.lua.
+-- The readers it shares are T.Feed (Adapters.lua).
 WuxianKit:Extension("guide")                 -- (its window: run alone, as a hot reload runs it, what it hears
-local T = WuxianKit.UITree                   -- takes the place of what it heard before)
+local _, ns = ...                            -- takes the place of what it heard before)
+local T = WuxianKit.UITree
+local E = T.Effects
 local F = T.Feed
 local Plain, Shown, Num = F.Plain, F.Shown, F.Num
-local Again, Now, Hear = F.Again, F.Now, F.Hear
-
--- the mailbox's own state: the inbox (how many letters, the page), the letter open, and the last take. A take starts
--- when the game is asked for it (an attachment clicked: TakeInboxItem; the money: TakeInboxMoney; a letter
--- shift-clicked in the inbox: AutoLootMailItem; for a letter with COD after its popup's yes) and is done when the mail
--- shows it gone: that slot empty or holding something else, the money 0, the letter emptied, or the inbox a letter
--- shorter (a letter emptied of all is deleted, and the next ones move up: its number then names another). A red line
--- while taking: failed; another asked for before it ends: done and partial when some of it went, else stopped. Seen in
--- the game: the slot empties 0.4 s after the click, a letter's last item closes it and 0.4 s later the inbox is one
--- shorter. n counts up for the session
-local take, takes = false, 0
+local Hear = F.Hear
 
 local function Inbox()
 	if type(GetInboxNumItems) ~= "function" then return nil end
@@ -37,90 +30,95 @@ local function Header(mail)
 	return Num(money) or 0, Num(cod) or 0, Num(items) or 0
 end
 
--- the take as the mail shows it now: done once it is gone
-local function TakeRead()
-	if not take or take.ended then return end
+-- whether the take (m.data: what the hook knew) is gone from the mail now: that slot empty or holding something else,
+-- the money 0, the letter emptied, or the inbox a letter shorter (a letter emptied of all is deleted, and the next ones
+-- move up: its number then names another)
+local function Gone(d)
 	local inbox = Inbox()
-	local gone = inbox and take.inbox and inbox < take.inbox
-	if not gone then
-		local money, _, items = Header(take.mail)
-		if take.slot then
-			local id, count = Attached(take.mail, take.slot)
-			gone = id ~= take.itemID or count ~= take.count
-		elseif take.whole then
-			gone = money == nil or (money == 0 and items == 0)
-		else
-			gone = money == nil or money == 0
-		end
+	if inbox and d.inbox and inbox < d.inbox then return true end
+	local money, _, items = Header(d.mail)
+	if d.slot then
+		local id, count = Attached(d.mail, d.slot)
+		return id ~= d.itemID or count ~= d.count
+	elseif d.whole then
+		return money == nil or (money == 0 and items == 0)
 	end
-	if gone then take.phase, take.ended = "done", true end
+	return money == nil or money == 0
 end
 
--- a take asked for while the last is still taking (seen in the game: a letter shift-clicked twice, the first stopped
--- after one item): the last ends first, as its own change (done when the mail shows it gone by now). Something of it
--- gone from the letter: done, partial; nothing: stopped
-local function Taking(fields, by)
-	if take and not take.ended then
-		TakeRead()
-		if not take.ended then
-			local money, _, items = Header(take.mail)
-			local some = take.whole and ((items or 0) < (take.attachments or 0) or (money or 0) < (take.money or 0))
-			take.phase, take.ended, take.partial = some and "done" or "stopped", true, some or nil
-		end
-		Now(by)
-	end
-	takes = takes + 1
-	take = fields
-	take.n, take.phase, take.inbox = takes, "taking", Inbox()
-	Again(by)
-end
+-- guide.take: one take, from the game asked for it (an attachment clicked: TakeInboxItem; the money: TakeInboxMoney; a
+-- letter shift-clicked in the inbox: AutoLootMailItem; for a letter with COD after its popup's yes) until the mail
+-- shows it gone (done). A red line while taking: failed, reason refused. Another asked for before it ends (seen in the
+-- game: a letter shift-clicked twice, the first stopped after one item): done when it is gone by now; some of a whole
+-- letter gone: done, partial; nothing: stopped (failed, reason preempted). The mailbox closed: cancelled, forgotten.
+-- Seen in the game: the slot empties 0.4 s after the click, a letter's last item closes it and 0.4 s later the inbox
+-- is one shorter. Every read of the window looks (E.Project with look: the letter hiding is what tells it, often)
+local Take = E.Define("take", {
+	window = "MailFrame", key = "take",
+	fields = { "mail", "slot", "itemID", "count", "money", "whole", "attachments" },
+	refused = { "taking" },
+	doc = "a take from the mailbox (an attachment, the money, a whole letter shift-clicked): pub mail, slot, itemID, "
+		.. "count, money, whole, attachments as the hook saw them; done once the mail shows it gone (result.partial: a "
+		.. "whole letter stopped part way by the next take), failed refused on a red line (pub.reason), failed "
+		.. "preempted when the next take came first, cancelled when the mailbox closed",
+	preempt = function(m)
+		local d = m.data
+		if Gone(d) then return "done" end
+		local money, _, items = Header(d.mail)
+		if d.whole and ((items or 0) < (d.attachments or 0) or (money or 0) < (d.money or 0)) then return "partial" end
+		return "stopped"
+	end,
+	initial = "taking",
+	states = {
+		taking = { on = { look = function(m) if Gone(m.data) then m:Done() end end } },
+	},
+})
 
-local function TakeState()
-	if not take then return nil end
-	local copy = {}
-	for k, v in pairs(take) do
-		if k ~= "inbox" then copy[k] = v end
-	end
-	return copy
+-- the hooks: made once for the UI session (a hook stays through a hot reload: made again, each click would begin two
+-- takes, the second preempting the first), they call the feed of the last load (keep.mail)
+local function Begin(fields, by)
+	fields.inbox = Inbox()                              -- (m.data only: the inbox before the game moves on)
+	E.Begin(Take, fields, by, true)
 end
+local keep = ns.guideKeep or {}
+ns.guideKeep = keep
+keep.mail = { Begin = Begin, Attached = Attached, Header = Header, Again = F.Again }
 
-local hookedMail = false
 local function HookMail()
-	if hookedMail then return end
-	hookedMail = true
+	if keep.mailHooked then return end
+	keep.mailHooked = true
+	local function Feed() return keep.mail end
 	if type(TakeInboxItem) == "function" then
 		hooksecurefunc("TakeInboxItem", function(mail, slot)
-			local id, count = Attached(mail, slot)
-			Taking({ mail = Num(mail), slot = Num(slot), itemID = id, count = count }, "TakeInboxItem")
+			local f = Feed()
+			local id, count = f.Attached(mail, slot)
+			f.Begin({ mail = Num(mail), slot = Num(slot), itemID = id, count = count }, "TakeInboxItem")
 		end)
 	end
 	if type(TakeInboxMoney) == "function" then
 		hooksecurefunc("TakeInboxMoney", function(mail)
-			local money = Header(mail)
-			Taking({ mail = Num(mail), money = money }, "TakeInboxMoney")
+			local f = Feed()
+			f.Begin({ mail = Num(mail), money = (f.Header(mail)) }, "TakeInboxMoney")
 		end)
 	end
 	if type(AutoLootMailItem) == "function" then
 		hooksecurefunc("AutoLootMailItem", function(mail)
-			local money, _, items = Header(mail)
-			Taking({ mail = Num(mail), whole = true, attachments = items, money = money }, "AutoLootMailItem")
+			local f = Feed()
+			local money, _, items = f.Header(mail)
+			f.Begin({ mail = Num(mail), whole = true, attachments = items, money = money }, "AutoLootMailItem")
 		end)
 	end
 	-- the letter open drawn again (its attachments, its money): read on the next frame
 	if OpenMailFrame and type(OpenMailFrame.Update) == "function" then
-		hooksecurefunc(OpenMailFrame, "Update", function() Again("OpenMailFrame:Update") end)
+		hooksecurefunc(OpenMailFrame, "Update", function() Feed().Again("OpenMailFrame:Update") end)
 	end
 end
 Hear("MAIL_SHOW", function() HookMail() end)
--- the server's answer (MAIL_SUCCESS) and the inbox drawn again: read at once (Hear)
+-- the server's answer (MAIL_SUCCESS) and the inbox drawn again: read at once (Hear), the read looks. MAIL_CLOSED is
+-- the helper's too (the take cancelled and forgotten, heard first: defined above)
 Hear("MAIL_SUCCESS", function() end)
 Hear("MAIL_INBOX_UPDATE", function() end)
-Hear("MAIL_CLOSED", function() take = false end)
-T:On("message", function(item)
-	if not take or take.ended or type(item) ~= "table" or item.level ~= "error" then return end
-	take.phase, take.ended, take.reason = "failed", true, item.text
-	Now("UI_ERROR_MESSAGE")
-end, true)                                          -- passive: read while its window is open (T.PanelOpen)
+Hear("MAIL_CLOSED", function() end)
 
 T:Panel("MailFrame", function()
 	HookMail()
@@ -134,7 +132,6 @@ T:Panel("MailFrame", function()
 		st.open = { mail = id, attachments = items, money = money and money > 0 and money or nil,
 			cod = cod and cod > 0 and cod or nil }
 	end
-	TakeRead()
-	st.take = TakeState()
+	E.Project(Take, st, true)
 	return st
 end)
