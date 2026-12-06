@@ -155,9 +155,15 @@ Buy = E.Define("buy", {
 	title = L"BUY",
 	doc = "a commodity bought at the auction house, from its dialog showing to its closing: quote (the price asked), "
 		.. "confirm (立即购买 lit), buying (clicked); done when the dialog closes while buying, cancelled before, "
-		.. "failed (refused) when it shows only its okay button. pub: itemID, total, notice",
-	-- shown again while it goes on: the whole UI back from Alt+Z
-	preempt = function() return "keep" end,
+		.. "failed (refused) when it shows only its okay button; one buying when the dialog shows again: done (detail "
+		.. "unseen: it closed with the UI put away). pub: itemID, total, notice",
+	-- shown again while it goes on: the whole UI back from Alt+Z, the same run. But while buying: the purchase went
+	-- through with the UI put away (Alt+Z) and the game closed the dialog then - no OnHide, as it was not visible -, and
+	-- this is the next purchase's dialog: the one before is done (detail unseen), as when it closes while buying
+	preempt = function(m)
+		if m.state == "buying" then return "done", "unseen" end
+		return "keep"
+	end,
 	initial = "quote",
 	states = {
 		quote = { on = { look = BuyLook, lit = "confirm", grey = "buying", hide = Dismissed } },

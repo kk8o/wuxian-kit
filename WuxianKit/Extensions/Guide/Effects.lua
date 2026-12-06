@@ -69,7 +69,8 @@
 -- (MailInfo). Both may come: the second finds nothing under way and forgets what is forgotten already.
 -- Begin, Look, Post and Send are for hooks, game events and timers, outside a machine's handling: called inside one
 -- (the mailbox busy) the first three wait for the next frame, Send answers nil. T:Panel's function calls E.Project
--- only (with look, the one event it posts).
+-- only (with look, the one event it posts). What they set while they run (fx.inside, fx.next, fx.projecting) goes back
+-- however they end: an error that gets past the protected calls ("script ran too long") leaves none of it set.
 local _, ns = ...
 local guide = WuxianKit:Extension("guide")
 local T = WuxianKit.UITree
@@ -344,31 +345,41 @@ local function Watch(fx, run)
 	fx.def:Wait(run, function(info) E.Ended(fx, info) end)
 end
 
-function E.Begin(fx, fields, by, later)
-	if MS.draining then
-		E.Later(by, function() E.Begin(fx, fields, by) end)
-		return nil, "later"
-	end
-	local def = fx.def
+-- fn(...) with fx.inside = by (what the window's reads are named by meanwhile): the latch is let go however fn ends,
+-- an error that gets past the protected calls (the client's "script ran too long") too; then the error goes on
+function E.Inside(fx, by, fn, ...)
 	local was = fx.inside
 	fx.inside, fx.why = by, nil
+	local ok, a, b = pcall(fn, ...)
+	fx.inside, fx.why, fx.next = was, nil, nil
+	if not ok then error(a, 0) end
+	return a, b
+end
+
+-- Begin's part inside: the run under way preempted, the new one started
+function E.Starting(fx, fields, by)
+	local def = fx.def
 	local restart
 	local info = E.Live(fx)
 	if info then
 		fx.verdict = nil
 		def:Post(info.run, "preempt", by)              -- (the mailbox idle: handled, and the end too, when it returns)
-		if fx.verdict == "keep" then
-			fx.inside = was
-			if later then E.Later(by) else E.Read(by) end
-			return nil, "running"
-		end
+		if fx.verdict == "keep" then return nil, "running" end
 		restart = E.Live(fx) ~= nil                    -- (paused: its events wait; it is replaced)
 	end
 	fx.next = fields or {}
 	local run, why = def:Start(nil, by, restart)
 	fx.next = nil
 	if run then Watch(fx, run) end
-	fx.inside, fx.why = was, nil
+	return run, why
+end
+
+function E.Begin(fx, fields, by, later)
+	if MS.draining then
+		E.Later(by, function() E.Begin(fx, fields, by) end)
+		return nil, "later"
+	end
+	local run, why = E.Inside(fx, by, E.Starting, fx, fields, by)
 	if later then E.Later(by) else E.Read(by) end
 	return run, why
 end
@@ -377,11 +388,9 @@ function E.Send(fx, event, by)
 	if MS.draining then return nil, "busy" end
 	local info = E.Live(fx)
 	if not info then return false end
-	local was = fx.inside
-	fx.inside, fx.why = by, nil
-	fx.def:Post(info.run, event, by)
-	fx.inside, fx.why = was, nil
-	local now = fx.def:Status()
+	local def = fx.def
+	E.Inside(fx, by, def.Post, def, info.run, event, by)
+	local now = def:Status()
 	return not now or now.run ~= info.run or now.phase ~= info.phase or now.state ~= info.state
 end
 
@@ -412,10 +421,8 @@ function E.Closed(fx)
 	if not info then return end
 	fx.forgot = info.run
 	if not E.FINAL[info.phase] then
-		local was = fx.inside
-		fx.inside, fx.why = fx.closed, nil
-		fx.def:Cancel(info.run, "closed")
-		fx.inside, fx.why = was, nil
+		local def = fx.def
+		E.Inside(fx, fx.closed, def.Cancel, def, info.run, "closed")
 	end
 end
 
@@ -433,8 +440,9 @@ function E.Project(fx, st, look)
 		-- the run looks first, as the read that asks (its end reads no window again: this read is the one)
 		local was = fx.projecting
 		fx.projecting = true
-		E.Send(fx, "look", "panel")
+		local ok, err = pcall(E.Send, fx, "look", "panel")
 		fx.projecting = was
+		if not ok then error(err, 0) end
 	end
 	local info = fx.def:Status()
 	local out

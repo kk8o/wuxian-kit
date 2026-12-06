@@ -220,6 +220,32 @@ class FeedAH(unittest.TestCase):
                                                  "detail": None})
         self.assertEqual(self.state(s)["buy"]["phase"], "failed")
 
+    def test_a_purchase_that_went_through_with_the_ui_put_away(self):
+        s = self.start()
+        self.do(s, "local d = AuctionHouseFrame.BuyDialog d.BuyNowButton:SetEnabled(false) d:Show() __price = 40 "
+                   "d.BuyNowButton:SetEnabled(true)")
+        s.run(0.05)
+        self.do(s, "AuctionHouseFrame.BuyDialog.BuyNowButton:SetEnabled(false)")                    # 立即购买: buying
+        s.run(0.05)
+        self.assertEqual(self.status(s, "buy")["state"], "buying")
+        # Alt+Z: OnHide with the dialog still shown; the purchase goes through and the game closes the dialog while
+        # the UI is away - no OnHide, it was not visible
+        self.do(s, "local d = AuctionHouseFrame.BuyDialog d.scripts.OnHide(d) d.shown = false")
+        s.run(0.05)
+        self.assertEqual(self.status(s, "buy")["state"], "buying")
+        self.take(s)
+        # the next purchase's dialog: the one before is done (unseen), and this one begins
+        self.do(s, "local d = AuctionHouseFrame.BuyDialog d.BuyNowButton:SetEnabled(false) d:Show()")
+        batches = self.batches(self.take(s), "buy")
+        self.assertEqual(batches[0], ("done", {"phase": "done", "end": {"reason": "done", "detail": "unseen"}}))
+        self.assertEqual(batches[1][1]["run"], 2)
+        self.assertEqual(self.status(s, "buy"), {"run": 2, "phase": "running", "state": "quote", "reason": None,
+                                                 "detail": None})
+        # back from Alt+Z before buying: the same run, as before
+        self.do(s, "local d = AuctionHouseFrame.BuyDialog d.scripts.OnHide(d) d.scripts.OnShow(d)")
+        s.run(0.05)
+        self.assertEqual(self.status(s, "buy")["run"], 2)
+
     # ------------------------------------------------------------------------------------------------ posting
 
     def sell_tab(self, s):

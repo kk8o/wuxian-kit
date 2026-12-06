@@ -350,6 +350,32 @@ class Effects(unittest.TestCase):
                                                                  "total": 5}))
         self.assertEqual(self.get(s, "S:Get('sm.guide.fxtest.end')"), {"reason": "done"})
 
+    def test_a_cut_leaves_no_latch(self):
+        # an error that gets past the protected calls (the client's "script ran too long") in the middle of a send or
+        # of the window's close: what they set while they run goes back, and the helper works on
+        s = self.start()
+        self.do(s, """
+            E.Begin(FX, { itemID = 4 }, 'H')
+            CUT = function() error("script ran too long", 0) end
+            local safe = NS.Safe
+            NS.Safe = CUT
+            cut1 = select(2, pcall(E.Send, FX, 'look', 'Cut'))
+            NS.Safe = CUT
+            cut2 = select(2, pcall(E.Closed, FX))
+            NS.Safe = safe
+        """)
+        self.assertEqual(self.get(s, "{ cut1, cut2, FX.inside == nil, FX.next == nil, FX.why == nil, M.draining }"),
+                         ["script ran too long", "script ran too long", True, True, True, False])
+        s.frame()
+        self.take(s)
+        self.do(s, "__step = 'work' E.Look(FX, 'After')")
+        self.assertEqual(self.take(s), ["look 4"])
+        # (the close forgot run 1 for the window before its cancel was cut: the machine goes on)
+        self.assertEqual(self.last(s), ("After", None))
+        self.assertEqual(self.get(s, "S:Get('sm.guide.fxtest.state')"), "working")
+        self.do(s, "E.Cancel(FX, 'gone') E.Begin(FX, { itemID = 5 }, 'Next')")
+        self.assertEqual(self.last(s), ("Next", {"n": 2, "phase": "waiting", "itemID": 5}))
+
     def test_begun_and_done_at_once(self):
         # a sale heard only on the buy-back tab: it begins and ends as it starts (its enter ends it); read by the hook
         s = self.start()
