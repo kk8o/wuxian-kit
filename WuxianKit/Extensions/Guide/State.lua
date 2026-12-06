@@ -615,7 +615,8 @@ function R.Look()
 	R.p:Poke("hover", "GetMouseFoci")
 end
 
--- the ticker runs only while the tree watches (Tree.lua's Start / Stop call T.Watching); stopped, the cell has none
+-- the ticker runs only while the tree watches (the machine guide.watch, Tree.lua: its state watching calls T.Watching
+-- as it is entered and left); stopped, the cell has none
 function T.Watching(on)
 	if on then
 		if not R.hoverTicker and C_Timer and C_Timer.NewTicker then R.hoverTicker = C_Timer.NewTicker(R.HOVER_EVERY, R.Look) end
@@ -942,6 +943,9 @@ do
 	p:Notes("message", { "UI_ERROR_MESSAGE", "UI_INFO_MESSAGE", "CHAT_MSG_LOOT", func = funcs }, R.Message)
 end
 p:Notes("input", { "GLOBAL_MOUSE_DOWN" }, R.Input)
+-- nodes: a window's node changes as Tree.lua's watching gathered them (half a second's): it pokes the note with them
+function R.Nodes(_, data) if guide.active and type(data) == "table" then return data end end
+p:Notes("nodes", nil, R.Nodes)
 
 -- hooks what is there to hook (a load-on-demand panel once its addon loaded)
 function R.HookAll()
@@ -1035,3 +1039,7 @@ end
 T.Panel = T.panelWrap
 
 R.HookAll()
+
+-- a hot reload (the guide's files run again): Tree.lua's file defined its machine anew, which ended the run under way;
+-- the watching starts again as things are (the option, the holders and a lease Tree.lua kept from the file before)
+if guide.active and T.Refresh then T:Refresh() end

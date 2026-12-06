@@ -88,7 +88,7 @@ class Sm(unittest.TestCase):
                          (CAPS, True, True))
         self.do(s, "E = drive('ride')")                                             # defined after it
         self.assertTrue(self.get(s, "has('demo.ride.start')"))
-        rows = {r["machine"]: r for r in self.get(s, "call('lab.sm.list', {})")}
+        rows = {r["machine"]: r for r in self.get(s, "call('lab.sm.list', {})") if r["machine"].startswith("demo.")}
         self.assertEqual((sorted(rows), rows["demo.drive"]["start"], rows["demo.ride"]["start"]),
                          (["demo.drive", "demo.ride"], "demo.drive.start", "demo.ride.start"))
         kinds = {c["id"]: c["kind"] for c in self.get(s, "WuxianKit:Capabilities()") if c["id"].startswith("lab.sm.")}
@@ -121,7 +121,7 @@ class Sm(unittest.TestCase):
     def test_started_by_its_capability_and_followed(self):
         s = self.start()
         self.do(s, "D = drive() NS.Act('grant', 'demo.move', true)")                 # the player ticked Moving
-        row = self.get(s, "call('lab.sm.list', {})[1]")
+        row = [r for r in self.get(s, "call('lab.sm.list', {})") if r["machine"] == "demo.drive"][0]   # (and the guide's)
         self.assertEqual(row, {"machine": "demo.drive", "title": "Drive", "doc": "walks a route",
                                "args": {"route": "string"}, "start": "demo.drive.start", "beat": 1,
                                "accepts": ["arrived"], "states": ["walking"]})
@@ -195,7 +195,8 @@ class Sm(unittest.TestCase):
         self.assertFalse(self.get(s, "Sm:Wait('demo.t', 1, function(info) note(info.phase .. ' ' .. info.reason) end)"))
         self.do(s, "T:Post(1, 'fin')")
         self.assertEqual(self.take(s, "log"), ["done done"])
-        self.assertEqual([r["machine"] for r in self.get(s, "Sm:List()")], ["demo.t"])
+        self.assertEqual([r["machine"] for r in self.get(s, "Sm:List()") if not r["machine"].startswith("guide.")],
+                         ["demo.t"])
         self.assertEqual(self.get(s, "select(2, Sm:Wait('demo.nope', 1, function() end))"), "no machine demo.nope")
         self.assertIn("ext is an extension", self.get(s, "fails(Sm.Machine, Sm, {}, 't', {})"))
         self.assertIn("demo.x: initial names one of its states (a)",
