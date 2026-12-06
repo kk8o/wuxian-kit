@@ -541,8 +541,9 @@ class StateOut(unittest.TestCase):
         s3.run(1)
         self.addCleanup(lambda: self.assertEqual(s3.errors(), []))
         st = self.get(s3, "__fns['kit.app.status']({ app = 'fan' })")
-        self.assertEqual((st["on"], st["waiting"]), (True, "Needs the source state"))
-        self.assertEqual(self.get(s3, "__fns['kit.app.status']({ app = 'far' }).blocked"), "Needs the source state")
+        off = "Needs the lab module State tree: switch it on from the Lab page"   # (its source is the module's)
+        self.assertEqual((st["on"], st["waiting"]), (True, off))
+        self.assertEqual(self.get(s3, "__fns['kit.app.status']({ app = 'far' }).blocked"), off)
         self.assertEqual(s3.lab("state"), (True, None))                   # switched on again: there at once
         s3.run(0.5)
         self.assertNotIn("waiting", self.get(s3, "__fns['kit.app.status']({ app = 'fan' })"))
@@ -555,7 +556,8 @@ class StateOut(unittest.TestCase):
         self.assertEqual(self.get(s, "#NS.extensions.lab.capOrder"), 0)            # (the lab's row: nothing on it)
         self.assertEqual([c["id"] for c in self.get(s, "WuxianKit:Capabilities()") if "state" in c["id"]
                           and c["id"].startswith("lab.")], [])
-        self.assertIn("no capability lab.state.get", self.get(s, "fails(call, 'lab.state.get', { path = 'demo.n' })"))
+        self.assertIn("lab_off: lab.state.get is the lab module state's",
+                      self.get(s, "fails(call, 'lab.state.get', { path = 'demo.n' })"))
         idle = self.get(s, "{ Clock:Count(), #S.subs, #S.wants }")
         self.do(s, "for i = 1, 50 do p:Set('n', i, 'x') end p:Note('msg', nil, 'x')")
         s.run(1)
@@ -565,7 +567,7 @@ class StateOut(unittest.TestCase):
         self.assertEqual(self.get(s, "S:Count()"), 0)                                # and the tree records nothing
         ok, err = s.lua.eval(b"pcall(WuxianKit.Call, WuxianKit, 'kit.app.declare', { app = 'x', hear = { 'state:demo' } })")
         self.assertFalse(ok)
-        self.assertIn("no source state", err.decode())
+        self.assertIn("state:demo: lab_off: state is the lab module state's", err.decode())
         # switched on: all of it is there at once
         self.assertEqual(s.lab("state"), (True, None))
         self.assertEqual(self.get(s, "call('lab.state.get', { path = 'demo.n' }).value"), 50)

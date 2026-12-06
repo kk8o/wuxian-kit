@@ -153,7 +153,8 @@ end
 -- too), on (enabled and approved), running (its program runs), addons (the folders of the addons it brings), adds (the
 -- ids of the apps it adds to), options? (its local options in order, each { name, kind, title, value, default?, hint?,
 -- choices? ({ value, label }), min?, max?, step?, unit?, pending? ({ value }: what the player set here, not confirmed
--- yet) }) }, texts as given (escape them to draw them)
+-- yet) }), lab? ({ [module id] = lowest version }: the lab modules its manifest names, Lab.UsedBy) }, texts as given
+-- (escape them to draw them)
 function ns.LocalList() return roster end
 
 -- whether 无限工坊 gave its list in this UI session (before it does, nothing is known of the local parts)
@@ -265,7 +266,8 @@ function ns.SetLocal(list)
 				version = Short(v.version, LIM["local.version.bytes"]),
 				author = Short(v.author, LIM["local.author.bytes"]), notes = Short(v.notes, LIM["local.notes.bytes"]),
 				where = v.where == "both" and "both" or "local", on = v.on ~= false, running = v.running == true,
-				addons = Folders(v.addons), adds = Ids(v.adds), options = LocalOptions(v.options) }
+				addons = Folders(v.addons), adds = Ids(v.adds), options = LocalOptions(v.options),
+				lab = ns.Lab and ns.Lab.Map(v.lab) or nil }
 		end
 	end
 	local before = {}                                   -- what each game extension's ext:Local() answered
@@ -291,7 +293,8 @@ kit:Keep("local.set", { title = "kit.local.set", args = { extensions = "table" }
 		.. "(its program runs), addons? (the folders of the addons it brings: a game extension of one of them, or of its "
 		.. "id, is the same extension), adds? (the ids of the apps it adds to), options? (its local options in order: "
 		.. "[{name, kind boolean|number|choice|text, title, value, default?, hint?, choices? [{value, label}], min?, max?, "
-		.. "step?, unit?}]; an option that is not so is skipped)}; one that is not so is left out. The window lists them "
+		.. "step?, unit?}]; an option that is not so is skipped), lab? (the lab modules its manifest names, {id: lowest "
+		.. "version}: the lab's page lists it among their users)}; one that is not so is left out. The window lists them "
 		.. "with the game's extensions; the player changes a local option there (not a text): the event "
 		.. "kit.local.option. Answers {count}",
 	run = function(_, a) return { count = ns.SetLocal(a.extensions) } end })

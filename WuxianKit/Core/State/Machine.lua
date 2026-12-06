@@ -135,7 +135,7 @@ local _, ns = ...
 local Kit, S, Clock, Cond, Schema = ns.Kit, ns.State, ns.Clock, ns.Cond, ns.Schema
 
 local W = Kit:Words {
-	zhCN = { SM = "状态机", CONFIRM = "步骤确认", LIST = "状态机列表", STATUS = "状态机现状", PAUSE = "状态机暂停",
+	zhCN = { SM = "状态机", CONFIRM = "步骤确认", LIST = "状态机列表", STATUS = "状态机状态", PAUSE = "状态机暂停",
 		CANCEL = "状态机取消", RESUME = "状态机继续", WAIT = "状态机等待", POST = "状态机回报", RESUME_LINE = "继续：%s",
 		STEP_LINE = "%s：%s", OVER = "%s 的这次运行已结束，无法撤销" },
 	enUS = { SM = "Machines", CONFIRM = "Step confirmation", LIST = "Machines", STATUS = "A machine's state",

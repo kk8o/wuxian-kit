@@ -17,9 +17,9 @@ local D = T.Debug
 local guide = Kit:Extension("guide")
 
 local L = Kit:Words {
-	zhCN = { TITLE = "状态机", TIP = "状态槽、转换记录、等待、人工标记，以及工坊 App 收到的 JSON。\n/wk sm",
+	zhCN = { TITLE = "状态机调试台", TIP = "状态槽、转换记录、等待、人工标记，以及工坊 App 收到的 JSON。\n/wk sm",
 		PANELS_NOTE = "重新登录或重载后关闭。",
-		HELP = "打开或关闭状态机", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", TREE = "界面树",
+		HELP = "打开或关闭状态机调试台", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", TREE = "界面树",
 		SLOTS = "状态槽", STATES = "状态槽与消息", GRAPH = "状态图 · %s", STREAM = "转换记录", ALL = "全部", ONLY = "只看 %s", WAITS = "等待",
 		TRY = "试等", MISSED = "漏了", MARK = "标错", WRONG = "变错了", LATE = "晚了", UNWANTED = "不该变",
 		MARKED = "已标 %d 条", NOW = "刚刚", AGO = "%d 秒前", READ_NOW = "现读", NO_WAITS = "没有进行中的等待",
@@ -29,10 +29,10 @@ local L = Kit:Words {
 		PLAYER = "player", READ = "界面读取", WATCH_ON = "监视 开", WATCH_OFF = "监视 关", HOLDERS = "持有 %s", POLL = "每 %.1f 秒",
 		HUD = "HUD %d 个 · %.1f 毫秒", OP = "第 %d 次操作", CLICKED = "点了 %s", NO_OP = "还没有点击", READS = "%d 节点 · %.1f 毫秒",
 		SINCE_OP = "本次操作 +%d -%d ~%d", MARKED_AT = "改于 #%d", NO_READ = "没有在读的窗口" },
-	enUS = { TITLE = "State machines", TIP = "The state slots, the changes, the waits, the marks, and the JSON "
+	enUS = { TITLE = "Machine debugger", TIP = "The state slots, the changes, the waits, the marks, and the JSON "
 			.. "无限工坊's App gets.\n/wk sm",
 		PANELS_NOTE = "Off again after a login or reload.",
-		HELP = "open or close the state machines", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", TREE = "UI tree",
+		HELP = "open or close the machine debugger", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", TREE = "UI tree",
 		SLOTS = "Slots", STATES = "slots and messages", GRAPH = "Graph · %s", STREAM = "Changes", ALL = "all", ONLY = "only %s", WAITS = "Waits",
 		TRY = "Try a wait", MISSED = "Missed", MARK = "Mark", WRONG = "wrong", LATE = "late", UNWANTED = "unwanted",
 		MARKED = "%d marked", NOW = "now", AGO = "%ds ago", READ_NOW = "read now", NO_WAITS = "no wait under way",

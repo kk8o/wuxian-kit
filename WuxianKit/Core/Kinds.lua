@@ -219,7 +219,8 @@ end
 function Kit:Call(id, args, opts)
 	local cap = ns.caps[id]
 	if not cap then
-		error(("no capability %s (WuxianKit:Capabilities() lists them; its extension may be off)"):format(ns.Text(id)), 2)
+		error(ns.Lab and ns.Lab.OffError(id) or ("no capability %s (WuxianKit:Capabilities() lists them; its extension "
+			.. "may be off)"):format(ns.Text(id)), 2)
 	end
 	local a = Schema.Check(cap, args)
 	if KINDS[cap.kind].proposed then return ns.Propose({ { cap = cap, args = a } }, opts) end
@@ -230,7 +231,9 @@ end
 -- run, nothing is proposed
 function Kit:Check(id, args)
 	local cap = ns.caps[id]
-	if not cap then return ("no capability %s (its extension may be off)"):format(ns.Text(id)) end
+	if not cap then
+		return ns.Lab and ns.Lab.OffError(id) or ("no capability %s (its extension may be off)"):format(ns.Text(id))
+	end
 	local ok, a = pcall(Schema.Check, cap, args)
 	if not ok then return ns.Text(a) end
 	if type(cap.spec.check) ~= "function" then return nil end

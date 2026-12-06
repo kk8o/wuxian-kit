@@ -268,7 +268,7 @@ class Guide(unittest.TestCase):
         def buttons():
             b = w[b"buttons"]
             return {b[i][b"label"][b"text"].decode(): b[i] for i in range(1, len(b) + 1) if b[i][b"shown"]}
-        names = ("UI tree", "UI mirror", "State machines")
+        names = ("UI tree", "UI mirror", "Machine debugger")
         self.assertEqual([bool(buttons()[n][b"primary"]) for n in names], [False] * 3)
         checks = w[b"checks"]
         shown = [checks[i][b"label"][b"text"].decode() for i in range(1, len(checks) + 1) if checks[i][b"shown"]]

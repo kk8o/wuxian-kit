@@ -55,9 +55,9 @@ local Kit = ns.Kit
 local S, Clock, Cond = ns.State, ns.Clock, ns.Cond
 
 local W = Kit:Words {
-	zhCN = { GET = "状态树读取", CHANGES = "状态变化记录", WATCH = "状态记录续期", WAIT = "状态等待", SOURCE = "状态树" },
-	enUS = { GET = "Read the state tree", CHANGES = "State changes", WATCH = "Keep state recorded",
-		WAIT = "Wait for a state", SOURCE = "State tree" },
+	zhCN = { GET = "状态树读取", CHANGES = "状态树变化", WATCH = "状态树订阅", WAIT = "状态树等待", SOURCE = "状态树" },
+	enUS = { GET = "Read the state tree", CHANGES = "State tree changes", WATCH = "Subscribe to the state tree",
+		WAIT = "Wait on the state tree", SOURCE = "State tree" },
 }
 
 local Out = {

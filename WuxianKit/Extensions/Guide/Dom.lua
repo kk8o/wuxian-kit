@@ -40,7 +40,7 @@ local L = Kit:Words {
 		TAKE = "第 %d 次收取", T_taking = "收取中", T_done = "已收取", T_failed = "收取失败", T_stopped = "已中断", T_WHOLE = "整封", T_PARTIAL = "部分",
 		D_sell = "第 %d 次出售", D_buyback = "第 %d 次购回", D_selling = "出售中", D_buying = "购回中",
 		D_done_sell = "已出售", D_done_buyback = "已购回", D_failed = "失败", D_stopped = "已中断",
-		HELP = "打开或关闭界面树", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", SM = "状态机", PICK = "拾取", PICKING = "拾取中",
+		HELP = "打开或关闭界面树", CLOSE = "关闭", FOLD = "收起", UNFOLD = "展开", SM = "状态机调试台", PICK = "拾取", PICKING = "拾取中",
 		BOX_sel = "框：选中", BOX_all = "框：全部", BOX_off = "框：关", NODES_def = "节点：默认", NODES_full = "节点：全部",
 		HUD_on = "HUD：显示", HUD_off = "HUD：隐藏", JSON_node = "JSON：节点", JSON_tree = "JSON：窗口",
 		OPS = "第 %d 次操作 · seq %d", MORE = "还有 %d 个（guide.tree 默认每个窗口给 %d 个）", UNREAD = "未读",
@@ -68,7 +68,7 @@ local L = Kit:Words {
 		TAKE = "take %d", T_taking = "taking", T_done = "taken", T_failed = "failed", T_stopped = "stopped", T_WHOLE = "whole letter", T_PARTIAL = "partly",
 		D_sell = "sale %d", D_buyback = "buy-back %d", D_selling = "selling", D_buying = "buying back",
 		D_done_sell = "sold", D_done_buyback = "bought back", D_failed = "failed", D_stopped = "stopped",
-		HELP = "open or close the UI tree", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", SM = "State machines", PICK = "Pick", PICKING = "Picking",
+		HELP = "open or close the UI tree", CLOSE = "Close", FOLD = "Fold", UNFOLD = "Unfold", SM = "Machine debugger", PICK = "Pick", PICKING = "Picking",
 		BOX_sel = "boxes: picked", BOX_all = "boxes: all", BOX_off = "boxes: off", NODES_def = "nodes: default", NODES_full = "nodes: all",
 		HUD_on = "HUD: shown", HUD_off = "HUD: hidden", JSON_node = "JSON: node", JSON_tree = "JSON: window",
 		OPS = "operation %d · seq %d", MORE = "%d more (guide.tree gives %d a window by default)", UNREAD = "unread",
@@ -1043,7 +1043,7 @@ local function Build()
 	win.sm = D.Small(body, L.SM, function()
 		if T.ToggleStateDebugger then T.ToggleStateDebugger() end
 		Render()
-	end, 52)
+	end, 104)
 	win.sm:SetPoint("LEFT", win.mirror, "RIGHT", 4, 0)
 	win.pick = D.Small(body, L.PICK, function() Picking(not picking) end, 50)
 	win.pick:SetPoint("TOPLEFT", win.mirror, "BOTTOMLEFT", 0, -4)
@@ -1334,7 +1334,7 @@ function ToggleMirror()
 	guide:Redraw()
 end
 T.ToggleMirror = ToggleMirror
--- the 状态机 panel opened or closed: the 界面树's switch says so
+-- the 状态机调试台 panel opened or closed: the 界面树's switch says so
 function T.PanelsChanged() if Up(win) then Render() end end
 
 guide:Command("tree", Toggle, L"HELP")

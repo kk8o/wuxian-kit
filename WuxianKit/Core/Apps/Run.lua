@@ -261,6 +261,8 @@ local function Verdict(app, light)
 		local name = Split(entry)
 		local src = name and ns.sources[name]
 		local lacks = not src and "wait" or Lacks(src.ext)
+		local off = not src and name and ns.Lab and ns.Lab.OffModule(name, "source")
+		if off then return "wait", ns.Lab.UnmetText({ { id = off.id, why = "off" } }) end   -- (a lab module's source)
 		if lacks == "wait" then return lacks, (not src and AddonWhy(app)) or W.NEEDS_SOURCE:format(ns.Text(name or entry)) end
 		if lacks then return lacks, W.NEEDS:format(ns.T(src.ext.title)) end
 	end

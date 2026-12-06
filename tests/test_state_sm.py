@@ -69,7 +69,7 @@ class Sm(unittest.TestCase):
             self.do(s, "D = collect()")
             self.assertEqual((self.caps(s), self.get(s, "has('demo.collect.start')"), self.get(s, "WuxianKit:Lab('sm')"),
                               self.get(s, "{ M.Open(), Out.sm, M.OnWaited }")), ([], False, None, [False]), lab)
-            self.assertIn("no capability lab.sm.list", self.get(s, "fails(call, 'lab.sm.list', {})"))
+            self.assertIn("lab_off: lab.sm.list is the lab module sm's", self.get(s, "fails(call, 'lab.sm.list', {})"))
             self.assertIn("no capability demo.collect.start", self.get(s, "fails(call, 'demo.collect.start', { sender = 'r' })"))
             module = self.info(s)["sm"]
             self.assertEqual((module["on"], module["needs"], module["version"], module["status"], module["title"]),

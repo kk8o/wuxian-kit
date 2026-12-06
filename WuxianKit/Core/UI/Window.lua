@@ -453,11 +453,18 @@ end
 
 -- the lab's modules (Lab.lua), on the lab's own page before its capabilities: a line of what the lab is, then under
 -- 模块 each module with its switch (its title, status and version; ticked: switched on), and, switched off while
--- it still runs, that it goes off after a reload; why it is there; the version by which it is settled, a line of its
--- own; who uses it and what it needs. Only here does a switch change (the "lab" action)
+-- it still runs, that it goes off after a reload; why it is there; the version by which it is settled; what it needs;
+-- who uses it (Lab.UsedBy: what would stop with it), who asked for it undeclared, and the built-in extensions that go on
+-- without it. Only here does a switch change (the "lab" action)
+local function LabUser(LW, u)
+	local where = LW.WHERE[u.where] or u.where
+	local state = u.state and LW.USER_STATE[u.state]
+	return LW.USER:format(ns.Escape(u.title), state and (where .. " · " .. state) or where)
+end
+
 local function LabSwitches()
 	local Lab = ns.Lab
-	local list = Lab.Info()
+	local list = Lab.Info(true)
 	if #list == 0 then return end
 	local LW = Lab.W
 	Put(0, C.muted, LW.LAB_HINT)                            -- (a built-in row has no notes: what the lab is, here)
@@ -472,14 +479,24 @@ local function LabSwitches()
 		if type(m.decide_by) == "string" and m.decide_by ~= "" then
 			Put(22, C.muted, LW.DECIDE_BY:format(ns.Escape(m.decide_by)))
 		end
-		local facts = {}
-		if #m.users > 0 then facts[#facts + 1] = LW.USERS:format(ns.Escape(table.concat(m.users, L.SEP))) end
 		if #m.needs > 0 then
 			local names = {}
-			for i, need in ipairs(m.needs) do names[i] = Lab.modules[need] and ns.T(Lab.modules[need].title) or need end
-			facts[#facts + 1] = LW.NEEDS:format(ns.Escape(table.concat(names, L.SEP)))
+			for i, need in ipairs(m.needs) do names[i] = ns.Escape(Lab.Name(need)) end
+			Put(22, C.muted, LW.NEEDS:format(table.concat(names, L.SEP)))
 		end
-		if #facts > 0 then Put(22, C.muted, table.concat(facts, " · ")) end
+		local users, late, inside = {}, {}, {}
+		for _, u in ipairs(m.used_by or {}) do
+			if u.kind == "builtin" then
+				inside[#inside + 1] = LabUser(LW, u)
+			elseif u.declared == false then
+				late[#late + 1] = ns.Escape(u.title)
+			else
+				users[#users + 1] = LabUser(LW, u)
+			end
+		end
+		Put(22, C.muted, #users > 0 and LW.USED_BY:format(table.concat(users, L.SEP)) or LW.USED_BY_NONE)
+		if #late > 0 then Put(22, C.amber, LW.UNDECLARED_BY:format(table.concat(late, L.SEP))) end
+		if #inside > 0 then Put(22, C.muted, LW.INSIDE:format(table.concat(inside, L.SEP))) end
 	end
 end
 
@@ -677,7 +694,7 @@ local function Page(e)
 	if e.author then facts[#facts + 1] = L.AUTHOR:format(e.author) end
 	if #facts > 0 then Put(0, C.muted, table.concat(facts, " · ")) end
 	if e.ext and GateNote(e) then Put(0, C.amber, GateNote(e)) end
-	if e.lab_unmet then Put(0, C.amber, ns.Lab.UnmetText(e.lab_unmet)) end   -- (it runs without them: 需要实验室模块 sm 1)
+	if e.lab_unmet then Put(0, C.amber, ns.Lab.UnmetText(e.lab_unmet)) end   -- (it runs without them: 需要实验室模块「状态机」…)
 	if e.notes then Put(0, C.muted, e.notes) end
 	if e.managed then Put(0, C.muted, A.MANAGED) end        -- on, off, removed: in 无限工坊's App, not here
 	if e.unlisted then Put(0, C.muted, A.UNLISTED) end      -- (nothing there to remove it with: its apps' cards do)

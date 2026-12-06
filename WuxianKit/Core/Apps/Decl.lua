@@ -360,6 +360,8 @@ local function Entry(entry, kept)
 	end
 	if not src then
 		if kept then return end
+		local off = ns.Lab and ns.Lab.OffError(name, "source")
+		if off then Fail("%s: %s", entry, off) end
 		Fail("%s: no source %s (the sources: %s)", entry, name, SourceNames())
 	end
 	if src.spec.check then
