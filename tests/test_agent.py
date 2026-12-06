@@ -133,7 +133,7 @@ class Agent(unittest.TestCase):
         row = self.call("kit.lab.list")[0]
         self.assertEqual((row["id"], row["version"], row["status"], row["on"], row["pending_off"]),
                          ("state", 1, "试验", False, False))
-        self.assertEqual(set(row), {"id", "version", "status", "title", "why", "users", "decide_by", "on", "pending_off",
+        self.assertEqual(set(row), {"id", "version", "status", "title", "why", "users", "decide_by", "on", "pending_off", "used_by",
                                     "needs"})
         with self.assertRaises(ApiError):
             self.call("lab.state.get", {"path": "demo.n"})
