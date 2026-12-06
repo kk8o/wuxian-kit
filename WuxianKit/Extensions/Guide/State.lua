@@ -709,11 +709,11 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- what happens once: red and yellow messages, mouse presses (notes)
 
--- the messages are read while the stream records, or while a window with a T:Panel is open (the auction house, the
--- mailbox, a merchant: Adapters.lua ends a post, a take or a deal by them)
+-- the messages are read while their probe runs: the stream records, a window with a T:Panel is open (the auction
+-- house, the mailbox, a merchant: Adapters.lua ends a post, a take or a deal by them; Changes.lua holds them), or
+-- someone else wants ui.message
 function R.Messages()
-	if not guide.active then return false end
-	return T.PanelOpen() or (T.Recording ~= nil and T:Recording())
+	return guide.active and R.p:Probing("message")
 end
 
 function R.Said(level, code, text)
@@ -866,9 +866,10 @@ function R.Mouse()
 	return math.floor(x * k + 0.5), math.floor(h - y * k + 0.5)
 end
 
--- a press is looked at only while the stream records (a camera turn is a press too)
+-- a press is looked at only while its probe runs: the stream records, or someone else wants ui.input (a camera turn
+-- is a press too)
 function R.Input(_, button)
-	if not (guide.active and T:Recording()) then return end
+	if not guide.active then return end              -- (made only while its probe runs: someone wants ui.input)
 	local item = { button = not isS(button) and button or nil }
 	local f = R.Pressed()
 	if f then item.path = PathOf(f) end
@@ -899,9 +900,7 @@ local spec = {
 		["window.*.interaction"] = "string", ["window.*.area"] = "string", ["window.*.esc"] = "boolean",
 		["window.*.state.*"] = "any",
 	},
-	-- who wants the branch changed: the view records as long as anyone does (Changes.lua)
-	on = function() if T.UiWanted then T.UiWanted() end end,
-	off = function() if T.UiWanted then T.UiWanted() end end,
+	-- (who else wants a cell of it makes only that probe run: the view records for the guide's own readers, Changes.lua)
 }
 local p = guide:Provide("ui", spec)
 R.p, T.ui = p, p

@@ -1,8 +1,8 @@
 """界面指引的状态枝 ui (Extensions/Guide/State.lua declares it on the kernel's probes, Changes.lua is the guide's view over
 it; work package K4b) under Lua 5.1 in the mock client: the guide's slots as cells of the branch ui (a slot with
-nothing: no value), a window's record as one batch of that window's cells, the notes; recorded only while somebody
-wants something under ui (the view then holds the whole branch, seeded by "seed"), and nothing recorded otherwise; a
-read at rest reads the game; the guide turned off and on again, a loading screen, a hot reload; names that are no
+nothing: no value), a window's record as one batch of that window's cells, the notes; the guide's stream records only
+for its own readers (the view then holds the whole branch, seeded by "seed"); someone else who wants a cell makes only
+that probe run; nothing recorded otherwise; a read at rest reads the game; the guide turned off and on again, a loading screen, a hot reload; names that are no
 path; the shape. (These were K4a's tests of the bridge StateFeed.lua, which K4b took away: the same behaviour, now of
 the tree itself.)"""
 import unittest
@@ -111,6 +111,7 @@ VENDOR = b"__npc = { name = 'Innkeeper Gryshka', guid = 'Creature-0-59708-1-4576
 VENDOR_UNIT = {"guid": "Creature-0-59708-1-4576511-6929-1D05A4ACF0", "name": "Innkeeper Gryshka", "kind": "npc", "id": 6929}
 MERCHANT = {"type": "Merchant", "code": 5, "unit": VENDOR_UNIT}
 CHARACTER = {"open": True, "order": 1, "tab": 1, "area": "left", "esc": True}
+PROBES = ("soft", "interaction", "cursor", "menu", "popup", "focus", "hover", "tooltip", "window.*", "message", "input")
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
@@ -153,6 +154,17 @@ class GuideUi(unittest.TestCase):
     def feeding(self, s):
         """whether the guide's view holds the whole branch (it records: the probes run)"""
         return self.get(s, "T.view.holds[''] and 1 or 0")
+
+    def probing(self, s):
+        """the branch's probes that run now"""
+        return [sub for sub in PROBES if self.get(s, f"T.ui:Probing({sub!r})")]
+
+    def count_reads(self, s, *subs):
+        """each read of these probes counted in reads[sub]"""
+        for sub in subs:
+            self.do(s, f"reads = reads or {{}} reads[{sub!r}] = 0 "
+                       f"local q = NS.Probe.Lookup(T.ui, {sub!r}) local read = q.def.read "
+                       f"q.def.read = function(...) reads[{sub!r}] = reads[{sub!r}] + 1 return read(...) end")
 
     def rerun(self, s, *names):
         """the guide's files run again, as 无限工坊's load runs them"""
@@ -318,8 +330,10 @@ class GuideUi(unittest.TestCase):
                        b"icon = 'Cursor Cursor_Mail_32' }")
         # at rest: nothing recorded (the open merchant is held, its adapter reads it; it has not moved since)
         self.assertEqual((self.feeding(s), self.get(s, "S:Count()")), (0, 0))
-        self.do(s, "popup = hear('ui.popup')")                                      # one cell wanted: the whole branch held
-        self.assertEqual(self.feeding(s), 1)
+        rest = self.probing(s)
+        self.assertEqual(rest, ["window.*", "message"])                             # (the merchant's panel)
+        self.do(s, "popup = hear('ui.popup')")                                      # one cell wanted: its probe runs
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, ["popup"] + rest))
         # read at once by "seed": a record only of what differs from the cells (read at rest as the login looked at the
         # game: the popup's is there already, nothing to tell)
         self.assertEqual(self.recs(s), [])
@@ -330,19 +344,18 @@ class GuideUi(unittest.TestCase):
             "focus": {"path": "CharacterFrame.Search"}, "cursor": {"type": "item", "id": 2589},
             "window": {"CharacterFrame": CHARACTER,
                        "MerchantFrame": {"open": True, "order": 2, "interaction": "Merchant", "area": "left", "esc": True}}})
-        self.assertTrue(self.get(s, "T:Recording()"))
-        # a second one: no seed again; the first gone: still fed; both gone: at rest
+        self.assertFalse(self.get(s, "T:Recording()"))                              # (no reader of the guide)
+        # the whole branch: every probe runs, the guide's stream still does not record; the first gone: all still
+        # run; both gone: at rest
         self.do(s, "all = hear('ui')")
-        self.assertEqual((self.feeding(s), self.take(s)), (1, []))
+        self.assertEqual((self.feeding(s), self.take(s), self.probing(s)), (0, [], list(PROBES)))
         self.do(s, "S:Off(popup) __interaction = nil")
         s.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 5)
         s.frame()
         self.assertEqual(self.recs(s), [("interaction", "gone", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE")])
+        self.assertEqual((self.get(s, "T.changes.count"), self.get(s, "T.state.interaction")), (0, False))   # (lost)
         self.do(s, "S:Off(all)")
-        # the stream no longer records; the view lets go of the branch at its next look (each second)
-        self.assertEqual((self.feeding(s), self.get(s, "T:Recording()")), (1, False))
-        s.run(1.1)
-        self.assertEqual((self.feeding(s), self.get(s, "T:Recording()")), (0, False))
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, rest))
         # wanted again after things moved unheard: read at once, a record of each that differs (each probe its batch)
         self.do(s, "StaticPopup3:Hide() __cursor = nil")
         s.fire("CURSOR_CHANGED")
@@ -351,17 +364,70 @@ class GuideUi(unittest.TestCase):
         self.assertEqual(sorted((r["path"], r.get("gone"), r["by"]) for r in got),
                          [("ui.cursor", True, "seed"), ("ui.popup", True, "seed")])
         self.assertEqual([r.get("batch") for r in got], [None, None])
-        # a lease or a hold wants it too; a passive subscriber does not
+        # a lease or a hold wants its probes too; a passive subscriber none
         self.do(s, "S:Off(all) quiet = hear('ui', { passive = true })")
         s.run(5.1)
-        self.assertEqual(self.feeding(s), 0)
-        self.do(s, "_, lease = S:Lease('ui.window', 30, 'test')")
-        self.assertEqual(self.feeding(s), 1)
-        self.do(s, "S:Off(lease) hold = S:Hold('ui.window.MerchantFrame.open', 'test')")
-        self.assertEqual(self.feeding(s), 1)
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, rest))
+        self.do(s, "_, lease = S:Lease('ui.cursor', 30, 'test')")
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, ["cursor"] + rest))
+        self.do(s, "S:Off(lease) hold = S:Hold('ui.soft', 'test')")
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, ["soft"] + rest))
         self.do(s, "S:Off(hold)")
         s.run(5.1)
-        self.assertEqual(self.feeding(s), 0)
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, rest))
+
+    def test_someone_else_wants_one_cell(self):
+        """one who is no reader of the guide (a machine waiting on ui.soft, an app hearing one window) makes only those
+        probes run: the others are not read, the guide's stream does not record (what its slots miss is lost to a reader
+        before); a reader of the guide that comes later has the whole branch"""
+        s = self.start()
+        self.count_reads(s, "soft", "tooltip", "menu", "window.*")
+        self.do(s, "__near = { name = 'Mailbox', guid = 'GameObject-0-59708-1-4576511-173221-0005A4ACF0', "
+                   "icon = 'Cursor Cursor_Mail_32' }")
+        # a wait on ui.soft alone: the soft probe runs, nothing else is read
+        self.do(s, "wid = S:Wait({ 'ui.soft', match = { name = 'Innkeeper Gryshka' } }, 60, function(r) waited = r.ok end)")
+        self.assertEqual((self.probing(s), self.feeding(s), self.get(s, "T:Recording()")), (["soft"], 0, False))
+        self.tip(s, "__tip({ type = 0, id = 2589 }, 'Linen Cloth') __mgr:OpenMenu() CharacterFrame:Show()")
+        s.fire("GLOBAL_MOUSE_UP", "LeftButton")
+        self.do(s, "__near = { name = 'Innkeeper Gryshka', guid = 'Creature-0-59708-1-4576511-6929-1D05A4ACF0', "
+                   "icon = 'Cursor Cursor_Pickup_32' }")
+        s.fire("PLAYER_SOFT_INTERACT_CHANGED")
+        s.run(1)
+        reads = self.get(s, "reads")
+        self.assertGreater(reads["soft"], 0)
+        self.assertEqual({k: v for k, v in reads.items() if k != "soft"}, {"tooltip": 0, "menu": 0, "window.*": 0})
+        self.assertIs(self.get(s, "waited"), True)
+        # the guide's stream: nothing recorded; its slot followed the cell, each change lost to a reader before
+        self.assertEqual((self.get(s, "T.changes.count"), self.get(s, "T.state.soft.name")), (0, "Innkeeper Gryshka"))
+        self.assertEqual(self.get(s, "T:Changes(0).lost"), 1)                       # (the wait read the mailbox at rest)
+        s.run(0.1)
+        self.assertEqual(self.probing(s), [])                                       # (the wait ended)
+        # an app that hears one window: the windows' probe runs (for that member), nothing else
+        self.do(s, "CharacterFrame:Hide() reads = nil")
+        self.count_reads(s, "soft", "tooltip", "menu", "window.*")
+        self.do(s, "app = hear('ui.window.CharacterFrame')")
+        self.assertEqual((self.probing(s), self.feeding(s), self.get(s, "T:Recording()")), (["window.*"], 0, False))
+        self.do(s, "CharacterFrame:Show()")
+        s.run(1)
+        got = self.recs(s)
+        self.assertEqual({r[0] for r in got}, {"window.CharacterFrame." + k for k in ("open", "order", "tab", "area", "esc")})
+        reads = self.get(s, "reads")
+        self.assertGreater(reads["window.*"], 0)
+        self.assertEqual({k: v for k, v in reads.items() if k != "window.*"}, {"soft": 0, "tooltip": 0, "menu": 0})
+        self.assertEqual(self.get(s, "T.changes.count"), 0)
+        self.assertEqual([w["name"] for w in self.get(s, "T.state.windows")], ["CharacterFrame"])
+        # a reader of the guide comes: the view holds the whole branch, the stream records; gone, the view lets go at its
+        # next look and only the app's probe runs again
+        self.do(s, "items = {} tok = T:On('*', function(item) items[#items + 1] = item.slot end)")
+        self.assertEqual((self.feeding(s), self.probing(s), self.get(s, "T:Recording()")), (1, list(PROBES), True))
+        self.do(s, "GameTooltip:Hide() __mgr:CloseMenu()")
+        s.frame()
+        self.assertEqual(sorted(self.get(s, "items")), ["menu", "tooltip"])
+        self.do(s, "T:Off(tok)")
+        s.run(1.1)
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, ["window.*"]))
+        self.do(s, "S:Off(app)")
+        self.assertEqual(self.probing(s), [])
 
     def test_the_slots_are_cells(self):
         s = self.start()
@@ -558,19 +624,27 @@ class GuideUi(unittest.TestCase):
         item = note.pop("item")
         self.assertEqual(note, {"id": 1, "ok": True})
         self.assertEqual((item["slot"], item["name"], item["to"]["tab"], "from" in item), ("windows", "CharacterFrame", 1, False))
-        # one cell wanted: the guide's stream records (a reader of the tree is a reader of the UI), so the view holds the
-        # whole branch, the notes too; with nobody, nothing
+        # one cell wanted by someone else: only its probe runs, the messages are not read, and the guide's stream does
+        # not record (its slot follows: lost to a reader before); with nobody, nothing
         self.do(s, "S:Off(all) popup = hear('ui.popup')")
         s.run(1.1)
-        self.assertEqual(self.feeding(s), 1)
-        self.do(s, "S:Off(popup)")
-        s.run(1.1)
-        self.assertEqual(self.feeding(s), 0)
+        self.assertEqual((self.feeding(s), self.probing(s), self.get(s, "T:Recording()")), (0, ["popup"], False))
+        count, seq = self.get(s, "T.changes.count"), self.get(s, "T.seq")
         s.fire("UI_ERROR_MESSAGE", 51, "You can't do that yet.")
         self.do(s, "StaticPopup1.which = 'CAMP' StaticPopup1:Show()")
         s.frame()
         self.assertEqual(self.get(s, "S:Changes(0, 'ui.message').items[4]"), None)  # (the three from before, no more)
-        self.assertEqual(self.get(s, "S:Changes(0, 'ui.popup').items"), {})
+        self.assertEqual(len(self.get(s, "S:Changes(0, 'ui.popup').items")), 1)
+        self.assertEqual((self.get(s, "T.changes.count"), self.get(s, "T.state.popup")), (count, {"which": "CAMP"}))
+        self.assertEqual(self.get(s, f"T:Changes({seq}).lost"), 1)
+        self.do(s, "S:Off(popup) StaticPopup1:Hide()")
+        s.run(1.1)
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, []))
+        s.fire("UI_ERROR_MESSAGE", 51, "You can't do that yet.")
+        self.do(s, "StaticPopup1.which = 'CAMP' StaticPopup1:Show()")
+        s.frame()
+        self.assertEqual(self.get(s, "S:Changes(0, 'ui.message').items[4]"), None)
+        self.assertEqual(len(self.get(s, "S:Changes(0, 'ui.popup').items")), 1)
 
     # ------------------------------------------------------------------------------------------------ off, on, reloads
 
@@ -591,7 +665,7 @@ class GuideUi(unittest.TestCase):
         self.assertEqual((self.ui(s), self.take(s)), ({}, []))
         # on again: every probe that is wanted reads anew at once (by "seed": each probe, each window its batch)
         s.ns[b"Enable"](guide)
-        self.assertEqual(self.feeding(s), 1)
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, list(PROBES)))
         got = self.take(s)
         self.assertEqual({r["by"] for r in got}, {"seed"})
         self.assertEqual([r["seq"] for r in got if r.get("batch") is None], [got[0]["seq"]])     # the cursor alone
@@ -627,15 +701,16 @@ class GuideUi(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(s.errors(), []))
         self.assertEqual((self.feeding(s), self.ui(s)), (0, {}))
         s.login()
-        self.assertEqual(self.feeding(s), 1)                                        # on: heard from now on
+        self.assertEqual(self.probing(s), list(PROBES))                             # on: heard from now on
         s.run(0.05)
         self.assertEqual(self.recs(s), [("cursor", {"type": "item", "id": 2589}, "seed")])
 
     def test_a_loading_screen(self):
         """at PLAYER_ENTERING_WORLD every running probe reads anew (by "seed", as the frame ends): the guide's slots follow
-        with no change counted"""
+        with no change counted while the stream records; while only someone else wants the cells, what differs is lost to
+        a reader before"""
         s = self.start()
-        self.do(s, "hear('ui')")
+        self.do(s, "hear('ui') w = T:On('*', function() end)")
         self.do(s, VENDOR.decode() + " __interaction = 5 __cursor = { 'item', 2589 }")
         s.fire("PLAYER_ENTERING_WORLD")
         s.frame()
@@ -643,6 +718,15 @@ class GuideUi(unittest.TestCase):
         self.assertEqual(self.get(s, "T.seq"), 0)                                   # (no item: the game as it is)
         s.run(0.1)
         self.assertEqual(self.take(s), [])                                          # (the frame after: nothing more)
+        self.do(s, "T:Off(w)")
+        s.run(1.1)
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, list(PROBES)))
+        self.do(s, "__interaction = nil __cursor = nil")
+        s.fire("PLAYER_ENTERING_WORLD")
+        s.frame()
+        self.assertEqual(self.recs(s), [("interaction", "gone", "seed"), ("cursor", "gone", "seed")])
+        self.assertEqual((self.get(s, "T:Changes(0)"), self.get(s, "T.state.cursor")),
+                         ({"seq": 1, "epoch": self.get(s, "T.epoch"), "items": {}, "lost": 2}, False))
 
     def test_a_hot_reload(self):
         s = self.start()
@@ -656,7 +740,7 @@ class GuideUi(unittest.TestCase):
         got = self.take(s)
         self.assertEqual([(r.get("gone"), r["by"]) for r in got], [(True, "reload")] * 6 + [(None, "seed")] * 6)
         self.assertEqual(self.ui(s), {"cursor": {"type": "item", "id": 2589}, "window": {"CharacterFrame": CHARACTER}})
-        self.assertEqual(self.feeding(s), 1)                                        # the run before no longer hears
+        self.assertEqual(self.probing(s), list(PROBES))                             # the run before no longer hears
         # each thing once: the run before does nothing more
         s.fire("UI_ERROR_MESSAGE", 51, "You are too far away.")
         self.do(s, "CharacterFrame:Hide()")
@@ -675,7 +759,7 @@ class GuideUi(unittest.TestCase):
         self.assertEqual(self.get(s, "S:Get('ui.cursor.type')"), "spell")
         self.assertEqual(self.feeding(s), 0)
         self.do(s, "hear('ui.cursor')")
-        self.assertEqual(self.feeding(s), 1)
+        self.assertEqual((self.feeding(s), self.probing(s)), (0, ["cursor"]))
 
     def test_all_the_guides_files_run_again(self):
         """the whole extension loaded again: a new UI tree, a new stream; the branch is the new run's"""
@@ -691,7 +775,7 @@ class GuideUi(unittest.TestCase):
         got = self.take(s)
         self.assertEqual([(r.get("gone"), r["by"]) for r in got], [(True, "reload")] * 6 + [(None, "seed")] * 6)
         self.assertEqual(self.ui(s), {"cursor": {"type": "item", "id": 2589}, "window": {"CharacterFrame": CHARACTER}})
-        self.assertEqual(self.feeding(s), 1)
+        self.assertEqual(self.probing(s), list(PROBES))
         self.assertEqual(self.get(s, "#S.subs"), 2)                                 # the test's, the new view's: the old let go
         self.do(s, "__cursor = nil")
         s.fire("CURSOR_CHANGED")

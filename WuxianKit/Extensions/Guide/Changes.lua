@@ -14,13 +14,14 @@
 -- It records only while somebody wants it (T:Recording): a reader's lease (T:Listen: guide.changes, guide.wait,
 -- guide.tree with `watch`; T:Keep: guide.state), a wait under way, the watching (T.watch.on: the option, a debugging
 -- panel, an agent's watch), an app or addon that hears it (T:On), with a core that can say so (Kit:Wants) anyone on
--- the bus or outside that hears guide.change / guide.ui (one on '*' hears nothing in particular), or anyone who wants
--- the tree's branch ui (a machine, a wait of the tree, an app on the tree). While it records it holds the branch: the
--- probes run, and the tree records what the stream shows. Not recording, nothing is held: the probes rest, nothing is
--- read until someone reads (the tree's cells are stale, read when read), mouse presses are not looked at, and the chat
--- is not read. When it starts again (or a reader asks at rest: T:State) the slots are compared with the tree as it is
--- now, and each slot (each window) that is not as the stream left it counts as one change lost to a reader whose seq
--- is from before (T:Changes' lost). That keeps the guide at nothing while the player plays with no agent: in the game
+-- the bus or outside that hears guide.change / guide.ui (one on '*' hears nothing in particular). While it records it
+-- holds the branch: the probes run, and the tree records what the stream shows. Not recording, nothing is held: the
+-- probes rest, nothing is read until someone reads (the tree's cells are stale, read when read), mouse presses are not
+-- looked at, and the chat is not read. Someone else who wants a cell of the branch (a machine waiting on ui.soft, an
+-- app hearing ui.window.MailFrame, a wait or a lease of the tree) makes only those probes run, and the stream does not
+-- record for it: each change the view hears then counts as lost. When it starts again (or a reader asks at rest:
+-- T:State, cell by cell) the slots are compared with the tree as it is now, and each slot (each window) that is not as
+-- the stream left it counts as one change lost to a reader whose seq is from before (T:Changes' lost). That keeps the guide at nothing while the player plays with no agent: in the game
 -- 0.10.2 recorded ~20,000 items in 62 hours for nobody, half of them tooltips. While a window with a T:Panel is open
 -- (the auction house, the mailbox, a merchant) its cells and the messages are held all the same: its adapter
 -- (Adapters.lua) ends a post, a take or a deal by them.
@@ -92,13 +93,13 @@ local M = { soft = false, interaction = false, windows = {}, menu = false, popup
 	hover = false, tooltip = false }
 T.state = M
 
--- V: the view. hold: its S:Hold of ui while it records; holds: sub -> its holds of a panel's cells and the messages;
--- mine: sub -> how many of the branch's wants are its own; sub: its passive subscription; cells: window name -> its
--- cells as the records left them; wins: name -> its entry; batch: the window names of the batch being told and its
--- records; tmap: the stream's seq -> the tree's seq then (for since); byRec: the tree's seq -> the item it made
+-- V: the view. holds: sub -> its holds ("": the whole branch, while it records; else a panel's cells and the
+-- messages); sub: its passive subscription; cells: window name -> its cells as the records left them; wins: name -> its
+-- entry; batch: the window names of the batch being told and its records; tmap: the stream's seq -> the tree's seq then
+-- (for since); byRec: the tree's seq -> the item it made; seen: V.Catch's names of the open windows
 local prev = ns.guideView or T.view                -- (kept in the namespace: all of the guide again makes a new T)
 if prev then prev.dead = true end                  -- (a hot reload: the view before does nothing more)
-local V = { holds = {}, mine = {}, cells = {}, wins = {}, batch = {}, recs = {}, tmap = {}, tnow = 0,
+local V = { holds = {}, cells = {}, wins = {}, batch = {}, recs = {}, tmap = {}, tnow = 0, seen = {},
 	byRec = setmetatable({}, { __mode = "v" }) }
 T.view = V
 ns.guideView = V
@@ -129,25 +130,15 @@ local function Same(a, b)
 	return true
 end
 
--- whether someone else than this view wants the branch (or a part of it)
-function V.Others()
-	local wanted = p and p.wanted
-	if type(wanted) ~= "table" then return false end
-	for sub, n in pairs(wanted) do
-		if n > (V.mine[sub] or 0) then return true end
-	end
-	return false
-end
-
--- T:Recording(): whether the stream records now (above). Asked at every chat line and mouse press: the cheap answers
--- first, the core's last
+-- T:Recording(): whether the stream records now (above): the guide's own readers only. Someone else who wants a cell of
+-- the branch (a machine waiting on ui.soft, an app hearing ui.window.MailFrame) makes only those probes run, and the
+-- stream does not record for it. Asked at every chat line and mouse press: the cheap answers first, the core's last
 function T:Recording()
 	if not guide.active then return false end
 	local W = T.watch
 	if C.records > 0 or C.starting > 0 or next(C.waits) ~= nil or (W and W.on) then return true end
 	if T.Reading and T:Reading() then return true end
-	if Kit.Wants and (Kit:Wants("guide.change") or Kit:Wants("guide.ui")) then return true end
-	return V.Others()
+	return Kit.Wants ~= nil and (Kit:Wants("guide.change") or Kit:Wants("guide.ui"))
 end
 
 -- a change not recorded: a reader whose seq is from before it has lost it. A stretch of them takes one seq of its own
@@ -373,14 +364,11 @@ end
 function V.Want(sub, on)
 	if on then
 		if V.holds[sub] then return end
-		V.mine[sub] = (V.mine[sub] or 0) + 1
 		V.holds[sub] = S:Hold(sub == "" and "ui" or "ui." .. sub, "guide")
 	else
 		local token = V.holds[sub]
 		if not token then return end
 		V.holds[sub] = nil
-		V.mine[sub] = (V.mine[sub] or 1) - 1
-		if V.mine[sub] <= 0 then V.mine[sub] = nil end
 		S:Off(token)
 	end
 end
@@ -423,40 +411,95 @@ function V.PanelsNow()
 end
 T.PanelMoved = function() if not (V.dead or V.busy) then V.Panels() end end
 
--- the slots compared with the tree as it is now (its stale cells read): each slot and each window that differs is a
--- change lost (count), or the slots only follow (a look at the game as it is: at load, after a loading screen, the
--- guide on again)
+-- the slots compared with the tree as it is now (its stale cells read), cell by cell: each slot and each window that
+-- differs is a change lost (count), or the slots only follow (a look at the game as it is: at load, after a loading
+-- screen, the guide on again). The records its reads make are not heard meanwhile (V.catching: it compares them here)
 function V.Catch(count)
 	if not guide.active then return end
-	local snap = S:Snapshot("ui")
+	local was = V.catching
+	V.catching = true
+	local ok, err = pcall(V.CatchNow, count)
+	V.catching = was
+	if not ok then geterrorhandler()(err) end
+end
+
+local PATH = {}
+for _, slot in ipairs(CELLS) do PATH[slot] = "ui." .. slot end
+
+-- whether entry e is what Entry(name, c) would give (none made to compare)
+local function Holds(e, name, c)
+	if not e or not c.open then return not e and not c.open end
+	if e.name ~= name or e.interaction ~= c.interaction or e.area ~= c.area or e.esc ~= c.esc or e.tab ~= c.tab then
+		return false
+	end
+	if next(c.state) == nil then return e.state == nil end
+	return e.state ~= nil and Same(e.state, c.state)
+end
+
+function V.CatchNow(count)
 	for _, slot in ipairs(CELLS) do
-		local v = snap[slot]
+		local v = S:Get(PATH[slot])
 		if v == nil then v = false end
 		if not Same(M[slot], v) then
 			if count then T.Unrecorded() end
 			M[slot] = v
 		end
 	end
-	local wins = type(snap.window) == "table" and snap.window or {}
-	local moved = false
-	for name in pairs(V.wins) do
-		local w = wins[name]
-		if not (type(w) == "table" and w.open) then
-			if count then T.Unrecorded() end
-			V.wins[name], V.cells[name], moved = nil, nil, true
+	-- the windows: their family read once (at rest: all of it, once a frame; one of its cells read reads it), then its
+	-- cells as they are
+	local cells = p and p.cells
+	if type(cells) ~= "table" then return end
+	for sub, cell in pairs(cells) do
+		if cell.stale and sub:find("^window%.") then
+			S:Get(cell.path)
+			break                                    -- (the read may make cells: not walked on)
 		end
 	end
-	for name, w in pairs(wins) do
-		if type(w) == "table" and w.open then
-			local cells = { open = true, order = w.order, tab = w.tab, interaction = w.interaction, area = w.area, esc = w.esc,
-				state = type(w.state) == "table" and w.state or {} }
-			V.cells[name] = cells
-			local e = Entry(name, cells)
-			if not Same(V.wins[name], e) then
-				if count then T.Unrecorded() end
-				V.wins[name], moved = e, true
+	local seen = V.seen
+	for name in pairs(seen) do seen[name] = nil end
+	for sub, cell in pairs(cells) do
+		local v = cell.v
+		if v ~= nil and not cell.dead and sub:byte(1) == 119 then           -- ("w")
+			local name, key = sub:match("^window%.([^.]+)%.(.+)$")
+			if name then
+				local c = V.cells[name]
+				if not seen[name] then
+					seen[name] = true
+					if c then
+						c.open, c.order, c.tab, c.interaction, c.area, c.esc = nil, nil, nil, nil, nil, nil
+						for k in pairs(c.state) do c.state[k] = nil end
+					else
+						c = { state = {} }
+						V.cells[name] = c
+					end
+				end
+				local field = key:match("^state%.(.+)$")
+				if field then c.state[field] = v else c[key] = v end
 			end
 		end
+	end
+	local moved = false
+	for name, e in pairs(V.wins) do
+		local c = seen[name] and V.cells[name]
+		if not (c and c.open) then
+			if count then T.Unrecorded() end
+			V.wins[name], V.cells[name], moved = nil, nil, true
+		elseif not Holds(e, name, c) then
+			if count then T.Unrecorded() end
+			V.wins[name], moved = Entry(name, c), true
+		end
+	end
+	for name in pairs(seen) do
+		local c = V.cells[name]
+		if not c.open then
+			V.cells[name] = nil
+		elseif not V.wins[name] then
+			if count then T.Unrecorded() end
+			V.wins[name], moved = Entry(name, c), true
+		end
+	end
+	for name in pairs(V.cells) do
+		if not seen[name] then V.cells[name] = nil end
 	end
 	if moved then V.List() end
 end
@@ -466,9 +509,9 @@ function V.Start()
 	if V.holds[""] or V.dead or not guide.active then return end
 	V.busy, V.catching = true, true
 	local ok, err = pcall(function()
-		-- the probes run now, their seed read done: before the hold too, for a reader of the tree whose want started
-		-- this (its count is up, the probes not yet started: the hold's look at the stale cells would read them by
-		-- "read", as at rest)
+		-- the probes run now, their seed read done: before the hold too, for a probe someone else wants whose start
+		-- is not done yet (its count is up, the probe not yet started: the hold's look at the stale cells would read
+		-- them by "read", as at rest)
 		ns.Probe.Recheck(p)
 		V.Want("", true)
 		ns.Probe.Recheck(p)
@@ -501,19 +544,21 @@ function V.Check()
 	if not T:Recording() then V.Stop() end
 end
 
--- someone may want the stream now (T:On, a lease, a wait, the watching, a reader of the tree): it records
+-- someone may want the stream now (T:On, a lease, a wait, the watching): it records
 function V.Recheck()
 	if V.dead or V.busy then return end
 	if T:Recording() then V.Start() else V.Panels() end
 end
 T.Fresh = V.Recheck
-T.UiWanted = V.Recheck
 
--- a window's batch told to its last record: one item per window it changed
+-- a window's batch told to its last record: one item per window it changed. quiet: no change of the game (a whole
+-- read, the branch emptied); a read's (seed, read) still is one lost while the stream does not record
 function V.Flush(rec, quiet)
 	local names, n = V.batch, #V.batch
 	if n > 1 then table.sort(names) end
 	local moved = false
+	local recording = T:Recording()
+	local lost = not recording and (not quiet or rec.by == "seed" or rec.by == "read")
 	for i = 1, n do
 		local name = names[i]
 		names[i] = nil
@@ -523,13 +568,11 @@ function V.Flush(rec, quiet)
 		local was = V.wins[name] or false
 		if not Same(was, e) then
 			V.wins[name], moved = e or nil, true
-			if not quiet then
-				if T:Recording() then
-					local item = T:Push("windows", was, e, { name = name, by = rec.by }, rec.seq)
-					for j = 1, #V.recs do V.byRec[V.recs[j]] = item end
-				else
-					T.Unrecorded()
-				end
+			if lost then
+				T.Unrecorded()
+			elseif recording and not quiet then
+				local item = T:Push("windows", was, e, { name = name, by = rec.by }, rec.seq)
+				for j = 1, #V.recs do V.byRec[V.recs[j]] = item end
 			end
 		end
 	end
@@ -542,7 +585,8 @@ function V.Heard(rec, _, more)
 	if V.dead then return end
 	local sub = rec.path:sub(4)
 	if sub == "wait" or sub == "nodes" then return end   -- (the view's own: T:Note)
-	-- (the probes' first read as the view starts: V.Catch compares it with the mirror after, and counts what differs)
+	-- (the probes' first read as the view starts, V.Catch's own reads: V.Catch compares them with the mirror, and counts
+	-- what differs)
 	if V.catching then return end
 	local quiet = LOOKED[rec.by] or false
 	local name, key = sub:match("^window%.([^.]+)%.(.+)$")
@@ -567,6 +611,9 @@ function V.Heard(rec, _, more)
 	V.tnow = max(V.tnow, rec.seq)
 	if rec.note ~= nil then
 		if quiet or not IS_SLOT[sub] then return end
+		-- (recorded while the stream records; the messages also while a panel is open: its adapter reads them. Else
+		-- someone else's want made the probe run: lost to a reader before, as a slot's change)
+		if not (T:Recording() or sub == "message" and T.PanelOpen and T.PanelOpen()) then return T.Unrecorded() end
 		local item = { slot = sub }
 		if type(rec.note) == "table" then
 			for k, v in pairs(rec.note) do item[k] = v end
@@ -580,12 +627,12 @@ function V.Heard(rec, _, more)
 	if to == nil then to = false end
 	if Same(was, to) then return end
 	M[sub] = to
-	if quiet then return end
 	if T:Recording() then
+		if quiet then return end
 		V.byRec[rec.seq] = T:Push(sub, was, to, rec.by and { by = rec.by } or nil, rec.seq)
 		if sub == "soft" and T.Near then T.Near(to) end     -- (Tree.lua's watching tells what is marked for interacting)
-	else
-		T.Unrecorded()
+	elseif not quiet or rec.by == "seed" or rec.by == "read" then
+		T.Unrecorded()                               -- (a probe someone else wants, or read at rest: lost to a reader before)
 	end
 end
 

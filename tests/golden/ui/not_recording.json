@@ -140,7 +140,7 @@
    "epoch": "E1",
    "items": [
     {
-     "by": "OnHide",
+     "by": "GameTooltip:OnHide",
      "from": {
       "id": 2589,
       "kind": "Item",
@@ -157,7 +157,7 @@
      },
      "seq": 2,
      "slot": "tooltip",
-     "t": 2.7,
+     "t": 2.75,
      "to": false
     }
    ],
@@ -166,11 +166,11 @@
   "events": [
    {
     "data": {
-     "by": "OnHide",
+     "by": "GameTooltip:OnHide",
      "epoch": "E1",
      "seq": 2,
      "slot": "tooltip",
-     "t": 2.7,
+     "t": 2.75,
      "to": false
     },
     "topic": "guide.change"
@@ -223,7 +223,15 @@
   "t": 3.0,
   "tree": {
    "epoch": "E1",
-   "items": {}
+   "items": [
+    {
+     "by": "GameTooltip:OnHide",
+     "gone": true,
+     "path": "ui.tooltip",
+     "seq": 11,
+     "t": 2.75
+    }
+   ]
   },
   "waits": {
    "seq": 2,
@@ -242,7 +250,7 @@
      },
      "seq": 3,
      "slot": "cursor",
-     "t": 3.0,
+     "t": 3.05,
      "to": false
     }
    ],
@@ -255,7 +263,7 @@
      "epoch": "E1",
      "seq": 3,
      "slot": "cursor",
-     "t": 3.0,
+     "t": 3.05,
      "to": false
     },
     "topic": "guide.change"
@@ -305,7 +313,15 @@
   "t": 3.3,
   "tree": {
    "epoch": "E1",
-   "items": {}
+   "items": [
+    {
+     "by": "CURSOR_CHANGED",
+     "gone": true,
+     "path": "ui.cursor",
+     "seq": 12,
+     "t": 3.05
+    }
+   ]
   },
   "waits": {
    "seq": 3,
@@ -363,24 +379,7 @@
   "t": 3.6,
   "tree": {
    "epoch": "E1",
-   "items": [
-    {
-     "batch": 11,
-     "by": "seed",
-     "gone": true,
-     "path": "ui.cursor",
-     "seq": 11,
-     "t": 3.3
-    },
-    {
-     "batch": 11,
-     "by": "seed",
-     "gone": true,
-     "path": "ui.tooltip",
-     "seq": 12,
-     "t": 3.3
-    }
-   ]
+   "items": {}
   },
   "waits": {
    "seq": 3,
@@ -398,7 +397,7 @@
      },
      "seq": 4,
      "slot": "focus",
-     "t": 3.6,
+     "t": 3.65,
      "to": false
     }
    ],
@@ -411,7 +410,7 @@
      "epoch": "E1",
      "seq": 4,
      "slot": "focus",
-     "t": 3.6,
+     "t": 3.65,
      "to": false
     },
     "topic": "guide.change"
@@ -425,7 +424,7 @@
     },
     "seq": 4,
     "slot": "focus",
-    "t": 3.6,
+    "t": 3.65,
     "to": false
    }
   ],
@@ -476,7 +475,7 @@
      "gone": true,
      "path": "ui.focus",
      "seq": 13,
-     "t": 3.6
+     "t": 3.65
     }
    ]
   },
@@ -490,13 +489,13 @@
    "epoch": "E1",
    "items": [
     {
-     "by": "OnHide",
+     "by": "StaticPopup1:OnHide",
      "from": {
       "which": "CAMP"
      },
      "seq": 5,
      "slot": "popup",
-     "t": 3.9,
+     "t": 3.95,
      "to": false
     }
    ],
@@ -505,11 +504,11 @@
   "events": [
    {
     "data": {
-     "by": "OnHide",
+     "by": "StaticPopup1:OnHide",
      "epoch": "E1",
      "seq": 5,
      "slot": "popup",
-     "t": 3.9,
+     "t": 3.95,
      "to": false
     },
     "topic": "guide.change"
@@ -517,13 +516,13 @@
   ],
   "source": [
    {
-    "by": "OnHide",
+    "by": "StaticPopup1:OnHide",
     "from": {
      "which": "CAMP"
     },
     "seq": 5,
     "slot": "popup",
-    "t": 3.9,
+    "t": 3.95,
     "to": false
    }
   ],
@@ -568,11 +567,11 @@
    "epoch": "E1",
    "items": [
     {
-     "by": "OnHide",
+     "by": "StaticPopup1:OnHide",
      "gone": true,
      "path": "ui.popup",
      "seq": 14,
-     "t": 3.9
+     "t": 3.95
     }
    ]
   },
@@ -603,7 +602,7 @@
    "epoch": "E1",
    "items": [
     {
-     "by": "OnHide",
+     "by": "GameTooltip:OnHide",
      "from": {
       "id": 2589,
       "kind": "Item",
@@ -620,7 +619,7 @@
      },
      "seq": 2,
      "slot": "tooltip",
-     "t": 2.7,
+     "t": 2.75,
      "to": false
     },
     {
@@ -631,7 +630,7 @@
      },
      "seq": 3,
      "slot": "cursor",
-     "t": 3.0,
+     "t": 3.05,
      "to": false
     },
     {
@@ -641,17 +640,17 @@
      },
      "seq": 4,
      "slot": "focus",
-     "t": 3.6,
+     "t": 3.65,
      "to": false
     },
     {
-     "by": "OnHide",
+     "by": "StaticPopup1:OnHide",
      "from": {
       "which": "CAMP"
      },
      "seq": 5,
      "slot": "popup",
-     "t": 3.9,
+     "t": 3.95,
      "to": false
     }
    ],

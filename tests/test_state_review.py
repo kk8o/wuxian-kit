@@ -566,25 +566,30 @@ class S5Feed(unittest.TestCase):
     def test_it_lets_go_at_its_next_look(self):
         s = self.start()
         self.assertFalse(self.held(s))
+        # a hold of the tree is no reader of the guide: the view holds nothing more, the stream does not record (the
+        # windows' probe runs already for the open panel: nothing read anew)
         self.do(s, "w = S:Hold('ui.window.LooseFrame.open', 'test')")
-        # held: the stream records (the windows' probe runs already for the open panel: nothing read anew)
-        self.assertEqual((self.held(s), self.get(s, "T:Recording()"), self.get(s, "wr")), (True, True, 0))
-        # the last who wanted ui is gone: the view holds on until its next look (each second); one who comes within
-        # it finds it held, nothing read anew
+        self.assertEqual((self.held(s), self.get(s, "T:Recording()"), self.get(s, "wr")), (False, False, 0))
         self.do(s, "S:Off(w)")
+        # a reader of the guide: held, the stream records
+        self.do(s, "w = T:On('*', function() end)")
+        self.assertEqual((self.held(s), self.get(s, "T:Recording()"), self.get(s, "wr")), (True, True, 0))
+        # the last reader gone: the view holds on until its next look (each second); one who comes within it finds it
+        # held, nothing read anew
+        self.do(s, "T:Off(w)")
         self.assertEqual((self.held(s), self.get(s, "T:Recording()")), (True, False))
         s.run(0.5)
         self.do(s, "__page = 77 T.Choices('x', true)")
         self.assertEqual((self.get(s, "wr"), self.get(s, "S:Get('ui.window.LooseFrame.state.page')")), (1, 77))
-        self.do(s, "all = hear('ui') wr = 0")
+        self.do(s, "all = hear('ui') w = T:On('*', function() end) wr = 0")
         s.run(4)
         self.assertEqual((self.held(s), self.get(s, "wr"), self.get(s, "#log")), (True, 4, 0))   # the poll, no seed
-        self.do(s, "S:Off(all)")
+        self.do(s, "S:Off(all) T:Off(w)")
         s.run(1.1)
         self.assertFalse(self.held(s))
-        # waits that follow each other: one hold, nothing read for any of them; let go at the next look
+        # waits of the tree that follow each other: no hold of the view, nothing read for any of them
         self.do(s, "wr = 0 for i = 1, 20 do local id = S:Wait({ 'ui.window.MerchantFrame.open', eq = true }, 5) S:Unwait(id) end")
-        self.assertEqual((self.held(s), self.get(s, "wr")), (True, 0))
+        self.assertEqual((self.held(s), self.get(s, "wr")), (False, 0))
         s.run(1.1)
         self.assertEqual((self.held(s), self.get(s, "T:Recording()")), (False, False))
         # a wait at rest reads its cell and holds it: the panel gone, it ends
@@ -598,14 +603,14 @@ class S5Feed(unittest.TestCase):
         import test_guide_ui as tg
         s = self.start()
         guide = s.ns[b"extensions"][b"guide"]
-        self.do(s, "w = S:Hold('ui', 'test') S:Off(w)")
+        self.do(s, "w = T:On('*', function() end) T:Off(w)")                       # (held until its next look)
         self.assertTrue(self.held(s))
         s.ns[b"Disable"](guide)                                                     # the guide off: at once
         self.assertFalse(self.held(s))
         self.assertEqual(self.get(s, "next(T.ui.wanted)"), None)
         s.ns[b"Enable"](guide)
         s.run(0.1)
-        self.do(s, "w = S:Hold('ui', 'test') S:Off(w)")
+        self.do(s, "w = T:On('*', function() end) T:Off(w)")
         self.assertTrue(self.held(s))
         tg.GuideUi.rerun(self, s, "State.lua", "Changes.lua")                       # a hot reload: the run before lets go
         s.run(1.1)
