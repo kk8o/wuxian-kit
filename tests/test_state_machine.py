@@ -499,10 +499,10 @@ class Activities(Machines):
                         r = m:WaitFor({ "demo.n", eq = 2 }, 2)
                         at("timeout " .. tostring(r.ok) .. " " .. tostring(r.timeout))
                         note(tostring(select(2, pcall(m.Wait, m, 1))))
-                        m:Post("calibrated")
+                        m:Post("settled")
                         at("posted")
                     end,
-                    on = { calibrated = { done = "calibrated" }, poke = function() p:Set("n", 1, "POKE") note("poke done") end },
+                    on = { settled = { done = "settled" }, poke = function() p:Set("n", 1, "POKE") note("poke done") end },
                 },
             } })
             record()
@@ -525,7 +525,7 @@ class Activities(Machines):
         got = self.take(s)
         self.assertEqual((got[0], got[2]), ("timeout false true 4.1", "posted 4.1"))
         self.assertIn("attempt to yield across metamethod/C-call boundary", got[1])    # Lua 5.1: not inside pcall
-        self.assertEqual(self.get(s, "cells('t')")["end"], {"reason": "done", "detail": "calibrated"})
+        self.assertEqual(self.get(s, "cells('t')")["end"], {"reason": "done", "detail": "settled"})
         self.assertEqual((self.get(s, "next(S.waits)"), self.lines(s)), (None, []))
         self.assertIn("m:Wait(seconds) is for the activity of a state the run is in",
                       self.get(s, "fails(function() T.cur:Wait(1) end)"))

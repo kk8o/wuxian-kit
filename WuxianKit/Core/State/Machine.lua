@@ -4,7 +4,7 @@
 -- branch sm (the core's, one provider for all machines):
 --   sm.<ext>.<name>.run       3                       the run, counted from 1 in a UI session
 --   sm.<ext>.<name>.phase     "running"               waiting -> running <-> paused -> done | failed | cancelled
---   sm.<ext>.<name>.state     "walking"               the state inside ("walking.side": a sub-state)
+--   sm.<ext>.<name>.state     "taking"                the state inside ("taking.side": a sub-state)
 --   sm.<ext>.<name>.end       { reason, detail?, result? }     once it ended; reason is one of M.REASONS' words
 --   sm.<ext>.<name>.waiting   { when?, machines? }    while phase is waiting: what of its needs is not met
 --   sm.<ext>.<name>.parent    { machine, run }        the run that started it with m:Start
@@ -19,28 +19,28 @@
 -- that ends it writes end, with the final phase, and is another batch than the one that started it (a run that ends
 -- as it starts, its conditions not compiling, has the first with no phase, then the second).
 --
---   local Drive = ext:Machine("drive", {                       -- sm.<ext>.drive; again (a hot reload): replaced
---       title = L"DRIVE", doc = "...",
---       args = { route = "string" },                           -- as a capability's (Schema.lua)
---       confirm = { title = L"WALK", category = "move" },      -- how the player is asked to start it (below)
---       needs = { when = cond, machines = { ["path.calibrate"] = "done" }, timeout = 30 },
+--   local Collect = ext:Machine("collect", {                   -- sm.<ext>.collect; again (a hot reload): replaced
+--       title = L"COLLECT", doc = "...",
+--       args = { count = "number" },                           -- as a capability's (Schema.lua)
+--       confirm = { title = L"COLLECT", category = "mail" },   -- how the player is asked to start it (below)
+--       needs = { when = cond, machines = { ["<ext>.sort"] = "done" }, timeout = 30 },
 --       beat = 1,                                              -- seconds between heartbeats while it runs
---       accepts = { "arrived" },                               -- the events the post capability takes from outside
+--       accepts = { "taken" },                                 -- the events the post capability takes from outside
 --       on_manual = "pause",                                   -- or "fail": what the outer event manual does
 --       pause = function(m, ev) end, resume = function(m, ev) end, cancel = function(m, ev) end,
---       initial = "walking",
+--       initial = "taking",
 --       states = {
---           walking = {
---               enter = function(m, ev) m:Publish("keys", { W = true }) end,
---               exit = function(m, ev) m:Publish("keys", {}) end,         -- what ends a state is written here
---               every = { steer = 0.1 }, after = { give_up = 120 },      -- timers post events, no more
---               when = { stuck = { "player.moving", eq = false } },      -- so does a condition, when it comes true
+--           taking = {
+--               enter = function(m, ev) m:Publish("want", { count = m.args.count }) end,
+--               exit = function(m, ev) m:Publish("want", {}) end,         -- what ends a state is written here
+--               every = { check = 0.1 }, after = { give_up = 120 },      -- timers post events, no more
+--               when = { closed = { "ui.window.MailFrame.open", eq = false } },   -- so does a condition, when it comes true
 --               on = {                                                   -- the transitions, and only here
---                   steer = function(m, ev) end,                         -- an action; the state stays
---                   turn = "turning",                                    -- to that state
---                   arrived = { done = "arrived" },                      -- the run ends: done (true, or its detail)
+--                   check = function(m, ev) end,                         -- an action; the state stays
+--                   busy = "waiting",                                    -- to that state
+--                   taken = { done = "taken" },                          -- the run ends: done (true, or its detail)
 --                   give_up = { fail = "timeout", detail = "..." },      -- or failed, by one of M.REASONS' words
---                   stuck = { to = "turning", guard = function(m, ev) return true end, action = function(m, ev) end },
+--                   closed = { to = "waiting", guard = function(m, ev) return true end, action = function(m, ev) end },
 --               },
 --               states = { side = { ... } }, initial = "side",           -- sub-states, one level deep
 --               activity = function(m, ev) ... end,                      -- a coroutine, below

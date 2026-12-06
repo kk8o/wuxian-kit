@@ -1474,7 +1474,7 @@ local p = ext:Provide("demo", {
 { all = {
 	{ "ui.window.MailFrame.open", eq = true },
 	{ "ui.window.MailFrame.state.take", match = { phase = "done" } },
-	{ "sm.path.drive.phase", among = { "done", "failed" } },
+	{ "sm.<扩展>.collect.phase", among = { "done", "failed" } },
 	{ "ui.message", note = { level = "error" } },
 } }
 ```
@@ -1519,29 +1519,29 @@ local p = ext:Provide("demo", {
 机器是有生命周期的状态机：扩展定义一次，同一时刻只跑一次（一个 run）。
 
 ```lua
-local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.drive
-	title = L"DRIVE", doc = "…",
-	args = { route = "string" },                     -- 同能力的参数声明
-	confirm = { title = L"WALK", category = "move" },-- 开始能力怎么问玩家
-	needs = { when = 条件, machines = { ["path.calibrate"] = "done" }, timeout = 30 },
+local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.collect
+	title = L"COLLECT", doc = "…",
+	args = { count = "number" },                     -- 同能力的参数声明
+	confirm = { title = L"COLLECT", category = "mail" },-- 开始能力怎么问玩家
+	needs = { when = 条件, machines = { ["<扩展>.sort"] = "done" }, timeout = 30 },
 	beat = 1,                                        -- 运行中每秒一次心跳
-	accepts = { "arrived" },                         -- post 能力从外面收哪些事件
-	initial = "walking",
+	accepts = { "taken" },                           -- post 能力从外面收哪些事件
+	initial = "taking",
 	states = {
-		walking = {
-			enter = function(m, ev) m:Publish("keys", { W = true }) end,
-			exit  = function(m, ev) m:Publish("keys", {}) end,     -- 收尾写在 exit
-			every = { steer = 0.1 }, after = { give_up = 120 },    -- 计时只投事件
-			when  = { stuck = { "player.moving", eq = false } },   -- 条件由假变真时投事件
+		taking = {
+			enter = function(m, ev) m:Publish("want", { count = m.args.count }) end,
+			exit  = function(m, ev) m:Publish("want", {}) end,     -- 收尾写在 exit
+			every = { check = 0.1 }, after = { give_up = 120 },    -- 计时只投事件
+			when  = { closed = { "ui.window.MailFrame.open", eq = false } },   -- 条件由假变真时投事件
 			on = {                                                 -- 转换只写在这里
-				steer   = function(m, ev) end,                     -- 只做动作
-				turn    = "turning",                               -- 转到那个状态
-				arrived = { done = "arrived" },                    -- 结束：完成
+				check   = function(m, ev) end,                     -- 只做动作
+				busy    = "waiting",                               -- 转到那个状态
+				taken   = { done = "taken" },                      -- 结束：完成
 				give_up = { fail = "timeout" },                    -- 结束：失败，原因取固定词表
-				stuck   = { to = "turning", guard = function(m, ev) return true end },
+				closed  = { to = "waiting", guard = function(m, ev) return true end },
 			},
 		},
-		turning = { after = { turned = 0.3 }, on = { turned = "walking" } },
+		waiting = { after = { again = 0.3 }, on = { again = "taking" } },
 	},
 })
 ```
@@ -1556,7 +1556,7 @@ local Drive = ext:Machine("drive", {                 -- 树上是 sm.<扩展>.dr
 |---|---|
 | `sm.<扩展>.<名字>.run` | 第几次运行，从 1 起数，重载后重数 |
 | `.phase` | `waiting` → `running` ⇄ `paused` → `done` / `failed` / `cancelled` |
-| `.state` | 里层状态：`"walking"` 或 `"walking.side"`；结束后留着最后的状态 |
+| `.state` | 里层状态：`"taking"` 或 `"taking.side"`；结束后留着最后的状态 |
 | `.end` | `{ reason, detail?, result? }`，终态才有。`reason` 只用固定词：`done`、`blocked`、`lost`、`manual`、`preempted`、`halted`、`timeout`、`cancelled`、`declined`、`expired`、`replaced`、`reload`、`error`、`refused`（游戏拒绝了：红字、只剩「确定」的提示）；行为自己的说法放 `detail` |
 | `.waiting` | `phase = waiting` 时还缺什么：`{ when = true?, machines = { 编号, … }? }` |
 | `.parent` | `{ machine, run }`：由哪次 run 用 `m:Start` 开的 |
