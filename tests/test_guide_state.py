@@ -478,6 +478,15 @@ class State(unittest.TestCase):
                          [["Player 4"], False])                                 # Quick: only its hiding
         self.assertEqual([c["by"] for c in self.changes(s, slots=["tooltip"], by=True)][:2],
                          ["GameTooltip:Show", "GameTooltip:OnHide"])    # (K4b: the kernel's name of the hook)
+        # swept over a bag: each item's tooltip hidden, then the next one's shown, in the same frame (seen in the game
+        # 12-06: the OnHide's read on the next frame found the next one up and took it): only the last is a change
+        before = len(self.changes(s, slots=["tooltip"]))
+        for i in range(5):
+            s.lua.execute(f"GameTooltip:Hide() __tip({{ type = 0, id = {10 + i} }}, {{ {{ 'Item {i}' }} }})".encode())
+            s.run(0.05)
+        s.run(0.3)
+        swept = self.changes(s, slots=["tooltip"])[before:]
+        self.assertEqual([c["to"] and c["to"]["lines"] for c in swept], [["Item 4"]])
 
     def test_read_at_login(self):
         # what is so when the UI loads is read, and no change is recorded for it

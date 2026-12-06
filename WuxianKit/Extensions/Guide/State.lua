@@ -46,6 +46,7 @@ local R = {
 	count = 0,                       -- the last order given to a window that opened (ui.window.<name>.order)
 	popOrder = {},                   -- the confirm dialogs showing, the latest last
 	tipGen = 0,                      -- each tooltip shown or hidden: a read 0.15 s later is only for the last
+	tipReady = 0,                    -- the tipGen whose 0.15 s passed: a read before that keeps the value it has
 	candidateAt = 0,                 -- hover: since when the mouse is on the frame it is on (R.candidate)
 	HOVER_EVERY = 0.1, HOVER_STAY = 0.15, TIP_STAY = 0.15, TIP_LINES = 30, POPUPS = 4, CHOICE_EVERY = 1,
 	WALK_STEP = 250, WALK_MOST = 3000, WALK_DEPTH = 14,
@@ -641,6 +642,10 @@ end
 function R.Tooltip()
 	local tip = GameTooltip
 	if type(tip) ~= "table" or type(tip.IsShown) ~= "function" or not Yes(tip:IsShown()) then return nil end
+	-- shown again before its 0.15 s passed (the mouse sweeping a bag: each item's OnHide wakes this read on the next
+	-- frame, when the next item's tooltip is already up): not a change yet, its own timer reads it (seen in the game,
+	-- 12-06: every item swept over was recorded)
+	if R.tipReady ~= R.tipGen and R.p and R.p:Probing("tooltip") then return S.KEEP end
 	local v = { lines = {} }
 	local owner = type(tip.GetOwner) == "function" and tip:GetOwner()
 	if type(owner) == "table" and type(owner.IsForbidden) == "function" and not owner:IsForbidden() then
@@ -681,10 +686,16 @@ end
 -- tooltip each frame: only the one it stops on is a change); hidden: at once (the probe's own wake, OnHide)
 function R.Tip(by)
 	R.tipGen = R.tipGen + 1
-	if not (guide.active and R.p and R.p:Probing("tooltip")) then return end
+	if not (guide.active and R.p and R.p:Probing("tooltip")) then
+		R.tipReady = R.tipGen                        -- not followed: a read when asked takes what shows then
+		return
+	end
 	local gen = R.tipGen
 	C_Timer.After(R.TIP_STAY, function()
-		if gen == R.tipGen and guide.active then R.p:Poke("tooltip", by) end
+		if gen == R.tipGen and guide.active then
+			R.tipReady = gen
+			R.p:Poke("tooltip", by)
+		end
 	end)
 end
 if type(GameTooltip) == "table" and type(GameTooltip.HookScript) == "function" and not keep.tipHooked then
@@ -703,7 +714,9 @@ if type(GameTooltip) == "table" and type(GameTooltip.HookScript) == "function" a
 	end
 end
 function T.Tip(by)
-	if by == nil then R.tipGen = R.tipGen + 1 else R.Tip(by) end
+	if by ~= nil then return R.Tip(by) end
+	R.tipGen = R.tipGen + 1
+	if not (R.p and R.p:Probing("tooltip")) then R.tipReady = R.tipGen end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
