@@ -2,7 +2,7 @@
 -- FeedMail.lua, FeedMerchant.lua) share once each is a machine of the core (Core/State/Machine.lua). The guide's own,
 -- not an interface: T.Effects, written E below. One player's action is one run: the hook that hears it begins it, the
 -- machine reads the game when it is told to look, its states are the phases, and the window's state (T:Panel) is a
--- projection of where the run is. k4c.md 3.4 is the design; impl-k4c-0.md says it again for whoever writes a feed.
+-- projection of where the run is (ARCHITECTURE.md section 17, the four feeds as machines).
 --
 --   local Sell = E.Define("sell", {          -- the machine guide.sell (sm.guide.sell); again (a hot reload): replaced
 --       window = "AuctionHouseFrame",        -- whose state it is; its close event (below) forgets it
@@ -38,7 +38,7 @@
 --                         run. look: the run under way gets look first (by "panel"), as the old feeds read the game in
 --                         T:Panel - any read of the window (the poll each second, a wake) moves it on; its end then
 --                         reads no window again (this read is the one)
---   E.Phase(info) -> word          the guide's phase of a run that ended (k4c.md 3.2): done -> done; cancelled ->
+--   E.Phase(info) -> word          the guide's phase of a run that ended: done -> done; cancelled ->
 --                         cancelled; failed: refused -> failed (detail "unavailable": unavailable), preempted or timeout
 --                         -> stopped, cancelled -> cancelled, any other (error) -> failed
 --   E.Cause(ev) -> rec | nil       the record of the tree that led to an event (a when's: the note, rec.note; rec.by)

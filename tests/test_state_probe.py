@@ -393,7 +393,7 @@ class StateProbe(unittest.TestCase):
         self.assertEqual(self.take(s), [("w.DemoB.tab", 7, "DEMO_MOUSE_UP")])
 
     def test_the_own_on_reading_the_branch_before_its_probe_starts(self):
-        # (K4b) the provider's own on runs as the count of what is wanted is up and before its probes start: a cell of
+        # the provider's own on runs as the count of what is wanted is up and before its probes start: a cell of
         # a resting probe it reads (a snapshot) is wanted then, so its read stales it again, which refreshes it at once.
         # Read once, no loop (it overflowed the C stack); the probe starts right after and reads anew
         s = self.start()
@@ -604,7 +604,7 @@ class StateProbe(unittest.TestCase):
         s.frame()
         self.assertEqual(self.take(s), [("cursor", {"type": "item"}, "CURSOR_CHANGED"),       # what woke meanwhile
                                         ("num", 2, "seed")])                                   # every probe that runs,
-        # read anew by "seed" as at its start (K4b: after a loading screen nothing moved just now)
+        # read anew by "seed" as at its start (after a loading screen nothing moved just now)
 
     def test_a_reload_of_the_ui(self):
         s = self.start()

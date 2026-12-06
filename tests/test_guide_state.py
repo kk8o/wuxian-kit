@@ -99,7 +99,7 @@ class State(unittest.TestCase):
         return s
 
     def state(self, s):
-        s.frame()                                       # (K4b: a wake is read at the frame's end)
+        s.frame()                                       # (a wake is read at the frame's end)
         return py(s.lua.eval(b"WuxianKit.UITree:State()"))
 
     def slot(self, s, name):
@@ -109,7 +109,7 @@ class State(unittest.TestCase):
     def changes(self, s, since=0, slots=None, by=False):
         """the items after since, without seq and t; without by unless asked (test_what_moved_a_slot checks it)"""
         arg = "nil" if slots is None else "{ " + ", ".join(repr(x) for x in slots) + " }"
-        s.frame()                                       # (K4b: a wake is read at the frame's end)
+        s.frame()                                       # (a wake is read at the frame's end)
         items = py(s.lua.eval(f"WuxianKit.UITree:Changes({since}, {arg}).items".encode())) or []
         drop = ("seq", "t") if by else ("seq", "t", "by")
         return [{k: v for k, v in i.items() if k not in drop} for i in items]
@@ -141,7 +141,7 @@ class State(unittest.TestCase):
             {"slot": "soft", "from": dict(near, ready=True), "to": False}])
 
     def test_soft_turning_lit_with_no_event(self):
-        # (K4b) the icon turning lit (the player walked up close) comes with no event: while recorded the soft target is
+        # the icon turning lit (the player walked up close) comes with no event: while recorded the soft target is
         # read again every 0.2 s, and the change is heard by that read
         s = self.start()
         s.lua.execute(b"__near = { name = 'Innkeeper Gryshka', guid = 'Creature-0-59708-1-4576511-6929-1D05A4ACF0', "
@@ -158,7 +158,7 @@ class State(unittest.TestCase):
     def test_interaction(self):
         s = self.start()
         s.lua.execute(VENDOR)
-        # (K4b: read of the game, IsInteractingWithNpcOfType - __interaction here -, no longer the event's code)
+        # (read of the game, IsInteractingWithNpcOfType - __interaction here -, no longer the event's code)
         s.lua.execute(b"__interaction = 3")
         s.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 3)                          # gossip first, then the goods
         s.frame()
@@ -200,7 +200,7 @@ class State(unittest.TestCase):
         s.frame()
         s.lua.execute(b"__interaction = nil")
         s.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 5)
-        # CloseMenu hides the menu before its own hook runs: the menu's OnHide is what moved the slot. (K4b: a window's
+        # CloseMenu hides the menu before its own hook runs: the menu's OnHide is what moved the slot. (a window's
         # hook is named with its frame, as the kernel's probes name a hook)
         got = [(i["slot"], i.get("by")) for i in self.changes(s, by=True)]
         self.assertEqual(got, [("interaction", "PLAYER_INTERACTION_MANAGER_FRAME_SHOW"), ("windows", "MerchantFrame:OnShow"),
@@ -304,7 +304,7 @@ class State(unittest.TestCase):
         # the game tells a child's OnHide when its parent hides; the mock does not: told here
         s.lua.execute(b"__holder:Hide() __menuFrame.scripts.OnHide(__menuFrame)")
         self.assertIs(self.slot(s, "menu"), False)
-        # let go of after the hook: (K4b) read at the frame's end only, so the open in between is never seen
+        # let go of after the hook: read at the frame's end only, so the open in between is never seen
         n = len(self.changes(s, slots=["menu"]))
         s.lua.execute(b"__holder:Show() __mgr:OpenMenu() __mgr.open = nil")
         s.run(0.05)
@@ -339,7 +339,7 @@ class State(unittest.TestCase):
     def test_focus(self):
         s = self.start()
         s.lua.execute(b"CharacterFrame:Show()")                                     # its boxes are hooked now
-        s.frame()                                                                   # (K4b: as it is read, a frame on)
+        s.frame()                                                                   # (as it is read, a frame on)
         since = self.seq(s)
         s.lua.execute(b"CharacterFrame.Search:SetFocus()")
         s.run(0.1)                                                                  # read the frame after
@@ -357,7 +357,7 @@ class State(unittest.TestCase):
             {"slot": "focus", "from": {"path": note}, "to": False}])
 
     def test_focus_before_its_box_was_hooked(self):
-        # (K4b) a window shown and its box focused in one frame: the box is hooked as the window is read (at the frame's
+        # a window shown and its box focused in one frame: the box is hooked as the window is read (at the frame's
         # end), after it gained the focus; found focused then, it is read as if it had just gained it
         s = self.start()
         since = self.seq(s)
@@ -477,7 +477,7 @@ class State(unittest.TestCase):
         self.assertEqual([c["to"] and c["to"]["lines"] for c in self.changes(s, slots=["tooltip"])][2:],
                          [["Player 4"], False])                                 # Quick: only its hiding
         self.assertEqual([c["by"] for c in self.changes(s, slots=["tooltip"], by=True)][:2],
-                         ["GameTooltip:Show", "GameTooltip:OnHide"])    # (K4b: the kernel's name of the hook)
+                         ["GameTooltip:Show", "GameTooltip:OnHide"])    # (the kernel's name of the hook)
         # swept over a bag: each item's tooltip hidden, then the next one's shown, in the same frame (seen in the game
         # 12-06: the OnHide's read on the next frame found the next one up and took it): only the last is a change
         before = len(self.changes(s, slots=["tooltip"]))

@@ -2,7 +2,7 @@
 own: a run begun by a hook and the one under way preempted first (partial, stopped, done by now, cancelled, kept); a
 look that reads the window again with the hook's by, now or on the next frame; the red lines heard only in the states
 listed; the window's close event; the projection { n, phase, ended, ...pub } and the phase words of a run that ended
-(k4c.md 3.2); a timer of the machine's own; a hot reload; Begin while a machine's event is handled."""
+(Effects.lua's E.Phase); a timer of the machine's own; a hot reload; Begin while a machine's event is handled."""
 import unittest
 
 from kitmock import Session, lupa, py

@@ -1,4 +1,4 @@
-"""录像 (work package G of K4b, work/behavior/k4b.md section 6): the outputs of 界面指引 (the guide's nine state slots,
+"""录像 (golden recordings): the outputs of 界面指引 (the guide's nine state slots,
 State.lua; its change stream, Changes.lua) and of the state tree's branch ui, recorded verbatim over nine scenarios
 under Lua 5.1 in the mock client, so that the rewrite (the slots as probes of the tree, guide.* as a view over it) can
 show its outputs are the same.
@@ -16,7 +16,7 @@ look at everything a reader can see:
 The recordings are tests/golden/ui/<scenario>.json; GOLDEN_UPDATE=1 writes them anew. Times are kept relative to the
 scenario's start; epochs (the UI session's number) as E1, E2 ... in the order seen.
 
-What may differ (k4b.md section 6) is reported, not failed (Golden.compare, the helper later packages run again):
+What may differ is reported, not failed (Golden.compare, the helper later packages run again):
   by      what moved a change (hand-written names now, the kernel's wake sources after), anywhere, also added or gone
   timing  a time (t, waited) off by at most one frame (TOL)
   tree    of S:Changes: the records written by "seed" / "read" (whole-branch reads; when they come may change), the
@@ -296,7 +296,7 @@ MISSING = "<missing>"
 
 class Golden:
     """compare(golden, actual) -> (failures, allowed): each a list of (kind, where, golden's, actual's). allowed are
-    the differences k4b.md section 6 lets the rewrite make (kinds by, timing, tree), to be looked through by a person;
+    the differences the rewrite may make (kinds by, timing, tree), to be looked through by a person;
     failures are the rest"""
 
     TIMES = ("t", "waited")
@@ -345,7 +345,7 @@ class Golden:
 
     # S:Changes of the branch ui: the records of a whole-branch read (by seed / read) and the tree's own counts may
     # differ (reported); the others are compared per path (each cell's history in order, without seqs, a batch as the
-    # paths written with it); the order across paths is reported (the K4a bridge writes a window's cells after a
+    # paths written with it); the order across paths is reported (the earlier bridge wrote a window's cells after a
     # change that a subscriber's answer made inside it, the guide's stream before)
     def tree(self, g, a, where, fails, allowed):
         for k in sorted(set(g) | set(a)):

@@ -1,8 +1,8 @@
-"""Regressions for the findings of the 12-05 review of the state layer (work/behavior/review-impl.md), under Lua 5.1
+"""Regressions for the findings of the 12-05 review of the state layer, under Lua 5.1
 in the mock client. One class per finding: M1 (a batch is judged whole), S1 (latches released when an error escapes;
 the heartbeat goes through the mailbox), S2 (what an extension subscribes through the lab's facade is its own), S3 (an
 event of a state that was left is dropped), S4 (a child started outside the mailbox that ends at once), S5 (the UI
-guide's branch: compares before it copies, lets go at its next look; K4b took the bridge away, the findings hold of
+guide's branch: compares before it copies, lets go at its next look; the bridge is gone, the findings hold of
 the branch itself), S6 (a machine's watches are kept for the run), and the smaller ones."""
 import unittest
 
@@ -492,7 +492,7 @@ T.State = function(...) reads = reads + 1 return state(...) end
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class S5Feed(unittest.TestCase):
-    """the UI guide's branch ui (Extensions/Guide/State.lua's probes, Changes.lua's view; K4a's bridge StateFeed.lua is
+    """the UI guide's branch ui (Extensions/Guide/State.lua's probes, Changes.lua's view; the earlier bridge StateFeed.lua is
     gone): it compares before it copies, and the view lets go of the branch at its next look"""
 
     def start(self, lab=()):

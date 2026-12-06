@@ -224,7 +224,7 @@ class Tree(unittest.TestCase):
                       b"icon = 'Cursor Cursor_UnablePickup_32' }")
         s.fire("PLAYER_SOFT_INTERACT_CHANGED")
         s.fire("PLAYER_SOFT_INTERACT_CHANGED")
-        s.frame()                                                                   # (K4b: read at the frame's end)
+        s.frame()                                                                   # (read at the frame's end)
         s.lua.execute(b"__near.icon = 'Cursor Cursor_Pickup_32'")
         s.fire("PLAYER_SOFT_INTERACT_CHANGED")
         s.frame()

@@ -37,8 +37,9 @@
 -- events only while the UI is watched (T.watch.on). With the guide off, nothing goes out and no press is kept.
 --
 -- T:Wait(cond, seconds, fn) is the tree's S:Wait (Core/State/Wait.lua) with the guide's condition said in the tree's
--- words (state.md 4.3: interaction = "Merchant" is { "ui.interaction", match = { type = "Merchant" } } ...); a red error
--- message ends it as failed (its fail), unless errors = false. Its ids, its items and its event are the guide's.
+-- words (ARCHITECTURE.md section 18, the branch ui: interaction = "Merchant" is
+-- { "ui.interaction", match = { type = "Merchant" } } ...); a red error message ends it as failed (its fail), unless
+-- errors = false. Its ids, its items and its event are the guide's.
 --
 -- A hot reload (the guide's files run again): the view before lets go of what it held, the new one reads the tree as
 -- it is (no change is recorded then) and its numbers start again (another epoch).
@@ -721,7 +722,7 @@ local function Bad(cond, depth)
 		.. "cursor, hover, tooltip, message, any" end
 end
 
--- the guide's condition in the tree's words (state.md 4.3). A window's name or a field of its choice that is no path
+-- the guide's condition in the tree's words (ARCHITECTURE.md section 18, the branch ui). A window's name or a field of its choice that is no path
 -- segment names no cell: never open (window: never holds; closed: always holds)
 local NEVER = { all = { { "ui.menu", has = true }, { "ui.menu", has = false } } }
 local ALWAYS = { any = { { "ui.menu", has = true }, { "ui.menu", has = false } } }

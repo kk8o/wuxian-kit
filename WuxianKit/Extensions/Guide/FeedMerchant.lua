@@ -1,6 +1,6 @@
 -- 界面树的商人 (the UI tree's merchant): T:Panel("MerchantFrame") - the buy-back tab's count and the last deal - and the
 -- hooks that read it again. The deal is a machine of the core, guide.deal (sm.guide.deal), written with the guide's
--- effects helper (Effects.lua, k4c.md 3); the merchant's adapter (its goods, what was sold) stays in Adapters.lua.
+-- effects helper (Effects.lua); the merchant's adapter (its goods, what was sold) stays in Adapters.lua.
 -- The readers it shares are T.Feed (Adapters.lua).
 WuxianKit:Extension("guide")                 -- (its window: run alone, as a hot reload runs it, what it hears
 local _, ns = ...                            -- takes the place of what it heard before)

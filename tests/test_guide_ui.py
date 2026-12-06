@@ -1,10 +1,10 @@
 """界面指引的状态枝 ui (Extensions/Guide/State.lua declares it on the kernel's probes, Changes.lua is the guide's view over
-it; work package K4b) under Lua 5.1 in the mock client: the guide's slots as cells of the branch ui (a slot with
+it) under Lua 5.1 in the mock client: the guide's slots as cells of the branch ui (a slot with
 nothing: no value), a window's record as one batch of that window's cells, the notes; the guide's stream records only
 for its own readers (the view then holds the whole branch, seeded by "seed"); someone else who wants a cell makes only
 that probe run; nothing recorded otherwise; a read at rest reads the game; the guide turned off and on again, a loading screen, a hot reload; names that are no
-path; the shape. (These were K4a's tests of the bridge StateFeed.lua, which K4b took away: the same behaviour, now of
-the tree itself.)"""
+path; the shape. (These were the tests of an earlier bridge, StateFeed.lua, which is gone: the same behaviour, now
+of the tree itself.)"""
 import unittest
 
 from kitmock import KIT_DIR, Session, lupa, py
@@ -789,8 +789,7 @@ class GuideUi(unittest.TestCase):
         self.do(s, "hear('ui')")
         # a frame whose name is no path segment is no window of the branch; a field of a window's choice that is no
         # segment is left out, the others stay; an interaction that is no name is none. The guide's state is made of
-        # the branch now, so it has them no more either (K4a's guide had Odd-Frame, interaction 7, a.b and 3: for the
-        # owner, impl-k4b.md)
+        # the branch now, so it has them no more either (the earlier bridge had Odd-Frame, interaction 7, a.b and 3)
         self.do(s, "T:Window('Odd-Frame', {}) T:Window('LooseFrame', { interaction = 7, esc = true })")
         self.do(s, "T:Panel('LooseFrame', function() return { ['a.b'] = 1, [3] = 'x', good = { 1, 2 }, none = false } end)")
         self.do(s, "_G['Odd-Frame']:Show() LooseFrame:Show()")

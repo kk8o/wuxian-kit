@@ -1,6 +1,6 @@
 """游戏动态 · Today.lua (the facet today) and the kill's streak (Combat.lua): what this character did today, counted only
 while watched (the facet's on: the topics combat, growth, quest and travel run), kept per character across reloads, back
-to 0 on a new local date. ext:Facet is the core's (K4); here the counting and read are driven through ns.game.today, and
+to 0 on a new local date. ext:Facet is the core's; here the counting and read are driven through ns.game.today, and
 the facet's spec through a stand-in Facet."""
 import unittest
 

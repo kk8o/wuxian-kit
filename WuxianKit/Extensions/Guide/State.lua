@@ -1,7 +1,7 @@
 -- 界面树的状态 (part of 界面指引): the branch `ui` of the state tree (Core/State/Tree.lua), written by probes
 -- (Core/State/Probe.lua): each cell is a read function of the game and the things that say it may have changed. The
 -- tree is the one place the UI's state is kept; the guide's change stream, guide.state and guide.wait are a view over
--- it (Changes.lua). The cells and their values are as work/behavior/impl-k4a.md section 2 fixed them:
+-- it (Changes.lua). The cells and their values (ARCHITECTURE.md section 18, the branch ui):
 --
 --   cell                      read                     wakes (the kernel reads a frame after the first of them)
 --   ui.soft                   T:Interact               PLAYER_SOFT_INTERACT_CHANGED; every 0.2 s (the icon over an NPC

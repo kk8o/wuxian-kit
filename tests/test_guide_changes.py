@@ -5,7 +5,7 @@ UI is watched, nothing with the guide off), waiting (holding now, holding later,
 capabilities guide.changes and guide.wait, and the source and the facet ui that apps hear and see.
 
 The stream's own parts (the ring, subscribing, what goes out) are fed by hand (T:Push, T:Note). A wait is judged on the
-tree (K4b: T:Wait is S:Wait): there the state is written as the probes would write it, into the ui branch (Put, Win)."""
+tree (T:Wait is S:Wait): there the state is written as the probes would write it, into the ui branch (Put, Win)."""
 import unittest
 
 from kitmock import Session, lupa, py

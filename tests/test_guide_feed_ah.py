@@ -1,4 +1,4 @@
-"""拍卖行的购买与寄售 as machines (K4c's A, work/behavior/k4c.md sections 3 and 4): a purchase is a run of guide.buy, a
+"""拍卖行的购买与寄售 as machines (ARCHITECTURE.md section 17): a purchase is a run of guide.buy, a
 post a run of guide.sell (FeedAH.lua, with the guide's effects helper Effects.lua). Under Lua 5.1 in the mock client:
 the batches that begin and end a run on sm.guide.*, the end's reason and detail (refused, timeout, preempted no more:
 a post is kept or cancelled, cancelled with closed, taken out, replaced, dialog closed), the window's state

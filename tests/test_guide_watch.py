@@ -1,4 +1,4 @@
-"""界面跟踪 as a machine (K4c's N, work/behavior/k4c.md section 2): the watching of 界面指引 is the machine guide.watch,
+"""界面跟踪 as a machine (ARCHITECTURE.md section 17): the watching of 界面指引 is the machine guide.watch,
 one run a stretch of watching. Under Lua 5.1 in the mock client: an agent's lease ends on time (and is lengthened),
 holders come and go (pub.holders), the option and its tick, a loading screen stops its timers, a mouse press is read
 by the machine's own timers (no C_Timer), the note ui.nodes it pokes, the guide off, a hot reload."""

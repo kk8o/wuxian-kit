@@ -14,7 +14,7 @@ START = {"en": 'Start the 无限工坊 app "{}": first call the 无限工坊 MCP
                'gives.',
          "zh": '开始无限工坊的应用「{}」：先调用无限工坊 MCP 的工具 wk_docs，参数 {{"skill": "{}"}}，照读到的步骤做。'}
 
-# Chat:On and Game:On as K4 and K1 give them, faked: __say(channel, msg) and __moment(kind, topic, data) hand a message
+# Chat:On and Game:On as the chat and game extensions give them, faked: __say(channel, msg) and __moment(kind, topic, data) hand a message
 # or a moment to whoever subscribed (a fresh copy of the moment to each, the same message table to all)
 FAKES = b"""
 __chatsubs, __gamesubs = {}, {}

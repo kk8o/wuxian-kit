@@ -1,4 +1,4 @@
-"""界面指引的收信与买卖两台机器 (FeedMail.lua: guide.take; FeedMerchant.lua: guide.deal; K4c package L) under Lua 5.1
+"""界面指引的收信与买卖两台机器 (FeedMail.lua: guide.take; FeedMerchant.lua: guide.deal) under Lua 5.1
 in the mock client: the branch sm.guide.take / sm.guide.deal - the batch that starts a run (by the hook's name, its
 pub), the batch that ends it (end: reason, detail, result); a take preempted (done partial, or failed preempted); a red
 line (failed refused, its text); a sale heard only on the buy-back tab (begun and done at once); the window closed

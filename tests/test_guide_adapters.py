@@ -191,7 +191,7 @@ class Adapters(unittest.TestCase):
         # changed with no click (a key, another addon): the poll hears it, and the wait ends
         s.lua.execute(b"AuctionHouseFrame.CategoriesList.GetSelectedCategory = function() return 2 end")
         s.run(1.1)
-        self.assertEqual((last()["by"], last()["to"]["state"]["categoryNames"]), ("every", ["Armor"]))   # (K4b: the kernel's name)
+        self.assertEqual((last()["by"], last()["to"]["state"]["categoryNames"]), ("every", ["Armor"]))   # (the kernel's name)
         self.assertEqual(py(s.lua.eval(b"#WuxianKit.UITree:Waits()")), 0)
         # typing in its search box: not read letter by letter; the box letting go reads it, as does guide.state
         n = len(py(s.lua.eval(b"WuxianKit.UITree:Changes(0, { 'windows' }).items")))
@@ -442,7 +442,7 @@ sf.PostButton:SetEnabled(false)
         self.assertIn("wait", self.call(s, "guide.wait", "{ ['until'] = " + cond + ", timeout = 10 }"))
         s.lua.execute(b"AuctionHouseFrame.CommoditiesSellFrame:PostItem()")
         s.run(0.05)
-        # (K4b: one read a frame, named by its first wake - SetItem's hook, which runs inside PostItem before PostItem's)
+        # (one read a frame, named by its first wake - SetItem's hook, which runs inside PostItem before PostItem's)
         self.assertEqual((last()["by"], last()["to"]["state"]["sell"]),
                          ("CommoditiesSellFrame:SetItem", {"n": 1, "itemID": 271893, "quantity": 1, "unitPrice": 8,
                           "total": 8, "duration": 2, "deposit": 1, "phase": "posting"}))
@@ -735,7 +735,7 @@ function AutoLootMailItem(i) end
         s.run(0.05)
         s.lua.execute(b"table.remove(__mail, 1) __mail[1].items[2] = { 2589, 5 } OpenMailFrame:Hide()")
         s.fire("MAIL_INBOX_UPDATE")
-        # (K4b: one read a frame, named by its first wake - the letter hiding, before the event)
+        # (one read a frame, named by its first wake - the letter hiding, before the event)
         self.assertEqual((last()["by"], state()["take"]["n"], state()["take"]["phase"]), ("OpenMailFrame:OnHide", 3, "done"))
         self.assertEqual(state()["inbox"], 1)
         self.assertNotIn("open", state())

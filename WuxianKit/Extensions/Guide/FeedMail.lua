@@ -1,6 +1,6 @@
 -- 界面树的信箱 (the UI tree's mailbox): T:Panel("MailFrame") - the inbox, the letter open, the last take - and the
 -- hooks that read it again. The take is a machine of the core, guide.take (sm.guide.take), written with the guide's
--- effects helper (Effects.lua, k4c.md 3); the mailbox's adapter (an inbox line, an attachment) stays in Adapters.lua.
+-- effects helper (Effects.lua); the mailbox's adapter (an inbox line, an attachment) stays in Adapters.lua.
 -- The readers it shares are T.Feed (Adapters.lua).
 WuxianKit:Extension("guide")                 -- (its window: run alone, as a hot reload runs it, what it hears
 local _, ns = ...                            -- takes the place of what it heard before)
