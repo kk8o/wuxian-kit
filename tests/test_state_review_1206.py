@@ -109,6 +109,44 @@ class Cut(Base):
         self.assertEqual(self.get(s, "Me:Start()"), 2)                              # and the next one runs
         self.assertIn(CUT, s.errors()[0])
 
+    def test_a_start_cut_before_it_was_handled(self):
+        s = self.start()
+        self.do(s, """
+            Ms = demo:Machine("ms", { initial = "a", states = { a = { on = { fin = { done = true } } } } })
+            local safe = NS.Safe
+            NS.Safe = function() error("script ran too long", 0) end
+            cut = fails(Ms.Start, Ms)
+            NS.Safe = safe
+        """)
+        self.assertEqual(self.get(s, "{ cut, Ms.starting == nil, M.draining }"), [CUT, True, False])
+        self.assertIn("its start was cut: script ran too long", self.get(s, "NS.LogLines('sm')[#NS.LogLines('sm')].text"))
+        self.assertIsNone(self.get(s, "S:Get('sm.demo.ms.run')"))                  # (unborn: no cell written)
+        self.assertEqual(self.get(s, "lines()"), ["cut demo.ms#1"])
+        self.assertEqual(self.get(s, "Ms:Start()"), 2)                              # the next one runs
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.ms.run'), S:Get('sm.demo.ms.phase') }"), [2, "running"])
+        self.do(s, "Ms:Post(2, 'fin')")
+        self.assertEqual(self.get(s, "S:Get('sm.demo.ms.phase')"), "done")
+
+    def test_a_start_cut_while_it_was_handled(self):
+        s = self.start()
+        self.do(s, """
+            ENTER = function() say("enter") end
+            Ms = demo:Machine("ms", { initial = "a", states = { a = { enter = ENTER } } })
+            local safe, try = NS.Safe, NS.Try
+            -- the mailbox's handling unprotected, the state's enter cut: the error gets out of the start's middle
+            NS.Safe = function(fn, ...) if fn == M.Handle then return fn(...) end return safe(fn, ...) end
+            NS.Try = function(fn, ...) if fn == ENTER then error("script ran too long", 0) end return try(fn, ...) end
+            cut = fails(Ms.Start, Ms)
+            NS.Safe, NS.Try = safe, try
+        """)
+        self.assertEqual(self.get(s, "{ cut, Ms.starting == nil, Ms.cur.final, M.draining }"), [CUT, True, True, False])
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.ms.run'), S:Get('sm.demo.ms.phase'), S:Get('sm.demo.ms.end').reason }"),
+                         [1, "failed", "error"])
+        self.assertIn("its start was cut", self.get(s, "S:Get('sm.demo.ms.end').detail"))
+        self.assertEqual(self.get(s, "Ms:Start()"), 2)
+        self.assertEqual(self.get(s, "{ S:Get('sm.demo.ms.phase'), S:Get('sm.demo.ms.end') }"), ["running"])
+        self.assertEqual(self.said(s), ["enter"])
+
     def test_an_extension_goes_off_when_its_state_branches_fail(self):
         s = self.start(errors=1)
         self.do(s, """

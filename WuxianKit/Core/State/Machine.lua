@@ -179,7 +179,8 @@ M.Machine, M.Run = Machine, Run
 -- a line in the core's log (ns.Log, part "sm": { t, time, text, part, what, machine, run, stack? }): what is "dropped"
 -- (an event for a run that is not, or no longer, the current one, or of a state that was left), "budget" (more events
 -- than BUDGET in one go), "activity" (an activity failed: stack), "claims", "write" (the tree refused a value),
--- "early" (started before its extension was on), "held" (events that came while paused were dropped)
+-- "early" (started before its extension was on), "held" (events that came while paused were dropped), "cut" (a
+-- start that an error past ns.Safe cut: M.Cut)
 function M.Debug(what, def, run, text, stack)
 	local line = ("sm %s %s#%s: %s"):format(what, def and def.id or "-", run and tostring(run) or "-", ns.Text(text))
 	ns.Log(line, "sm", { what = what, machine = def and def.id or nil, run = run, stack = stack })
@@ -213,7 +214,10 @@ function M.Drain()
 	local q = M.queue
 	M.draining, M.over = true, nil
 	local ok, err = pcall(M.Round, q)
-	M.draining, M.now = false, nil
+	local cut = M.at
+	M.at, M.now = nil, nil
+	if not ok and cut then pcall(M.Cut, cut, err) end   -- (still draining: what it posts waits its turn)
+	M.draining = false
 	if q.at == q.n then
 		q.at, q.n = 0, 0
 	else
@@ -234,10 +238,25 @@ function M.Round(q)
 		budget = budget - 1
 		local i = q.at + 1
 		local e = q[i]
-		q.at, q[i] = i, nil
+		q.at, q[i], M.at = i, nil, e
 		ns.Safe(M.Handle, e)
-		M.now = nil
+		M.now, M.at = nil, nil
 	end
+end
+
+-- the event being handled when an error got past ns.Safe (M.Drain): it is lost, as any. But a start that was cut would
+-- leave its machine starting for ever (no next run could begin): the run ends failed, reason error, the detail says so -
+-- as a run (its two batches) when it had become the machine's current one, else unborn (no cell written)
+function M.Cut(e, err)
+	local m, def = e.m, e.def
+	if e.int ~= "start" or not m or m.final then return end
+	local detail = ("its start was cut: %s"):format(ns.Text(err))
+	M.Debug("cut", def, m.run, detail)
+	if def.cur == m then
+		if def.starting == m then def.starting = nil end
+		return M.End(m, "failed", "error", detail, nil, "error")
+	end
+	M.Unborn(m, "error", detail, "failed")
 end
 
 function M.Handle(e)
@@ -455,13 +474,13 @@ function M.Ending(m, phase, reason, detail, result, by, cause, e, action)
 end
 
 -- a run that was started and will not begin (its parent ended, its extension went off, its machine was defined anew
--- before the mailbox came to it): it counts as cancelled, and those who wait for it hear so (no cell is written: it
--- never was the machine's run)
-function M.Unborn(m, reason, detail)
+-- before the mailbox came to it): it counts as cancelled (phase: failed, for a start that was cut: M.Cut), and those
+-- who wait for it hear so (no cell is written: it never was the machine's run)
+function M.Unborn(m, reason, detail, phase)
 	local def = m.def
 	if def.starting == m then def.starting = nil end
 	if m.dead then return end
-	m.dead, m.final, m.phase, m.reason, m.detail = true, true, "cancelled", reason, detail
+	m.dead, m.final, m.phase, m.reason, m.detail = true, true, phase or "cancelled", reason, detail
 	local info = M.Info(m)
 	local waiters = m.waiters
 	m.waiters = {}
