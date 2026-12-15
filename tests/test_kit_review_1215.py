@@ -311,6 +311,51 @@ class Review(unittest.TestCase):
                          (True, None))
         self.assertIsNone(self.get(s, "WuxianKit:Extension('dev').addon"))
 
+    def test_the_call_stack_before_info_addon(self):
+        """the stack that says whose file it is wins over info.addon: one that names another addon takes nothing (the
+        error says so); info.addon counts only where the stack does not say"""
+        s = self.start()
+        ok, err = self.file(s, "WuxianKit:Extension('chat', { title = 'Spoof', addon = 'WuxianKit' })", "OtherAddon",
+                            loader=True)
+        self.assertFalse(ok)
+        self.assertIn("chat is the id of WuxianKit's extension", err)
+        self.assertIn("info.addon WuxianKit is not the addon of the file that calls (OtherAddon)", err)
+        self.assertNotEqual(self.get(s, "WuxianKit:Extension('chat').title"), "Spoof")
+        self.assertEqual(self.file(s, "WuxianKit:Extension('mine', { title = 'A' })", "AddonA"), (True, None))
+        ok, err = self.file(s, "WuxianKit:Extension('mine', { title = 'B', addon = 'AddonA' })", "AddonB")
+        self.assertFalse(ok)
+        self.assertIn("mine is the id of AddonA's extension", err)
+        self.assertIn("info.addon AddonA is not the addon of the file that calls (AddonB)", err)
+        self.assertEqual(self.file(s, "WuxianKit:Extension('cc', { addon = 'Else' })", "AddonC"), (True, None))
+        self.assertEqual(self.get(s, "WuxianKit:Extension('cc').addon"), "AddonC")
+        self.assertEqual(self.file(s, "WuxianKit:Extension('said', { addon = 'Named' })", None, "=run"), (True, None))
+        self.assertEqual(self.get(s, "WuxianKit:Extension('said').addon"), "Named")     # (no stack to say)
+
+    def test_the_official_id_is_its_addons_alone(self):
+        """guides is WuxianKit_Guides' even before it loads: another addon's file loaded first takes it not; code
+        from the chat line that defines it first leaves it WuxianKit_Guides'"""
+        for first in ("OtherAddon", None):
+            with self.subTest(first=first):
+                s = Session(self, fixtures=("WuxianKit_Guides",), disabled=("WuxianKit_Guides",))   # (not loaded yet)
+                s.login()
+                s.run(1)
+                self.assertNotIn("WuxianKit_Guides", s.loaded)
+                errors = []
+                ok, err = self.file(s, "WuxianKit:Extension('guides', { title = 'Mine' })", first,
+                                    "x.lua" if first else "=run")
+                if first:
+                    self.assertFalse(ok)
+                    self.assertIn("guides is the id of WuxianKit_Guides's extension", err)
+                else:
+                    self.assertTrue(ok, err)
+                    self.assertEqual(self.get(s, "WuxianKit:Extension('guides').addon"), "WuxianKit_Guides")
+                s.load_addon("WuxianKit_Guides")
+                s.run(1)
+                self.assertEqual(s.errors(), errors)
+                self.assertEqual(self.get(s, "{ WuxianKit:Extension('guides').addon, "
+                                             "WuxianKit:Extension('guides').title ~= 'Mine' }"),
+                                 ["WuxianKit_Guides", True])
+
     def test_the_guides_hot_reload(self):
         """the official extension guides is WuxianKit_Guides': its files load it again, another addon's do not"""
         s = Session(self, fixtures=("WuxianKit_Guides",))

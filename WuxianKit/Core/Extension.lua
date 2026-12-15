@@ -300,12 +300,21 @@ function Kit:Extension(id, info)
 		Open(ext)
 		return ext
 	end
-	-- defined again (a hot reload): by the addon it is of only (a built-in one: by WuxianKit's own files), when both
-	-- are known (info.addon, else the call stack; code from the chat line, a stack that does not say: no telling)
-	local who = ext and (type(info) == "table" and info.addon or Definer())
-	if ext and who and ext.addon and who ~= ext.addon then
-		error(("WuxianKit:Extension(id, info): %s is the id of %s's extension: take another"):format(id,
-			ns.Text(ext.addon)), 2)
+	-- whose it is: a built-in one WuxianKit's, an official one (ns.OFFICIAL) its addon's even before that loads, else
+	-- the addon that defined it. Defined (again) by that addon only, when both are known: who defines it is the call
+	-- stack's (Definer), else info.addon (code from the chat line, a stack that does not say: no telling)
+	local said = type(info) == "table" and info.addon or nil
+	local stack = Definer()
+	local official = ns.OFFICIAL and ns.OFFICIAL[id]
+	local who = stack or said
+	local owner = ext and ext.addon or official
+	if who and owner and who ~= owner then
+		local note = ""
+		if said ~= nil and stack and said ~= stack then
+			note = (" (info.addon %s is not the addon of the file that calls (%s))"):format(ns.Text(said), stack)
+		end
+		error(("WuxianKit:Extension(id, info): %s is the id of %s's extension: take another%s"):format(id,
+			ns.Text(owner), note), 2)
 	end
 	if not ext then
 		ext = setmetatable({ id = id, caps = {}, capOrder = {}, scopes = {}, scopeOrder = {}, timers = {},
@@ -319,7 +328,7 @@ function Kit:Extension(id, info)
 	Open(ext)
 	info = info or {}
 	ext.title, ext.version, ext.notes = info.title or id, info.version, info.notes
-	ext.addon = info.addon or (ext.builtin and addonName) or ext.addon or Definer()
+	ext.addon = (ext.builtin and addonName) or official or ext.addon or who
 	ext.defaults, ext.setup, ext.teardown, ext.docs = info.defaults, info.setup, info.teardown, info.docs
 	ext.prompt = type(info.prompt) == "string" and info.prompt ~= "" and info.prompt or nil
 	ns.Changed("extension", ext)

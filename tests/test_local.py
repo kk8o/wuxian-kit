@@ -104,7 +104,7 @@ class Local(Base):
         self.assertIsNone(s.lua.eval(b"__ns.LocalOf('nope', '')"))
 
     def test_the_addon_an_extension_is_in(self):
-        """info.addon says it; else the call stack does (the first frame that is not WuxianKit's own); else none"""
+        """the call stack says it (the first frame past WuxianKit's core); else info.addon; else none"""
         s = self.start()
         s.lua.execute(b"WuxianKit:Extension('plain', {})")
         self.assertIsNone(s.lua.eval(b"__ns.extensions.plain.addon"))     # (this client: no debugstack)
@@ -118,10 +118,11 @@ class Local(Base):
 			WuxianKit:Extension('old', {})
 			__stack = "[string \\"*:OnLoad\\"]:1: in function <[string \\"*:OnLoad\\"]:1>"
 			WuxianKit:Extension('typed', {})
+			WuxianKit:Extension('named', { addon = 'Named' })
 		""")
         got = self.lua(s, "{ __ns.extensions.seen.addon, __ns.extensions.said.addon, __ns.extensions.old.addon, "
-                          "__ns.extensions.typed.addon or false }")
-        self.assertEqual(got, ["WuxianCoCreate", "Named", "OldStyle", False])
+                          "__ns.extensions.typed.addon or false, __ns.extensions.named.addon }")
+        self.assertEqual(got, ["WuxianCoCreate", "WuxianCoCreate", "OldStyle", False, "Named"])   # (said: the stack's)
         s.run(0.5)
         self.set(s, "{ id = 'data', title = 'Data', addons = { 'WuxianCoCreate' } }")
         self.assertTrue(self.local(s, "seen")["listed"])                  # so the list ties it without the addon saying
