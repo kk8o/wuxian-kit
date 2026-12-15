@@ -128,7 +128,12 @@ end
 local Buy
 local function BuyLook(m)
 	local d = Dialog()
-	if not Shown(d) then return end                  -- (closed: its OnHide says how it ended)
+	if not Shown(d) then
+		-- closed: its OnHide says how it ended. But one closed while the UI was put away (Alt+Z) had none (it was not
+		-- visible): closed while buying, the purchase went through (a refusal keeps it open, its okay button shown)
+		if m.state == "buying" then m:Done(nil, "unseen") end
+		return
+	end
 	local pf = d.PriceFrame
 	if Shown(pf) and pf.GetAmount then
 		local ok, amount = pcall(pf.GetAmount, pf)
@@ -155,8 +160,9 @@ Buy = E.Define("buy", {
 	title = L"BUY",
 	doc = "a commodity bought at the auction house, from its dialog showing to its closing: quote (the price asked), "
 		.. "confirm (立即购买 lit), buying (clicked); done when the dialog closes while buying, cancelled before, "
-		.. "failed (refused) when it shows only its okay button; one buying when the dialog shows again: done (detail "
-		.. "unseen: it closed with the UI put away). pub: itemID, total, notice",
+		.. "failed (refused) when it shows only its okay button; one buying whose dialog closed with the UI put away "
+		.. "(Alt+Z, no OnHide): done, detail unseen, at the next read, the next dialog or the auction house closing. "
+		.. "pub: itemID, total, notice",
 	-- shown again while it goes on: the whole UI back from Alt+Z, the same run. But while buying: the purchase went
 	-- through with the UI put away (Alt+Z) and the game closed the dialog then - no OnHide, as it was not visible -, and
 	-- this is the next purchase's dialog: the one before is done (detail unseen), as when it closes while buying
@@ -164,6 +170,7 @@ Buy = E.Define("buy", {
 		if m.state == "buying" then return "done", "unseen" end
 		return "keep"
 	end,
+	closing = true,                                  -- (the auction house closed: a look first, as above)
 	initial = "quote",
 	states = {
 		quote = { on = { look = BuyLook, lit = "confirm", grey = "buying", hide = Dismissed } },
