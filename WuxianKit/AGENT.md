@@ -60,7 +60,7 @@ Each tool's description starts with its kind.
    - `declined`: the player said no, or the extension was turned off. Do not propose it again; ask what they want
      instead.
    - `expired`: it was not confirmed, or could not run, within `_ttl`. Ask before you propose it again.
-   - `failed`: `error` names the step and the reason. The steps that ran were put back; a sent message stays sent.
+   - `failed`: `error` names the step and the reason. The steps that ran were put back, except those in `left`.
      `rollback: "combat"`: they are put back when combat ends (the proposal comes again then, without it). `left`:
      the steps that stayed in the game (their restore failed, a sent message; `error` says why): tell the player;
      they are kept in the history under the same id, and the ones with a snapshot can be undone later.

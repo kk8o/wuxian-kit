@@ -31,7 +31,8 @@ What the player wants: {{goal}}
    - `timeout: true`: the player has not decided yet; call `wk_wait` again or ask them;
    - done: say what changed. It can be undone as one from the /wk window (执行记录), or with `wk_kit_undo` when the
      player asks;
-   - failed: say why; the steps before the failing one were rolled back;
+   - failed: say why; the steps that ran were put back, except those in `left` (their restore failed, or they
+     cannot be undone): name them to the player; they are kept in the history (执行记录);
    - declined or expired: stop, and ask what to change instead.
 7. Turning addons on or off takes effect after a UI reload: ask the player, then use the workshop's `reload`.
    WuxianKit and WoWBridge stay on.
