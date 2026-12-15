@@ -7,7 +7,9 @@
 -- apply; a step the game does a moment later (its spec's settled) is waited for before the next one, and a step that
 -- must not run in combat waits for the end of it when combat began meanwhile ("queued" again, the rest after combat);
 -- a step that fails (one that changed the game before it failed included), or does not show in time, stops the proposal
--- and the steps that ran are put back (restore(snapshot), or apply of the snapshot when it has the args' shape). Only a
+-- and the steps that ran are put back (restore(snapshot), or apply of the snapshot when it has the args' shape), after
+-- combat when one of them must not change in a fight; a step that stays in the game (its restore failed, a message
+-- sent) is told (the proposal's error and left, the player's line) and kept in the history. Only a
 -- capability that is still live runs: an extension turned off takes its proposals with it. The preview says by itself
 -- which steps cannot be undone and which take effect after a reload. What ran is kept (WuxianKitDB.history, the last
 -- HISTORY_KEPT, each with the character it ran on) so that the player, or a proposal of the agent's, can undo it later
@@ -146,7 +148,8 @@ local function Summary(p)
 		steps[i] = { cap = s.cap.id, args = Brief(s.args), preview = s.preview, scope = s.scope, result = s.result }
 	end
 	return { id = p.id, state = p.state, title = p.title, source = p.source, created = p.created, expires = p.expires,
-		after = p.after, steps = steps, error = p.error, auto = p.auto or nil, undoable = p.undoable or nil }
+		after = p.after, steps = steps, error = p.error, auto = p.auto or nil, undoable = p.undoable or nil,
+		rollback = p.rollback, left = p.left }
 end
 
 local function Prune()
@@ -180,7 +183,9 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- grants and their budgets
 
--- a budget as the core keeps it ({ per, most }, whole numbers in range), or nil for anything else
+-- a budget as the core keeps it ({ per, most }, whole numbers in range), or nil for anything else. The one check of a
+-- budget: ext:Scope refuses a suggested one it would not take (Extension.lua), so that a suggestion never turns into
+-- no limit
 local function Budget(b)
 	if type(b) ~= "table" then return nil end
 	local per, most = tonumber(b.per), tonumber(b.most)
@@ -189,6 +194,14 @@ local function Budget(b)
 	if per < PER_MIN or per > PER_MAX or most < 1 or most > MOST_MAX then return nil end
 	return { per = per, most = most }
 end
+ns.Budget = Budget
+ns.BUDGET = { PER_MIN = PER_MIN, PER_MAX = PER_MAX, MOST_MAX = MOST_MAX }
+
+-- the strictest budget: what a suggestion that makes no sense counts as (never no limit)
+local function Strictest()
+	return { per = PER_MAX, most = 1 }
+end
+ns.StrictestBudget = Strictest
 
 -- the granted scope that covers `scope`: itself, else the nearest granted one above it (a scope id has a dot: the bare
 -- extension id never covers), or nil
@@ -328,10 +341,11 @@ local function Mine(e)
 	return e.who == nil or e.who == Me()
 end
 
--- what ran, kept for undo: the steps with their snapshots (a Say step is kept but cannot be taken back)
-local function Remember(p)
+-- what ran, kept for undo: the steps with their snapshots (a Say step is kept but cannot be taken back); list: the
+-- steps to keep (all of p's: what a failed or stopped one left in the game)
+local function Remember(p, list)
 	local steps, undoable = {}, false
-	for i, s in ipairs(p.steps) do
+	for i, s in ipairs(list or p.steps) do
 		steps[i] = { cap = s.cap.id, args = s.args, snap = s.snap, preview = s.preview }
 		if s.snap ~= nil then undoable = true end
 	end
@@ -345,23 +359,66 @@ local function Remember(p)
 	while #h > HISTORY_KEPT do table.remove(h, 1) end
 end
 
--- the steps that ran put back, last first; how many
+-- the steps that ran put back, last first: how many were, and the ones left in the game (in the order they ran), each
+-- { s, why }: a restore that failed (why: its error; its snapshot is kept), or a step that has nothing to put it back
+-- with (a message sent: no why)
 local function RollBack(p)
-	local back = 0
+	local back, left = 0, {}
 	for j = #(p.done or {}), 1, -1 do
 		local d = p.done[j]
-		if d.snap ~= nil and pcall(Restore, d.cap, d.snap) then back = back + 1 end
+		if d.snap == nil then
+			table.insert(left, 1, { s = d })
+		else
+			local ok, err = pcall(Restore, d.cap, d.snap)
+			if ok then back = back + 1 else table.insert(left, 1, { s = d, why = ns.Text(err) }) end
+		end
 	end
 	p.rolledBack, p.done, p.resume = back, {}, nil
-	return back
+	return back, left
 end
 
--- step i failed (or did not show in time): the steps that ran are put back. The player reads which step in their
--- language; the agent gets the reason (error)
+-- what ran put back (RollBack), and what it left in the game told: the steps' numbers in p.left, their reasons added to
+-- p.error, the steps kept in the history (to be seen there, and undone later when they have a snapshot). Answers the
+-- end of the player's line
+local function PutBack(p)
+	local back, left = RollBack(p)
+	if #left == 0 then return back > 0 and L.ROLLED_BACK or "" end
+	local at, nums, whys, steps = {}, {}, {}, {}
+	for i, s in ipairs(p.steps) do at[s] = i end
+	for k, l in ipairs(left) do
+		nums[k], steps[k] = at[l.s], l.s
+		whys[k] = ("step %d (%s): %s"):format(at[l.s], l.s.cap.id, l.why or "it cannot be undone")
+	end
+	p.left = nums
+	p.error = (p.error and p.error .. "; " or "") .. "not put back: " .. table.concat(whys, "; ")
+	Remember(p, steps)
+	return (back > 0 and L.ROLLED_BACK_EXCEPT or L.NOT_ROLLED_BACK):format(table.concat(nums, L.SEP))
+end
+
+-- whether putting back what p ran must wait for the end of combat: a step of it to put back must not change in a fight
+local function PutBackWaits(p)
+	if not InCombatLockdown() then return false end
+	for _, d in ipairs(p.done or {}) do
+		if d.snap ~= nil and StepNeedsPeace(d) then return true end
+	end
+	return false
+end
+
+local putLater = {}                       -- failed proposals whose steps are put back when combat ends
+
+-- step i failed (or did not show in time): the steps that ran are put back, after combat when one of them must not
+-- change in a fight (meanwhile its summary says rollback = "combat"). The player reads which step in their language;
+-- the agent gets the reason (error)
 local function Fail(p, i, why)
-	local back = RollBack(p)
 	p.error = ("step %d (%s): %s"):format(i, p.steps[i].cap.id, ns.Text(why))
-	ns.Say(L.FAILED:format(p.id, i, ns.T(p.steps[i].cap.title)) .. (back > 0 and L.ROLLED_BACK or ""))
+	local said = L.FAILED:format(p.id, i, ns.T(p.steps[i].cap.title))
+	if PutBackWaits(p) then
+		p.rollback = "combat"
+		putLater[#putLater + 1] = p
+		ns.Say(said .. L.ROLLBACK_AFTER_COMBAT)
+	else
+		ns.Say(said .. PutBack(p))
+	end
 	SetState(p, "failed")
 end
 
@@ -375,9 +432,8 @@ local function Stop(p, said)
 			return
 		end
 	end
-	local back = RollBack(p)
 	p.stopping = nil
-	ns.Say(said .. (back > 0 and L.ROLLED_BACK or ""))
+	ns.Say(said .. PutBack(p))
 	SetState(p, "declined")
 end
 
@@ -585,8 +641,8 @@ local function Approve(id)
 end
 
 -- the player ticks a scope (on) or takes it back. A budget { per, most } (per 60..86400 s, most 1..100) limits it,
--- false lets it go without a limit, none takes the scope's suggested budget (its extension's Scope), else no limit; a
--- budget out of range changes nothing (false)
+-- false lets it go without a limit, none takes the scope's suggested budget (its extension's Scope; one that makes no
+-- sense: the strictest, never no limit), else no limit; a budget out of range changes nothing (false)
 local function Grant(scope, on, budget)
 	if type(scope) ~= "string" then return false end
 	if not on then
@@ -594,7 +650,8 @@ local function Grant(scope, on, budget)
 	elseif budget == false then
 		grants[scope] = true
 	elseif budget == nil then
-		grants[scope] = Budget(ns.ScopeBudget and ns.ScopeBudget(scope)) or true
+		local suggested = ns.ScopeBudget and ns.ScopeBudget(scope)
+		grants[scope] = suggested and (Budget(suggested) or Strictest()) or true
 	else
 		local b = Budget(budget)
 		if not b then return false end
@@ -749,10 +806,18 @@ local function Tick()
 	if ns.UI then ns.UI.Tick() end
 end
 
--- combat over: a proposal stopped half way in it is put back; one paused half way goes on from its step; one queued
--- before it ran is checked again (the grants, its time, chat lockdown, its steps' ready) and runs, or waits until it
--- can (the clock asks every second)
+-- combat over: what a proposal that failed in it ran is put back (its summary again, without rollback); a proposal
+-- stopped half way in it is put back; one paused half way goes on from its step; one queued before it ran is checked
+-- again (the grants, its time, chat lockdown, its steps' ready) and runs, or waits until it can (the clock asks every
+-- second)
 local function PeaceAgain()
+	local later = putLater
+	putLater = {}
+	for _, p in ipairs(later) do
+		p.rollback = nil
+		ns.Say(L.PROPOSAL:format(p.id) .. PutBack(p))
+		SetState(p, "failed")
+	end
 	for _, id in ipairs({ unpack(waiting) }) do
 		local p = proposals[id]
 		if p and p.stopping then
@@ -812,6 +877,12 @@ end)
 -- is put back too, in case something replaced it
 ns.When("logout", function(db)
 	if not db then return end
+	for _, p in ipairs(putLater) do                   -- not put back yet (combat did not end): kept in the history
+		local steps = {}
+		for _, d in ipairs(p.done or {}) do steps[#steps + 1] = d end
+		Remember(p, steps)
+	end
+	putLater = {}
 	local copy = {}
 	for k, b in pairs(grants) do copy[k] = type(b) == "table" and { per = b.per, most = b.most } or true end
 	db.grants = copy

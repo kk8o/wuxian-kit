@@ -61,6 +61,9 @@ Each tool's description starts with its kind.
      instead.
    - `expired`: it was not confirmed, or could not run, within `_ttl`. Ask before you propose it again.
    - `failed`: `error` names the step and the reason. The steps that ran were put back; a sent message stays sent.
+     `rollback: "combat"`: they are put back when combat ends (the proposal comes again then, without it). `left`:
+     the steps that stayed in the game (their restore failed, a sent message; `error` says why): tell the player;
+     they are kept in the history under the same id, and the ones with a snapshot can be undone later.
    - `undone`: it was taken back.
    - `wk_wait` finds no such proposal: it never ran and is gone (a UI reload drops proposals that have not run).
      Propose it again only if the player still wants it.

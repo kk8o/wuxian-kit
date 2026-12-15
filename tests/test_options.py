@@ -29,7 +29,6 @@ x:Option('who', { title = 'Who', kind = 'list', default = 'Ann, Bob' })
 x:Option('odd', { title = 'Odd', kind = 'weird' })
 x:Scope('guild.reply', { title = 'Replies', budget = { per = 600, most = 3 } })
 x:Scope('guild', 'Guild chat')
-x:Scope('bad', { title = 'Bad', budget = { per = 0, most = 3 } })
 WuxianKit:Extension('bare', { title = 'Bare' })
 __x = x
 """
@@ -139,10 +138,11 @@ class Options(unittest.TestCase):
 
     def test_scopes_and_their_budgets(self):
         """a scope's name may have dots; its title as a string or in a table with a suggested budget, read with
-        ns.ScopeBudget (a copy; nil for none or a budget that makes no sense)"""
+        ns.ScopeBudget (a copy; nil for none); a budget the core would not take is an error where it is declared"""
         s = self.start()
-        self.assertEqual(py(s.lua.eval(b"__x.scopes")), {"opt.guild.reply": "Replies", "opt.guild": "Guild chat",
-                                                         "opt.bad": "Bad"})
+        ok, _ = s.lua.eval(b"pcall(__x.Scope, __x, 'bad', { title = 'Bad', budget = { per = 0, most = 3 } })")
+        self.assertFalse(ok)
+        self.assertEqual(py(s.lua.eval(b"__x.scopes")), {"opt.guild.reply": "Replies", "opt.guild": "Guild chat"})
         self.assertEqual(py(s.lua.eval(b"__ns.ScopeBudget('opt.guild.reply')")), {"per": 600, "most": 3})
         s.lua.execute(b"__ns.ScopeBudget('opt.guild.reply').most = 99")
         self.assertEqual(py(s.lua.eval(b"__ns.ScopeBudget('opt.guild.reply')")), {"per": 600, "most": 3})
