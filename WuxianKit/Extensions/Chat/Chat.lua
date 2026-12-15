@@ -81,6 +81,7 @@ local SEND = { guild = "GUILD", officer = "OFFICER", party = "PARTY", raid = "RA
 	whisper = "WHISPER", say = "SAY", yell = "YELL", channel = "CHANNEL" }
 local GRANTABLE = { "guild", "officer", "party", "raid", "instance", "whisper" }
 local MAX_BYTES = 255
+local LINK_MARKUP = 64                 -- an item link's bytes besides its [name], counted for one still loading
 local RING = 200                       -- messages read, kept in memory for Message(id) and replies
 local REPLY_SECONDS = 180              -- a reply answers a message at most this old
 local YIELD_SECONDS = 8                -- after the player's own message in a channel, the agent's waits this long
@@ -504,7 +505,8 @@ chat:Say("send", { title = L"SEND",
 		reply = "number?", stale = "number?" },
 	doc = "proposes a chat message in `channel`. It is sent when the player clicks Run, or at once if they "
 		.. "pre-approved that channel (guild, officer, party, raid, instance or whisper; never say, yell or channel). "
-		.. "text: one line without |, at most 255 bytes once links are in; {kind:<id>:<name>} becomes the game's link "
+		.. "text: one line without |, at most 255 bytes once links are in (an item still loading: about 64 besides its "
+		.. "name); {kind:<id>:<name>} becomes the game's link "
 		.. "(kinds item, spell, recipe, achievement, currency, quest; a quest only when it is in the player's log, an "
 		.. "achievement shows the player's own progress; else [name]). target: for whisper the player's whole name, as "
 		.. "sense.character, sense.group and the chat source's items give it (both parts where a name has two, \"Name Surname\"; "
@@ -526,6 +528,12 @@ chat:Say("send", { title = L"SEND",
 		if a.text:find("[|\r\n]") then return "text has a | or a line break (links go as {item:<id>:<name>})" end
 		local shown = #Kit:Unlink(a.text)
 		if shown > MAX_BYTES then return ("text is %d bytes, more than %d"):format(shown, MAX_BYTES) end
+		-- as it would go: the links the client gives now in, an item it is still loading counted with LINK_MARKUP
+		local sent = #Kit:Linkify(a.text) + Kit:Preload(a.text) * LINK_MARKUP
+		if sent > MAX_BYTES then
+			return ("text is %d bytes once its links are in (a link takes about %d bytes besides its name), more "
+				.. "than %d"):format(sent, LINK_MARKUP, MAX_BYTES)
+		end
 		if (a.channel == "whisper" or a.channel == "channel") and not a.target then
 			return ("a %s needs target"):format(a.channel)
 		end

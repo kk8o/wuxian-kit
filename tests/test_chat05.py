@@ -265,6 +265,30 @@ class Chat05(unittest.TestCase):
         self.assertFalse(w[b"run"][b"enabled"])
         self.assertIn("Not available: Chat is restricted", "\n".join(texts(w)))
 
+    def test_the_length_counts_the_links(self):
+        """at most 255 bytes once the links are in, refused when proposed (not after the player's click): a link the
+        client gives now counted as it is, an item still loading at about 64 bytes besides its name"""
+        s = self.start()
+        check = "WuxianKit:Check('chat.send', {{ channel = 'guild', text = {!r} }})"
+        dagger = " {item:7166:Copper Dagger}"
+        text = "x" * 190 + dagger * 2                                     # 220 bytes as read, 300 or so linked
+        why = s.lua.eval(check.format(text).encode())                     # (the dagger not loaded yet: counted so)
+        self.assertIsNotNone(why)
+        self.assertIn("once its links are in", why.decode())
+        why = s.lua.eval(check.format(text).encode())                     # (loaded now: its link counted)
+        link = s.lua.eval(b"(WuxianKit:Link('item', 7166))")
+        self.assertIn(f"text is {190 + 2 * (1 + len(link))} bytes once its links are in".encode(), why)
+        text = "x" * 120 + dagger * 2                                     # 120 + 2 links: within
+        self.assertIsNone(s.lua.eval(check.format(text).encode()))
+        self.call(s, "chat.send", f"{{ channel = 'guild', text = {text!r} }}")
+        s.run(1.1)                                                        # (the window's wait)
+        click(s.g("WuxianKitProposal")[b"run"])
+        self.assertEqual(py(s.g("__sent"))[-1]["text"], "x" * 120 + (" " + link.decode()) * 2)
+        self.assertIn("more than 255", s.lua.eval(check.format("x" * 256).encode()).decode())   # as read, as before
+        gone = check.format("x" * 200 + " {item:999999:Gone}")             # an item the client never loads: counted so
+        self.assertIn("text is 271 bytes once its links are in", s.lua.eval(gone.encode()).decode())
+        self.assertIsNone(s.lua.eval(check.format("x" * 180 + " {item:999999:Gone}").encode()))
+
 
 if __name__ == "__main__":
     unittest.main()
