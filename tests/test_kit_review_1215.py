@@ -108,6 +108,79 @@ class Review(unittest.TestCase):
         self.assertIn("loaded again", p["error"])
         self.assertIsNone(s.g("__hr"))                       # what the player did not see never runs
 
+    def test_a_hot_reload_of_a_proposal_at_its_limit(self):
+        """the line the window adds of a reached limit is not the capability's: the same code loaded again runs it"""
+        s = self.start()
+        code = """
+            local x = WuxianKit:Extension('hr', { title = 'HR' })
+            x:Scope('talk', 'Talk')
+            x:Say('say', { title = 'Say', args = { text = 'string' }, scope = function() return 'talk' end,
+                preview = function(_, a) return 'Say ' .. a.text end,
+                apply = function(_, a) __said = (__said or '') .. a.text end })
+        """
+        self.do(s, code)
+        s.run(0.1)
+        s.lua.execute(b"local ns = ... ns.Act('grant', 'hr.talk', true, { per = 600, most = 1 })", s.ns)
+        self.assertEqual(self.get(s, "WuxianKit:Call('hr.say', { text = 'a' }, { source = 'agent' }).state"), "done")
+        p = self.get(s, "WuxianKit:Call('hr.say', { text = 'b' }, { source = 'agent' })")
+        self.assertEqual(p["state"], "pending")
+        self.assertIn("limit reached", p["steps"][0]["preview"][-1])
+        self.do(s, code)                                     # the same code loaded again
+        s.run(0.1)
+        s.ns[b"Act"](b"run", p["id"])
+        s.run(1)
+        p = self.proposal(s, p["id"])
+        self.assertEqual((p["state"], p.get("error"), s.g("__said")), ("done", None, b"ab"))
+
+    def test_a_hot_reload_of_a_preview_with_the_value_now(self):
+        """a preview that shows the value the game has now (3 -> 1): one changed since leaves the same code loaded
+        again what it was; the code's change of what it shows still fails"""
+        s = self.start()
+        code = """
+            local x = WuxianKit:Extension('hr', { title = 'HR' })
+            x:Do('set', { title = 'set', args = {}, preview = function() return 'n %s ' .. __n .. ' -> 1' end,
+                apply = function() __n = 1 end })
+        """
+        self.do(s, "__n = 3")
+        self.do(s, code % "is")
+        s.run(0.1)
+        pids = [self.get(s, "WuxianKit:Call('hr.set', {}, { source = 'agent' }).id") for _ in range(2)]
+        self.do(s, "__n = 5")
+        self.do(s, code % "is")                              # the same code loaded again
+        s.run(0.1)
+        s.ns[b"Act"](b"run", pids[0])
+        p = self.proposal(s, pids[0])
+        self.assertEqual((p["state"], p.get("error"), s.g("__n")), ("done", None, 1))
+        self.do(s, "__n = 4")
+        self.do(s, code % "becomes")                         # another preview: what the player saw is not it
+        s.run(0.1)
+        s.ns[b"Act"](b"run", pids[1])
+        p = self.proposal(s, pids[1])
+        self.assertEqual(p["state"], "failed")
+        self.assertIn("shows something else", p["error"])
+        self.assertEqual(s.g("__n"), 4)
+
+    def test_a_hot_reload_that_makes_a_step_go_alone(self):
+        """a capability loaded again as one that goes in a proposal of its own (alone) fails a longer one"""
+        s = self.start()
+        code = """
+            local x = WuxianKit:Extension('hr', { title = 'HR' })
+            x:Do('one', { title = 'one', args = {}, preview = function() return 'one' end, alone = %s,
+                apply = function() __ran = (__ran or 0) + 1 end })
+            x:Do('two', { title = 'two', args = {}, preview = function() return 'two' end,
+                apply = function() __ran = (__ran or 0) + 1 end })
+        """
+        self.do(s, code % "false")
+        s.run(0.1)
+        pid = self.get(s, "WuxianKit:Propose({ { 'hr.two', {} }, { 'hr.one', {} } }, { source = 'agent' }).id")
+        self.do(s, code % "true")
+        s.run(0.1)
+        s.ns[b"Act"](b"run", pid)
+        p = self.proposal(s, pid)
+        self.assertEqual(p["state"], "failed")
+        self.assertIn("goes in a proposal of its own", p["error"])
+        self.assertEqual(s.g("__ran"), 1)                    # (the step before it ran)
+
     def test_an_extension_off_still_fails_its_proposal(self):
         s = self.start()
         self.do(s, """

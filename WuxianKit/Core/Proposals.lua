@@ -284,6 +284,7 @@ local function NoteFull(p, full)
 			for _, s in ipairs(p.steps) do
 				if Cover(s.scope) == g then
 					s.preview[#s.preview + 1] = "|cff9c9ea6" .. FullText(g) .. "|r"
+					s.added = (s.added or 0) + 1           -- (the window's lines, not the capability's: Renew)
 					break
 				end
 			end
@@ -490,9 +491,33 @@ local function Settle()
 	end
 end
 
+-- a step that goes in a proposal of its own (its spec's alone: true, or a function of its args): a message to a public
+-- channel must go from the player's click itself, never from a later moment of a longer proposal
+local function Alone(s)
+	local a = s.cap.spec.alone
+	if type(a) == "function" then
+		local ok, v = pcall(a, s.cap.ext, s.args)
+		return ok and v and true or false
+	end
+	return a == true
+end
+
+-- whether lines a are the first n of b (n: all of b)
+local function SameLines(a, b, n)
+	n = n or #b
+	if type(a) ~= "table" or #a ~= n then return false end
+	for k = 1, n do
+		if a[k] ~= b[k] then return false end
+	end
+	return true
+end
+
 -- step s of p when its capability was loaded again (a hot reload) after p was made: nil when the new one takes the same
--- args and shows the player the same thing (kind, preview, scope; its check and, for a proposal from outside, its
--- foreign pass), s then runs it; else why it cannot run (what the player confirmed is not what would run)
+-- args and shows the player the same thing (kind, scope, preview; its check and, for a proposal from outside, its
+-- foreign pass; one that now goes in a proposal of its own does not run in a longer one), s then runs it; else why it
+-- cannot run (what the player confirmed is not what would run). The preview is the one the player saw (less the lines
+-- the window added: a limit reached), or the one the capability loaded before would show now (a preview with a value
+-- of the game's, changed since, is not another preview: it would have run so without the reload)
 local AGAIN = "its capability was loaded again since it was proposed%s: propose it again"
 local function Renew(p, s, cap)
 	if cap.kind ~= s.cap.kind then return AGAIN:format(" as another kind") end
@@ -503,13 +528,16 @@ local function Renew(p, s, cap)
 		local fine, why = pcall(check, cap.ext, a)
 		if not fine or why then return AGAIN:format(" and refuses it (" .. ns.Text(why) .. ")") end
 	end
+	if #p.steps > 1 and Alone({ cap = cap, args = a }) then return AGAIN:format(" and goes in a proposal of its own") end
 	local was = { cap = s.cap, args = s.args }
 	s.cap, s.args = cap, a
 	local why = (p.source:match("^remote:") or p.source:match("^import:")) and ns.ForeignWhy(s)
-	local fine, preview = pcall(Lines, cap, a, p.source:match("^remote:") ~= nil)
-	local same = fine and #preview == #s.preview and ns.ScopeOf(cap, a) == s.scope
-	for k = 1, same and #preview or 0 do
-		if preview[k] ~= s.preview[k] then same = false end
+	local plain = p.source:match("^remote:") ~= nil
+	local fine, preview = pcall(Lines, cap, a, plain)
+	local same = fine and ns.ScopeOf(cap, a) == s.scope
+	if same and not SameLines(preview, s.preview, #s.preview - (s.added or 0)) then
+		local ok, before = pcall(Lines, was.cap, was.args, plain)
+		same = ok and SameLines(preview, before)
 	end
 	if not why and same then return nil end
 	s.cap, s.args = was.cap, was.args
@@ -604,17 +632,6 @@ end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- making one
-
--- a step that goes in a proposal of its own (its spec's alone: true, or a function of its args): a message to a public
--- channel must go from the player's click itself, never from a later moment of a longer proposal
-local function Alone(s)
-	local a = s.cap.spec.alone
-	if type(a) == "function" then
-		local ok, v = pcall(a, s.cap.ext, s.args)
-		return ok and v and true or false
-	end
-	return a == true
-end
 
 -- why step s ({ cap, args }) cannot be in a proposal from another player or a profile someone shared (its spec's
 -- foreign(self, args): a macro that runs code, say), or nil. Such a proposal is refused whole
