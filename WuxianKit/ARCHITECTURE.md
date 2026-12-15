@@ -1594,13 +1594,14 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 - **活动**：进入状态时当场跑第一段，之后每次恢复都是信箱里的一个事件。离开状态时协程直接丢弃，后面的代码不会再跑，收尾必须写在 `exit`。Lua 5.1 里不能在 `pcall`、`table.sort` 的比较函数、`gsub` 的回调、元方法里调三个等待。出错以 `error` 失败，和钩子出错一样报给错误处理器（消息后面带协程自己的栈），栈也记进日志。
 - **暂停**：计时冻结，活动不恢复，状态的 `when` 与 `needs` 的监视停下（`S:Idle`：其间条件来回变也不投事件），外层事件之外的事件先留着，最多留 50 条（`M.HELD`），超了丢最旧的并计数，继续或结束时日志记一行。继续时先按原来的先后处理留着的事件，再按现状把 `when` 判一次（现在成立、暂停时不成立的投它的事件），`needs` 重读。
 - **外层事件**归运行时，状态的 `on` 不能写：`pause`、`resume`、`cancel`、`manual`（按 `on_manual`：暂停或以 `manual` 失败）、`preempted`（暂停）、`halted`（以 `halted` 失败）。spec 可给 `pause(m)`、`resume(m)`、`cancel(m)` 钩子。`accepts` 也不能写外层事件（`halted` 除外，`lab.sm.post` 本来就收），定义时报错：否则 `lab.sm.post` 能绕过 `lab.sm.resume` 的提案。
+- **核心事件**只由运行时投：`confirmed`、`declined`、`expired`（玩家对状态确认的答复）与 `child`（子机器结束，可能带着玩家在子机器里的答复），见 `M.CORE`。状态的 `on` 照常写它们；`accepts`、`every`、`after`、`when` 写了定义时报错，`m:Post`、`Machine:Post`、`lab.sm.post` 投它们报错，别处混进来的不是运行时投的也丢弃（日志记 `dropped`）。确认的结果只能来自玩家的点击：否则 `lab.sm.post` 能替玩家点「执行」。
 - **依赖 `needs`**：开始时不满足就停在 `waiting`，条件被监视着，满足了自己开始；`timeout` 秒内没满足以 `blocked` 失败。
 - **扩展停用**：正在跑的以 `cancelled` 结束（`detail = "extension"`），这个扩展所有机器的格删掉。机器先于扩展自己的枝被清空收到停用，所以引用自己那一枝的 `when` 不会因为值被清掉而触发。
 
 确认：
 
 - **开始**：写了 `confirm` 或 `args` 的机器有能力 `<扩展>.<名字>.start`（更改类，经提案；参数是机器的 `args` 加 `restart`）。提案「已执行」只表示机器开始了，那一步答 `{ run }`，跑没跑完看树。撤销这个提案等于取消那次 run；它已结束或已换成下一次时撤销失败，提示「这次运行已结束，无法撤销」。战斗中照提案的规矩排队。这些能力只在实验室模块 `sm` 开着时存在。
-- **运行中**：状态写 `confirm = { title, category?, ttl? }`，进入时核心提一步 `kit.sm.confirm { machine, run, state }`，机器在原状态等；结果作为事件 `confirmed`、`declined`、`expired` 回来，没写后两个的 `on` 时分别以同名原因失败。离开这个状态时没回答的提案收回。它在战斗中也立即生效（开始能力照旧等脱战）：确认本身不改游戏，战斗中要不要继续由机器自己判断。
+- **运行中**：状态写 `confirm = { title, category?, ttl? }`，进入时核心提一步 `kit.sm.confirm { machine, run, state }`，机器在原状态等；结果作为事件 `confirmed`、`declined`、`expired` 回来，没写后两个的 `on` 时分别以同名原因失败；这三个事件只有核心投（见上面「核心事件」）。离开这个状态时没回答的提案收回。它在战斗中也立即生效（开始能力照旧等脱战）：确认本身不改游戏，战斗中要不要继续由机器自己判断。
 - **类别**：两处的 `category` 都是机器所属扩展自己的免确认类别（`<扩展>.<类别>`，`ext:Scope` 声明的那个），所以玩家勾了它，开始和途中都不再问。运行中的确认不写 `category` 时类别是 `kit.sm.<扩展>.<名字>`，窗口里没有这一项，每次都要点。
 - `kit.sm.confirm` 不在实验室的门后面：它只由核心提，而且只有定义了带 `confirm` 状态的机器才登记。
 
@@ -1624,7 +1625,7 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 | `lab.sm.pause`、`lab.sm.cancel` | 存储 | `{ machine, run? }` → `{ run, phase }`，立即生效 |
 | `lab.sm.resume` | 更改 | `{ machine, run? }`，经提案；那一步答 `{ run, phase }` |
 | `lab.sm.wait` | 读取 | `{ machine, run?, timeout? }`：已结束答 `{ ended = true, machine, run, phase, reason, detail?, result? }`；否则 `{ wait, seq, epoch }`，结束时发事件 `kit.state.waited`；问的当场就结束了（另一次 run 已顶上）答 `{ ended = false, … }`，不另发事件 |
-| `lab.sm.post` | 存储 | `{ machine, run, event, data? }` → `{ run, phase }`：本机扩展的程序回报用，只收 `halted` 和机器 `accepts` 里的事件（`accepts` 不能写外层事件） |
+| `lab.sm.post` | 存储 | `{ machine, run, event, data? }` → `{ run, phase }`：本机扩展的程序回报用，只收 `halted` 和机器 `accepts` 里的事件（`accepts` 不能写外层事件和核心事件，所以投不了 `confirmed`） |
 
 暂停、放弃（`lab.sm.pause`、`lab.sm.cancel`）是存储类、立即执行，不走提案：它们只让机器停下，方向是安全的；改成提案，急停就要等玩家点「执行」。继续（`lab.sm.resume`）会让机器重新动起来，所以经提案。
 

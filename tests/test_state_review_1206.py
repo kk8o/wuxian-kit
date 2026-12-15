@@ -227,6 +227,47 @@ class Out(Base):
         self.assertIn("demo.ma takes halted, taken from outside, not resume", err)
         self.assertEqual(self.get(s, "Ma.cur.phase"), "paused")
 
+    def test_only_the_player_answers_a_confirm(self):
+        """confirmed, declined, expired and child are the runtime's alone (M.CORE): no accepts, timer or when names one,
+        m:Post, Machine:Post and lab.sm.post refuse them, so nothing from outside clicks for the player"""
+        s = self.start()
+        for event in ("confirmed", "declined", "expired", "child"):
+            err = self.get(s, f"fails(demo.Machine, demo, 'ma', {{ accepts = {{ '{event}' }}, initial = 'a', "
+                              f"states = {{ a = {{ on = {{ {event} = {{ done = true }} }} }} }} }})")
+            self.assertIn(f"demo.ma: accepts: {event} is ", err)
+            self.assertIn("only", err)
+            for kind in ("every", "after"):
+                err = self.get(s, f"fails(demo.Machine, demo, 'ma', {{ initial = 'a', states = {{ a = {{ "
+                                  f"{kind} = {{ {event} = 1 }}, on = {{ {event} = {{ done = true }} }} }} }} }})")
+                self.assertIn(f"demo.ma: state a: {kind}.{event}: {event} is ", err)
+            err = self.get(s, f"fails(demo.Machine, demo, 'ma', {{ initial = 'a', states = {{ a = {{ "
+                              f"when = {{ {event} = {{ 'demo.b', eq = true }} }}, on = {{ {event} = {{ done = true }} }} "
+                              f"}} }} }})")
+            self.assertIn(f"demo.ma: state a: when.{event}: {event} is ", err)
+        # a machine that asks, with the answer it waits for in no accepts: post, m:Post and Machine:Post refuse it
+        self.do(s, """
+            Mc = demo:Machine("mc", { accepts = { "taken" }, initial = "ask", states = {
+                ask = { confirm = { title = "Really?" }, on = { confirmed = { done = "went on" }, declined = "ask",
+                    child = { done = "child" }, poke = function(m) say(fails(m.Post, m, "confirmed")) end } } } })
+            run = Mc:Start()
+        """)
+        for event in ("confirmed", "declined", "expired", "child"):
+            err = self.get(s, f"fails(WuxianKit.Call, WuxianKit, 'lab.sm.post', {{ machine = 'demo.mc', run = run, "
+                              f"event = '{event}' }}, {{ source = 'agent' }})")
+            self.assertIn(f"demo.mc: {event} is ", err)
+            self.assertIn(f"Machine:Post(run, event, data): {event} is ",
+                          self.get(s, f"fails(Mc.Post, Mc, run, '{event}')"))
+        self.do(s, "Mc:Post(run, 'poke')")
+        self.assertIn("m:Post(event, data): confirmed is the player's answer", self.said(s)[0])
+        # whatever else gets one into the mailbox (not the runtime's): dropped, with a line
+        self.do(s, "M.Push({ def = Mc, run = run, name = 'confirmed' })")
+        self.assertEqual((self.get(s, "S:Get('sm.demo.mc.phase')"), self.get(s, "S:Get('sm.demo.mc.state')")),
+                         ("running", "ask"))
+        self.assertIn("dropped demo.mc#1", self.get(s, "lines()"))
+        # the player's click still goes on
+        self.do(s, "local list = WuxianKit:Proposals() NS.Act('run', list[#list].id)")
+        self.assertEqual(self.get(s, "S:Get('sm.demo.mc.end')"), {"reason": "done", "detail": "went on"})
+
     def test_a_machine_wait_ended_as_asked_tells_no_event(self):
         s = self.start()
         self.do(s, """
