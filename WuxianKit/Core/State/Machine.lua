@@ -95,7 +95,8 @@
 -- nothing) -> exit, inner state first -> action -> enter, outer state first -> the batch on the tree -> the new
 -- states' timers, conditions, confirmation and activity. Leaving a state ends its every, after, when, its activity
 -- and its confirmation. To a sub-state of the state it is in, that state stays (its timers go on); to a state by its
--- own name, it is left and entered again. An error in a hook is reported and fails the run (reason error).
+-- own name, it is left and entered again. An error in a hook is reported and fails the run (reason error); a state
+-- entered after it (its enter failed, or the action's) is not armed: no timers, conditions, confirmation or activity.
 --
 -- Activities: a state's activity(m, ev) runs as a coroutine from the moment the state is entered. m:Wait(seconds),
 -- m:WaitFor(cond, seconds) (no seconds: no timeout) and m:Await(run) give way until then; the coroutine goes on
@@ -557,6 +558,7 @@ end
 
 function M.Arm(m, st, e)
 	if m.final or m.ending then return end              -- (a hook ended the run by defining its machine anew)
+	if m.fault then return end                          -- (a hook failed: the run fails once the event is handled)
 	local def = m.def
 	local sc = M.Scope(m, st)
 	sc.m, sc.live, sc.n = m, true, sc.n + 1

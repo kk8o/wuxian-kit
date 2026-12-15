@@ -37,15 +37,18 @@
 --                              (Machine.lua): { wait, ok, seq, epoch, timeout?, machine, run, phase?, reason?,
 --                              detail?, result? }. One id space (S.waitn). Sent while someone hears it, as kit.state
 --                              (with a WoWBridge that cannot say who listens: always, the caller asked for it)
---   kit.state (event)          { epoch, items }: the records of one frame at or under the watched prefixes, in order,
---                              as the tree made them (no `from`; a record under two watched prefixes goes once). One
---                              that would come to more than LIMIT bytes on the wire (or holds more than ITEMS records)
---                              goes as { epoch, seq, more = true }: the reader reads lab.state.changes from its own
---                              seq. A hint, as the guide's guide.change: a reader that must not miss reads changes.
---                              It goes the kept way (the core's own topics do, Bridge.lua), while someone hears it:
---                              a listener on the bus, 无限工坊 (WoWBridge's Listening), or, with a WoWBridge that
---                              cannot say who listens, the lease itself (the event's forward); else the frame's
---                              records are let go
+--   kit.state (event)          { epoch, items }: the records at or under the watched prefixes since the one before, in
+--                              order, as the tree made them (no `from`; a record under two watched prefixes goes
+--                              once); at most one every GAP seconds (4 a second), the frame after the first record
+--                              when the one before is that long ago. One that would come to more than LIMIT bytes on
+--                              the wire (or holds more than ITEMS records) goes as { epoch, seq, more = true }: the
+--                              reader reads lab.state.changes from its own seq. A hint, as the guide's guide.change:
+--                              a reader that must not miss reads changes. It is the one core topic not kept
+--                              (Bridge.lua): one WoWBridge has no room for is let go (no kit.dropped: its records are
+--                              read again), so it never takes the place of the core's other events (kit.proposal). It goes while someone
+--                              hears it: a listener on the bus, 无限工坊 (WoWBridge's Listening), or, with a WoWBridge
+--                              that cannot say who listens, the lease itself (the event's forward); else the records
+--                              are let go
 --   state (source, the core's) the hear entry state:<path prefix> (state:sm.act.drive, state:ui.window.MailFrame):
 --                              each record at or under the prefix is an item, a copy of its own ({ seq, t, by,
 --                              cause?, path, to | gone | note, batch?, epoch, prev }, no `from`; epoch: the UI
@@ -73,6 +76,7 @@ local W = Kit:Words {
 local Out = {
 	LIMIT = 6000,                -- an event's bytes on the wire; more goes as { more = true }
 	ITEMS = 256,                 -- records gathered for one event; more goes as { more = true }
+	GAP = 0.25,                  -- seconds at least between two kit.state
 	SECONDS = 120, MOST = 43200, -- a watch's seconds: when not given, at most
 	BLIND = 600,                 -- at most, with a WoWBridge that cannot say who listens (the lease itself sends then)
 	SURE = 600,                  -- the seconds from a call that a watch records, heard or not
@@ -88,7 +92,8 @@ local Out = {
 	                             -- (Clock:Now() of its last call), long (more than SURE seconds) }: the leases taken here
 	heard = 0,                   -- Clock:Now() when kit.state was last heard (Out.Check), or a watch came
 	subs = {},                   -- prefix -> { n, token }: one passive subscription for each watched prefix
-	items = {}, n = 0, last = 0, -- the records of this frame; the seq of the last one taken
+	items = {}, n = 0, last = 0, -- the records gathered for the next kit.state; the seq of the last one taken
+	sent = nil,                  -- GetTime() of the last kit.state
 }
 ns.StateOut = Out
 
@@ -169,7 +174,8 @@ function Out.Copy(rec)
 	return copy
 end
 
--- a watched record: gathered for this frame's event (once: one under two watched prefixes comes twice in a row)
+-- a watched record: gathered for the next event (once: one under two watched prefixes comes twice in a row), sent the
+-- frame after the first, or GAP seconds after the one before
 function Out.Hear(rec)
 	if rec.seq == Out.last then return end
 	Out.last = rec.seq
@@ -177,7 +183,8 @@ function Out.Hear(rec)
 	Out.n = n
 	if n <= Out.ITEMS then Out.items[n] = rec end
 	if n == 1 then
-		if Out.timer then Out.timer:Restart(0) else Out.timer = Clock:After(0, Out.Send) end
+		local wait = Out.sent and math.max(0, Out.sent + Out.GAP - GetTime()) or 0
+		if Out.timer then Out.timer:Restart(wait) else Out.timer = Clock:After(wait, Out.Send) end
 	end
 end
 
@@ -188,12 +195,13 @@ function Out.Heard()
 	return next(Out.watches) ~= nil and not Kit:Carries()
 end
 
--- the frame's records as one event
+-- the records gathered as one event
 function Out.Send()
 	local n, items = Out.n, Out.items
 	if n == 0 then return end
 	Out.items, Out.n = {}, 0                               -- (a new table: the event keeps the one it was given)
 	if not Kit:Wants("kit.state") then return end
+	Out.sent = GetTime()
 	local data = { epoch = S.epoch, items = items }
 	if n > Out.ITEMS or ns.WireSize(data) > Out.LIMIT then data = { epoch = S.epoch, seq = Out.last, more = true } end
 	ns.EmitCore("kit.state", data)

@@ -544,7 +544,12 @@ end
 function P.RestRead(probe, cell)
 	if probe.live or not P.Current(probe) or probe.restReading then return cell:Peek() end
 	probe.restReading = true
-	local ok, out = ns.Try(P.RestReadNow, probe, cell)
+	local fine, ok, out = pcall(ns.Try, P.RestReadNow, probe, cell)
+	if not fine then                                    -- (an error past ns.Try, "script ran too long": no latch left,
+		pcall(cell.Stale, cell)                         -- and the cell is read again when next asked)
+		probe.restReading = nil
+		error(ok, 0)
+	end
 	probe.restReading = nil
 	if not ok then return cell:Peek() end
 	return out
@@ -597,21 +602,42 @@ function P.Wake(probe, by, name)
 		probe.dirty, probe.by = true, by
 		P.n = P.n + 1
 		P.dirty[P.n] = probe
-		local t = P.timer
-		if not t then
-			P.timer = Clock:After(0, P.Flush)
-		elseif not t:Active() then
-			t:Restart(0)
-		end
+		P.Soon()
 	end
 	return true
 end
 
--- the next frame: each probe woken is read once (a wake while they are read: the frame after)
+-- the frame's reading comes at the next frame
+function P.Soon()
+	local t = P.timer
+	if not t then
+		P.timer = Clock:After(0, P.Flush)
+	elseif not t:Active() then
+		t:Restart(0)
+	end
+end
+
+-- the next frame: each probe woken is read once (a wake while they are read: the frame after). An error that gets
+-- past the protected read (the client's "script ran too long") leaves no latch: the probes not read yet are read at the
+-- next frame, still woken as they were
 function P.Flush()
 	local list, n = P.dirty, P.n
-	P.dirty, P.spare, P.n = P.spare, list, 0
+	P.dirty, P.spare, P.n, P.at = P.spare, list, 0, 0
+	local ok, err = pcall(P.ReadList, list, n)
+	if ok then return end
+	for i = P.at + 1, n do
+		local probe = list[i]
+		list[i] = nil
+		P.n = P.n + 1
+		P.dirty[P.n] = probe
+	end
+	if P.n > 0 then P.Soon() end
+	error(err, 0)
+end
+
+function P.ReadList(list, n)
 	for i = 1, n do
+		P.at = i
 		local probe = list[i]
 		list[i] = nil
 		local by, mq, all, present, skip = probe.by, probe.mq, probe.all, probe.present, probe.skip

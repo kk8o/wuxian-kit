@@ -13,7 +13,9 @@
 -- "full", "cut"), keeps the core's own events (kit.*, a proposal's end above all: opts.keep) until there is room, and
 -- says who listens (handle:Listening). An older one gets what this file did before: the core's events wait here (the
 -- last KEPT) and are sent again when there is room, and the extensions' take at most FEED_RATE a second, so the
--- core's find room. Either way the extensions' events that did not go ("rate", "full"; one 无限工坊 keeps quiet is
+-- core's find room. kit.state (the state tree's hint, at most 4 a second: State/Out.lua) is the one core event never
+-- kept, here or by WoWBridge: one that does not go now is let go (its reader reads the records again), so a stream of
+-- them never pushes a proposal's end out. Either way the extensions' events that did not go ("rate", "full"; one 无限工坊 keeps quiet is
 -- no drop) are told every DROPPED_EVERY seconds (kit.dropped), while 无限工坊 is linked (the tally waits till then),
 -- and not for an event its extension keeps for the agent to read again (ext:Event's kept: the guide's change stream
 -- has every one). While 无限工坊 is not linked, WoWBridge itself keeps only its last few events.
@@ -252,6 +254,10 @@ function ns.Forward(topic, data)
 	end
 	if not WB then return end
 	if topic == "kit.proposal" then data = Plainly(data) end
+	if topic == "kit.state" then                          -- a hint (State/Out.lua): never kept, it takes no room of the
+		if CARRIES then Emit(topic, data) else Send(topic, data) end   -- core's other events; one not sent is no drop
+		return                                              -- either (its records are read again: lab.state.changes)
+	end
 	if topic:sub(1, 4) == "kit." then
 		if CARRIES then                                     -- WoWBridge keeps it until there is room
 			Emit(topic, data, KEEP)

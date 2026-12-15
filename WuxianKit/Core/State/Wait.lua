@@ -67,21 +67,31 @@ function W.Open(conds, who, judge, view)
 		seq = S.seq, gen = S.gen, k = 0 }
 	w.hear = function(rec, from, more) W.Heard(w, rec, from, more) end
 	S.watchers[w] = true
-	W.Sync(w)
+	local ok, err = pcall(W.Sync, w)
+	if not ok then                                      -- (cut: what it subscribed so far goes with it)
+		W.Close(w)
+		error(err, 0)
+	end
 	return w
 end
 
 -- subscribed and read as the conditions ask now. Nothing is judged meanwhile: subscribing may read stale cells (their
 -- records are no events), and a provider that is told it is wanted may register a signal (looked up once more then)
+-- An error that gets past the protected calls (the client's "script ran too long") leaves no latch: it judges again
 function W.Sync(w)
 	w.opening = true
+	local ok, err = pcall(W.Bound, w)
+	w.opening = nil
+	if not ok then error(err, 0) end
+end
+
+function W.Bound(w)
 	for _ = 1, 4 do
 		w.gen = S.gen
 		W.Bind(w)
 		W.Seed(w)
 		if w.gen == S.gen then break end
 	end
-	w.opening = nil
 end
 
 -- whether one of the conditions asks for path (signal: among its signals; else among its cells)
@@ -265,8 +275,9 @@ function W.Rest(w, on)
 		W.Sync(w)
 	else
 		w.opening = true                                -- (reading may read stale cells: their records are no events)
-		W.Seed(w)
+		local ok, err = pcall(W.Seed, w)
 		w.opening = nil
+		if not ok then error(err, 0) end
 	end
 	w.seq = S.seq
 end

@@ -681,7 +681,10 @@ end
 -- the bus: WuxianKit:On(topic, fn(topic, data)) hears a topic ("chat.message"), a module's ("chat.*") or all ("*");
 -- WuxianKit:Emit(topic, data) tells them, and the agent (Bridge.lua); not a topic of the core's own (kit.*, app.*)
 
-local listeners, token = {}, 0
+-- listeners: token -> listener; order: the listeners in the order they came. An event goes to those in order when it
+-- began: one added by a listener while it goes out hears the next event, one taken off is not called again (Off makes
+-- a new list; the event going out keeps the one it began with)
+local listeners, order, token = {}, {}, 0
 
 -- a listener's topic read once: all ("*"), a prefix ("chat.*" -> "chat."), else the topic itself; every event asks
 -- each listener, so nothing of it is cut or made per event
@@ -695,11 +698,19 @@ function Kit:On(topic, fn)
 		l.prefix = topic:sub(1, -2)
 	end
 	listeners[token] = l
+	order[#order + 1] = l
 	return token
 end
 
 function Kit:Off(t)
-	listeners[t] = nil
+	local l = listeners[t]
+	if not l then return end
+	listeners[t], l.dead = nil, true
+	local kept = {}
+	for _, x in ipairs(order) do
+		if not x.dead then kept[#kept + 1] = x end
+	end
+	order = kept
 end
 
 local function Hears(l, topic)
@@ -720,8 +731,10 @@ local function Reserved(topic)
 end
 
 local function Bus(topic, data)
-	for _, l in pairs(listeners) do
-		if Hears(l, topic) then Safe(l.fn, topic, data) end
+	local list = order
+	for i = 1, #list do
+		local l = list[i]
+		if not l.dead and Hears(l, topic) then Safe(l.fn, topic, data) end
 	end
 	if ns.Forward then pcall(ns.Forward, topic, data) end   -- the agent's copy (Bridge.lua) never breaks the bus
 end
@@ -733,7 +746,7 @@ end
 -- keep the topic quiet). A forward() must not ask WuxianKit:Wants of its own topic (it would ask itself)
 function Kit:Wants(topic)
 	if type(topic) ~= "string" then return false end
-	for _, l in pairs(listeners) do
+	for _, l in ipairs(order) do
 		if not l.all and Hears(l, topic) then return true end
 	end
 	local spec = ns.emitted and ns.emitted[topic]

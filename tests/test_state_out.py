@@ -410,10 +410,10 @@ class StateOut(unittest.TestCase):
                          [("demo.n", 1, None), ("demo.s", "a", None), ("demo.msg", None, True)])    # not the other branch
         self.assertTrue(all("from" not in r for r in events[0]["items"]))
         self.do(s, "p:Set('n', 2, 'x')")
-        s.run(0.05)
+        s.run(0.3)
         self.do(s, "p:Set('n', 3, 'x')")
-        s.run(0.05)
-        self.assertEqual([[r["to"] for r in e["items"]] for e in self.bus(s)], [[2], [3]])       # a frame, an event
+        s.run(0.3)
+        self.assertEqual([[r["to"] for r in e["items"]] for e in self.bus(s)], [[2], [3]])       # at most 4 a second
         s.run(1)
         self.assertEqual(self.bus(s), [])                                 # nothing written: nothing sent
         self.assertEqual(self.get(s, "NS.emitted['kit.state'].kept"), True)
@@ -436,14 +436,14 @@ class StateOut(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(len(events[0]["items"]), 3)                      # 5,400 bytes and what holds them: it fits
         self.do(s, "for i = 1, 4 do p:Set('big.b' .. i, ('y'):rep(1800), 'x') end")
-        s.run(0.05)
+        s.run(0.3)
         self.assertEqual(self.bus(s), [{"epoch": self.get(s, "S.epoch"), "seq": self.get(s, "S.seq"), "more": True}])
         self.do(s, "for i = 1, 300 do p:Set('n', i, 'x') end")           # more records than one event holds
-        s.run(0.05)
+        s.run(0.3)
         self.assertEqual(self.bus(s), [{"epoch": self.get(s, "S.epoch"), "seq": self.get(s, "S.seq"), "more": True}])
         self.assertEqual(self.get(s, "{ Out.n, #Out.items }"), [0, 0])
-        self.do(s, "p:Set('n', 0, 'x')")                                  # and the next frame is a plain one again
-        s.run(0.05)
+        self.do(s, "p:Set('n', 0, 'x')")                                  # and the next one is a plain one again
+        s.run(0.3)
         self.assertEqual([len(e["items"]) for e in self.bus(s)], [1])
 
     def test_nothing_without_a_watch(self):
@@ -474,7 +474,7 @@ class StateOut(unittest.TestCase):
         self.do(s, "__listening['kit.state'] = true p:Set('n', 2, 'x') p:Set('s', 'a', 'x')")
         s.run(0.05)
         got = sent()
-        self.assertEqual([(e["keep"], [r["to"] for r in e["data"]["items"]]) for e in got], [(True, [2, "a"])])
+        self.assertEqual([(e.get("keep"), [r["to"] for r in e["data"]["items"]]) for e in got], [(None, [2, "a"])])   # (a hint: not kept)
         self.assertIn("lab.state.watch", self.get(s, "__exposed"))        # the capabilities went to WoWBridge too
         events = next(e for e in self.get(s, "WuxianKit:Manifest().extensions") if e["id"] == "kit")["events"]
         self.assertEqual(next(e for e in events if e["topic"] == "kit.state")["quiet"], True)

@@ -1,0 +1,263 @@
+"""The core's fixes after the review of 12-15 (K1), under Lua 5.1 in the mock client: the bus hands an event to the
+listeners there when it began (one added or taken off meanwhile changes nothing of it); a proposal made before a hot
+reload runs with the capability loaded again when it shows the same, and fails saying so when not; an extension that
+handles a game event this client does not have still goes on whole; ext:Listen / ext:CommListen go run by run as
+ext:On does; an extension's id is its addon's; and what the mock client itself refuses as the client does (a game
+event it does not have, a protected function in combat, a secret value used)."""
+import unittest
+
+from kitmock import Session, lupa, py
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class Review(unittest.TestCase):
+    def start(self, errors=0):
+        s = Session(self)
+        s.login()
+        s.run(1)
+        self.addCleanup(lambda: self.assertEqual(len(s.errors()), errors, s.errors()))
+        return s
+
+    def get(self, s, expr):
+        return py(s.lua.eval(expr.encode()))
+
+    def do(self, s, code):
+        s.lua.execute(code.encode())
+
+    def proposal(self, s, pid):
+        return self.get(s, f"WuxianKit:Proposal({pid})")
+
+    # 1. the bus
+
+    def test_a_listener_added_while_an_event_goes_out(self):
+        s = self.start()
+        missed = self.get(s, """(function()
+            local missed = {}
+            for n = 2, 60 do
+                local calls, toks, extra = {}, {}, {}
+                for i = 1, n do
+                    local id = i
+                    toks[i] = WuxianKit:On('zz.t', function()
+                        calls[id] = (calls[id] or 0) + 1
+                        extra[#extra + 1] = WuxianKit:On('zz.t', function() calls.late = (calls.late or 0) + 1 end)
+                    end)
+                end
+                WuxianKit:Emit('zz.t', {})
+                for i = 1, n do if calls[i] ~= 1 then missed[#missed + 1] = n break end end
+                if calls.late then missed[#missed + 1] = -n end           -- (one added meanwhile: the next event's)
+                for i = 1, n do WuxianKit:Off(toks[i]) end
+                for _, t in ipairs(extra) do WuxianKit:Off(t) end
+            end
+            return missed
+        end)()""")
+        self.assertEqual(missed, {})
+
+    def test_a_listener_taken_off_while_an_event_goes_out(self):
+        s = self.start()
+        self.do(s, """
+            __heard, __toks = {}, {}
+            for i = 1, 5 do
+                __toks[i] = WuxianKit:On('zz.t', function()
+                    __heard[#__heard + 1] = i
+                    if i == 2 then WuxianKit:Off(__toks[4]) end
+                end)
+            end
+            WuxianKit:Emit('zz.t', {})
+            WuxianKit:Emit('zz.t', {})
+        """)
+        self.assertEqual(self.get(s, "__heard"), [1, 2, 3, 5, 1, 2, 3, 5])
+        self.assertTrue(self.get(s, "WuxianKit:Wants('zz.t')"))
+
+    # 5. a proposal made before a hot reload
+
+    def test_a_proposal_made_before_a_hot_reload(self):
+        s = self.start()
+        code = """
+            local x = WuxianKit:Extension('hr', { title = 'HR' })
+            x:Do('one', { title = 'one', args = { n = 'number?' }, preview = function(_, a) return 'one ' .. (a.n or 0) end,
+                apply = function() __hr = (__hr or 0) + 1 end })
+        """
+        self.do(s, code)
+        s.run(0.1)
+        pid = self.get(s, "WuxianKit:Call('hr.one', { n = 1 }, { source = 'agent' }).id")
+        self.do(s, code)                                     # the same code loaded again
+        s.run(0.1)
+        s.ns[b"Act"](b"run", pid)
+        p = self.proposal(s, pid)
+        self.assertEqual((p["state"], p.get("error"), s.g("__hr")), ("done", None, 1))
+
+    def test_a_hot_reload_that_shows_something_else(self):
+        s = self.start()
+        self.do(s, """
+            local x = WuxianKit:Extension('hr', { title = 'HR' })
+            x:Do('one', { title = 'one', args = {}, preview = function() return 'set it to 1' end, apply = function() __hr = 1 end })
+        """)
+        s.run(0.1)
+        pid = self.get(s, "WuxianKit:Call('hr.one', {}, { source = 'agent' }).id")
+        self.do(s, """
+            local x = WuxianKit:Extension('hr', { title = 'HR' })
+            x:Do('one', { title = 'one', args = {}, preview = function() return 'set it to 2' end, apply = function() __hr = 2 end })
+        """)
+        s.run(0.1)
+        s.ns[b"Act"](b"run", pid)
+        p = self.proposal(s, pid)
+        self.assertEqual(p["state"], "failed")
+        self.assertIn("loaded again", p["error"])
+        self.assertIsNone(s.g("__hr"))                       # what the player did not see never runs
+
+    def test_an_extension_off_still_fails_its_proposal(self):
+        s = self.start()
+        self.do(s, """
+            local x = WuxianKit:Extension('hr', { title = 'HR' })
+            x:Do('one', { title = 'one', args = {}, apply = function() __hr = 1 end })
+        """)
+        s.run(0.1)
+        pid = self.get(s, "WuxianKit:Call('hr.one', {}, { source = 'agent' }).id")
+        s.lua.execute(b"local ns = ... ns.caps['hr.one'] = nil", s.ns)
+        s.ns[b"Act"](b"run", pid)
+        self.assertIn("extension is off", self.proposal(s, pid)["error"])
+
+    # 6. a game event this client does not have
+
+    def test_an_unknown_game_event_leaves_the_extension_on_whole(self):
+        s = self.start(errors=1)
+        self.do(s, """
+            __ev = {} WuxianKit:On('kit.extension', function(_, d) __ev[#__ev + 1] = d.id end)
+            local x = WuxianKit:Extension('ev', { title = 'EV', setup = function() __setup = true end })
+            x:On('NO_SUCH_EVENT', function() end)
+            x:On('PLAYER_TARGET_CHANGED', function() __target = (__target or 0) + 1 end)
+            x:See('ping', { title = 'ping', args = {}, run = function() return 'pong' end })
+        """)
+        s.run(0.1)
+        self.assertEqual((self.get(s, "WuxianKit:Extension('ev').active"), s.g("__setup")), (True, True))
+        self.assertEqual(self.get(s, "__ev"), ["ev"])
+        self.assertEqual(self.get(s, "WuxianKit:Call('ev.ping')"), "pong")
+        s.fire("PLAYER_TARGET_CHANGED")
+        self.assertEqual(s.g("__target"), 1)
+        self.assertIn("ev: the client has no game event NO_SUCH_EVENT", s.errors()[0])
+        self.do(s, "local x = WuxianKit:Extension('ev') x:Need('NO_SUCH_EVENT', false) x:Need('NO_SUCH_EVENT', true)")
+        self.assertEqual(len(s.errors()), 1)                 # told once
+
+    # 7. the bus and addon messages, run by run
+
+    def test_listen_and_comm_listen_once_per_run(self):
+        s = self.start()
+        code = """
+            local x = WuxianKit:Extension('bl', { title = 'BL' })
+            x:Listen('bl.ping', function() __bus = (__bus or 0) + 1 end)
+            x:CommListen('BLTEST', function(data) __comm = (__comm or 0) + 1 end)
+        """
+        for _ in range(3):
+            self.do(s, code)
+            s.run(0.1)
+        self.do(s, "WuxianKit:Emit('bl.ping', {}) WuxianKit.Comm.Send('BLTEST', 'hi', 'WHISPER', UnitName('player'))")
+        s.run(0.1)
+        self.assertEqual((s.g("__bus"), s.g("__comm")), (1, 1))
+        s.lua.execute(b"local ns = ... ns.Switch('bl', false)", s.ns)
+        self.do(s, "WuxianKit:Emit('bl.ping', {}) WuxianKit.Comm.Send('BLTEST', 'hi', 'WHISPER', UnitName('player'))")
+        s.run(0.1)
+        self.assertEqual((s.g("__bus"), s.g("__comm")), (1, 1))        # off: heard by nobody
+
+    def test_listen_in_setup_goes_with_the_extension(self):
+        s = self.start()
+        self.do(s, """
+            WuxianKit:Extension('bs', { title = 'BS', setup = function(x)
+                x:Listen('bs.ping', function() __bus = (__bus or 0) + 1 end)
+            end })
+        """)
+        s.run(0.1)
+        for on in (False, True, False, True):
+            s.lua.execute(f"local ns = ... ns.Switch('bs', {'true' if on else 'false'})".encode(), s.ns)
+        self.do(s, "WuxianKit:Emit('bs.ping', {})")
+        self.assertEqual(s.g("__bus"), 1)
+        self.assertEqual(self.get(s, "#WuxianKit:Extension('bs').hears"), 1)
+
+    # 8. an extension's id
+
+    def test_a_builtin_id_is_taken(self):
+        s = self.start()
+        err = self.get(s, "select(2, pcall(WuxianKit.Extension, WuxianKit, 'chat', { title = 'My chat helper', "
+                          "addon = 'OtherAddon' }))")          # (another addon's file: the client's stack says which)
+        self.assertIn("chat is the id of WuxianKit's extension", err)
+        chat = self.get(s, "{ WuxianKit:Extension('chat').title, WuxianKit:Extension('chat').setup ~= nil }")
+        self.assertNotEqual(chat[0], "My chat helper")
+        self.assertTrue(chat[1])
+
+    def test_another_addons_id(self):
+        s = self.start()
+        self.do(s, "WuxianKit:Extension('mine', { title = 'Mine', addon = 'AddonA' })")
+        self.do(s, "WuxianKit:Extension('mine', { title = 'Mine again', addon = 'AddonA' })")      # its hot reload
+        err = self.get(s, "select(2, pcall(WuxianKit.Extension, WuxianKit, 'mine', { title = 'B', addon = 'AddonB' }))")
+        self.assertIn("mine is the id of AddonA's extension", err)
+        self.assertEqual(self.get(s, "WuxianKit:Extension('mine').title"), "Mine again")
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class MockClient(unittest.TestCase):
+    """the mock client refuses what the client does"""
+
+    def start(self):
+        s = Session(self)
+        s.login()
+        s.run(1)
+        return s
+
+    def get(self, s, expr):
+        return py(s.lua.eval(expr.encode()))
+
+    def test_a_game_event_it_does_not_have(self):
+        s = self.start()
+        err = self.get(s, "select(2, pcall(CreateFrame('Frame').RegisterEvent, CreateFrame('Frame'), 'NO_SUCH_EVENT'))")
+        self.assertIn('Attempt to register unknown event "NO_SUCH_EVENT"', err)
+        self.assertTrue(self.get(s, "CreateFrame('Frame'):RegisterEvent('PLAYER_TARGET_CHANGED')"))
+        self.assertEqual(self.get(s, "{ C_EventUtils.IsEventValid('NO_SUCH_EVENT'), C_EventUtils.IsEventValid('BAG_UPDATE') }"),
+                         [False, True])
+        s.lua.execute(b"local f = CreateFrame('Frame') f:RegisterEvent('COMBAT_LOG_EVENT_UNFILTERED') __f = f")
+        self.assertIsNone(self.get(s, "__f.events.COMBAT_LOG_EVENT_UNFILTERED"))       # restricted: forbidden
+        self.assertEqual(s.errors(), ["ADDON_ACTION_FORBIDDEN: RegisterEvent COMBAT_LOG_EVENT_UNFILTERED"])
+
+    def test_protected_in_combat(self):
+        s = self.start()
+        s.g("__combat")(True)
+        s.lua.execute(b"SetBinding('F5', 'TOGGLEWORLDMAP') EditMacro(1, 'x') C_CVar.SetCVar('nameplateShowAll', '1') "
+                      b"C_CVar.SetCVar('Sound_MasterVolume', '0.5')")
+        s.run(0.1)
+        self.assertIsNone(self.get(s, "__bindings.F5"))
+        self.assertEqual(self.get(s, "{ GetMacroInfo(1) }")[0], "reload")
+        self.assertEqual(self.get(s, "{ C_CVar.GetCVar('nameplateShowAll'), C_CVar.GetCVar('Sound_MasterVolume') }"),
+                         ["0", "0.5"])
+        self.assertEqual(s.errors(), ["ADDON_ACTION_BLOCKED: SetBinding", "ADDON_ACTION_BLOCKED: EditMacro",
+                                      "ADDON_ACTION_BLOCKED: SetCVar nameplateShowAll"])
+        s.g("__combat")(False)
+        s.lua.execute(b"SetBinding('F5', 'TOGGLEWORLDMAP')")
+        self.assertEqual(self.get(s, "__bindings.F5"), "TOGGLEWORLDMAP")
+
+    def test_secret_values(self):
+        s = self.start()
+        refused = self.get(s, """(function()
+            local n, b, t = __secret(5), __secret(true), __secret("Bob")
+            local out = { type(n), type(b), type(t), issecretvalue(n), issecretvalue(t), issecretvalue(5) }
+            for _, f in ipairs({ function() return n + 1 end, function() return n < 3 end, function() return #t end,
+                function() return t:upper() end, function() return math.floor(n) end, function() return n == __secret(5) end }) do
+                out[#out + 1] = (pcall(f))
+            end
+            out[#out + 1] = issecretvalue(t .. "!")
+            out[#out + 1] = issecretvalue(("%s!"):format(t))
+            out[#out + 1] = tostring(n)
+            return out
+        end)()""")
+        self.assertEqual(refused, ["number", "boolean", "string", True, True, False,
+                                   False, False, False, False, False, False, True, True, "<secret>"])
+
+    def test_secret_values_through_the_core(self):
+        s = self.start()
+        s.lua.execute(b"""local ns = ...
+            local n, t = __secret(5), __secret("Bob")
+            __core = { WuxianKit:Value(n) == nil, WuxianKit:Clean(t) == nil, type(ns.Text(t)), ns.Text(t) ~= nil,
+                ns.WireSize({ a = n, b = t }) > 0, ns.State.IsSecret(n) }""", s.ns)
+        self.assertEqual(self.get(s, "__core"), [True, True, "string", True, True, True])
+        self.assertEqual(s.errors(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

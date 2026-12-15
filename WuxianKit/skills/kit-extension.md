@@ -114,6 +114,9 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
    - what `setup` registers, and what is registered at run time (the window closed: in an event handler, in a timer),
      belongs to no run: a load neither replaces nor takes it back. What `setup` registers goes when the extension goes
      off, and `setup` registers it again when it is back on, once;
+   - `ext:Listen(topic, fn)` (the bus) and `ext:CommListen(prefix, fn)` (addon messages) go as `ext:On` does, by
+     topic and by prefix. `WuxianKit:On` and `WuxianKit.Comm.Listen` belong to no extension: called at a file's top
+     level they add one more at every load, so use the `ext:` ones (or call them in `setup`);
    - `ext:Button` replaces the one of the same label, `ext:Command` the one of the same word. Capabilities, scopes,
      events, options, sources and facets are replaced by name; one deleted from the code stays until a UI reload.
      Load the whole addon (`{"target": "<Addon>"}`), not one of its files;
@@ -122,6 +125,8 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
      script's arguments, only while the extension is on (an error in `fn` is reported, the game's function is not
      affected). When the function hooked was replaced (the load defined your own function again) or the script set
      again (`SetScript`), they hook the new one and the old hook passes nothing on. A plain `hooksecurefunc` or `HookScript` adds one more layer at every load and cannot be taken back;
+   - an extension's id is its addon's: another addon that defines it again (a built-in one's id above all: `chat`,
+     `tune` ...) gets an error, so take an id of your own;
    - new code needs no guards of its own for any of this: no global registry (`_G.MY_REGISTERED`), no generation
      counter, no `ns.hooked` flag. Code that has the template's `if not ns.hooked then ns.hooked = true ... end` still
      works: the guard keeps the first run's handlers and timers, and they go on working. Do not register the same

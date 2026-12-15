@@ -475,13 +475,45 @@ local function Settle()
 	end
 end
 
+-- step s of p when its capability was loaded again (a hot reload) after p was made: nil when the new one takes the same
+-- args and shows the player the same thing (kind, preview, scope; its check and, for a proposal from outside, its
+-- foreign pass), s then runs it; else why it cannot run (what the player confirmed is not what would run)
+local AGAIN = "its capability was loaded again since it was proposed%s: propose it again"
+local function Renew(p, s, cap)
+	if cap.kind ~= s.cap.kind then return AGAIN:format(" as another kind") end
+	local ok, a = pcall(ns.Schema.Check, cap, s.args)
+	if not ok then return AGAIN:format(" and refuses its args (" .. ns.Text(a) .. ")") end
+	local check = cap.spec.check
+	if type(check) == "function" then
+		local fine, why = pcall(check, cap.ext, a)
+		if not fine or why then return AGAIN:format(" and refuses it (" .. ns.Text(why) .. ")") end
+	end
+	local was = { cap = s.cap, args = s.args }
+	s.cap, s.args = cap, a
+	local why = (p.source:match("^remote:") or p.source:match("^import:")) and ns.ForeignWhy(s)
+	local fine, preview = pcall(Lines, cap, a, p.source:match("^remote:") ~= nil)
+	local same = fine and #preview == #s.preview and ns.ScopeOf(cap, a) == s.scope
+	for k = 1, same and #preview or 0 do
+		if preview[k] ~= s.preview[k] then same = false end
+	end
+	if not why and same then return nil end
+	s.cap, s.args = was.cap, was.args
+	return AGAIN:format(why and " and refuses it (" .. ns.Text(why) .. ")" or " and shows something else")
+end
+
 -- runs steps i.. of p, each Do's snapshot right before its apply; one the game does a moment later (settled) is waited
--- for, asked every SETTLE_EVERY seconds, before the next. A capability no longer live fails its step; a step that must
--- not run in a fight that began meanwhile waits for the end of it (the proposal queued again, from that step)
+-- for, asked every SETTLE_EVERY seconds, before the next. A capability no longer live fails its step, one loaded again
+-- runs when it shows the same (Renew); a step that must not run in a fight that began meanwhile waits for the end of it
+-- (the proposal queued again, from that step)
 function Continue(p, i)
 	for j = i, #p.steps do
 		local s = p.steps[j]
-		if ns.caps[s.cap.id] ~= s.cap then return Fail(p, j, "its extension is off") end
+		local cap = ns.caps[s.cap.id]
+		if not cap or not cap.ext.active then return Fail(p, j, "its extension is off") end
+		if cap ~= s.cap then
+			local why = Renew(p, s, cap)
+			if why then return Fail(p, j, why) end
+		end
 		if StepNeedsPeace(s) and InCombatLockdown() then
 			p.resume = j
 			ns.Say(L.PAUSED:format(p.id) .. L.CANCEL_HINT:format(p.id))
