@@ -1228,16 +1228,18 @@ end
 -- (Decl.lua's CheckId: an app's id is none of these)
 local SLASH = {}
 
--- /wk yes | no [n]: the one numbered, the one shown, or the oldest
+-- /wk yes | no [n]: the one numbered, the one shown, or the oldest. Yes (the key binding's too) runs only what the
+-- window's Run would (UI.Ready: every step seen, the wait over; a number not in front comes to the front), else says why
 local function Answer(yes, rest)
 	local id = tonumber(rest:match("^(%d+)"))
-	if yes and not id and UI.Settling() then return end     -- another just took the place of the one shown: not yet
 	id = id or UI.Current() or (yes and ns.Waiting() or ns.Open())[1]
 	if not id then return ns.Say(yes and L.NONE_PENDING or L.NONE_OPEN) end
 	local p = ns.Get(id)
 	if not (p and (p.state == "pending" or not yes and (p.state == "waiting" or p.state == "queued"))) then
 		return ns.Say(L.NOT_OPEN:format(id))
 	end
+	local why = yes and UI.Ready(id)
+	if why then return ns.Say(L.YES_WAIT[why]:format(id)) end
 	ns.Act(yes and "run" or "decline", id)
 end
 

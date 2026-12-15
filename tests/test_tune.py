@@ -465,6 +465,8 @@ class Tune(unittest.TestCase):
         self.assertEqual(raw["steps"][0]["preview"][0], "nameplateCastBarDisplay: bits:1,2,4,5 (unchanged)")
         gone = self.call(s, "tune.cvar.set", "{ name = 'nameplateCastBarDisplay', value = 'bits:1' }")
         s.lua.execute(b"__cvars.nameplateCastBarDisplay.value = ''")        # no bit field when the step runs
+        s.lua.execute(f"SlashCmdList.WUXIANKIT('yes {gone['id']}')".encode())   # behind two others: to the front first
+        s.run(1.1)
         s.lua.execute(f"SlashCmdList.WUXIANKIT('yes {gone['id']}')".encode())
         s.run(0.3)
         self.assertIn(gone["id"], [x["id"] for x in self.proposals(s, "failed")])

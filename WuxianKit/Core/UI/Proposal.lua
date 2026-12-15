@@ -5,7 +5,9 @@
 -- waits SETTLE seconds: a click meant for the one before never runs one the player has not seen; only the player's
 -- Next skips the wait. No step is left out: steps that need more room than the window has (about half the screen)
 -- scroll with the wheel, never past a line not drawn yet, and Run (and /wk yes) stays off until the last line has been
--- in the window. A step whose preview has tokens (its spec's links = true: the
+-- in the window. Every way to run one goes by UI.Ready: the button, /wk yes, /wk yes <n> (another than the one in front
+-- comes to the front, with the wait) and the key binding; while the game's interface is hidden (Alt+Z) nothing counts
+-- as seen, and the wait starts again when it shows. A step whose preview has tokens (its spec's links = true: the
 -- lines it escaped, step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
 -- meanwhile becomes its link), and the player can hover them for their tooltip.
 local _, ns = ...
@@ -20,6 +22,7 @@ local shownAt = 0                       -- GetTime() when it showed one other th
 local chosen                            -- the player picked it (Next): no wait
 local top = 1                           -- the first line of the steps drawn (the wheel moves it)
 local seen = {}                         -- [id] = true: every line of its steps has been in the window
+local hid                               -- the game's interface was hidden at a draw: the wait again when it shows
 
 -- the room for the steps' lines: about half the screen
 local function Room()
@@ -49,7 +52,7 @@ local function Frame()
 	f = S.Panel("WuxianKitProposal", W, 120, "proposal")
 	f.pool, f.used = {}, 0
 	S.Hyperlinks(f)
-	f.run = S.Button(f, L.RUN, true, function() if shown and not UI.Settling() then ns.Act("run", shown) end end)
+	f.run = S.Button(f, L.RUN, true, function() if shown and not UI.Ready(shown) then ns.Act("run", shown) end end)
 	f.decline = S.Button(f, L.DECLINE, false, function() if shown then ns.Act("decline", shown) end end)
 	f.next = S.Button(f, L.NEXT, false, function()
 		local list = ns.Waiting()
@@ -105,6 +108,13 @@ function UI.DrawProposal()
 		drawn, top = shown, 1
 	end
 	chosen = nil
+	local inView = UIParent:IsVisible()          -- (Alt+Z hides it, the window with it: nothing of it is seen)
+	if not inView then
+		hid = true
+	elseif hid then
+		hid, shownAt = nil, GetTime()
+		C_Timer.After(SETTLE + 0.05, UI.TickProposal)
+	end
 	local p = ns.Get(shown)
 	f.run.label:SetText(L.RUN)                    -- the words again: the language may have changed
 	f.decline.label:SetText(L.DECLINE)
@@ -143,7 +153,7 @@ function UI.DrawProposal()
 		if n > last then break end
 	end
 	f.last, f.total = last, total
-	if last >= total then seen[shown] = true end
+	if last >= total and inView then seen[shown] = true end
 	if top > 1 or last < total then                   -- more than the room: the same height on every page
 		f.y = math.max(f.y, y0 + room)
 		Line(L.STEP_PAGE:format(top, last, total) .. (seen[shown] and "" or (" · " .. L.STEP_UNSEEN)), C.muted, 12)
@@ -189,4 +199,22 @@ end
 -- lines the player has not had in the window yet
 function UI.Settling()
 	return f ~= nil and f:IsShown() and (GetTime() - shownAt < SETTLE or not seen[shown])
+end
+
+-- why proposal id cannot run by the player's hand now (nil: it can): "hidden" (the game's interface is hidden),
+-- "unseen" (not every line of its steps has been in the window), "settle" (it came in front in the last SETTLE seconds).
+-- The one way for Run, /wk yes, /wk yes <n> and the key binding: one waiting that is not in front comes to the front
+-- (from its first line, with the wait), so the player sees what the number stands for before it runs
+function UI.Ready(id)
+	local waits = false
+	for _, w in ipairs(ns.Waiting()) do
+		if w == id then waits = true end
+	end
+	if not waits then return "unseen" end
+	shown = id
+	UI.DrawProposal()                             -- (as it is now: the interface shown again, the time)
+	if not f:IsVisible() then return "hidden" end
+	if not seen[id] then return "unseen" end
+	if GetTime() - shownAt < SETTLE then return "settle" end
+	return nil
 end

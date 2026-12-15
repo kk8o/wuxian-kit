@@ -211,6 +211,85 @@ class ProposalWindow(unittest.TestCase):
         self.assertTrue(w[b"run"][b"enabled"])
         self.assertFalse(s.ns[b"UI"].Settling())
 
+    def state(self, s, pid):
+        return py(s.lua.eval(f"WuxianKit:Proposal({pid}).state".encode()))
+
+    def slash(self, s, line):
+        s.g("SlashCmdList")[b"WUXIANKIT"](line.encode())
+
+    def test_yes_with_a_number_reads_through_first(self):
+        """/wk yes <n> of the one in front: not before every line was in the window, and it says why"""
+        s = self.start()
+        s.lua.execute(f"__p = WuxianKit:Propose({self.twenty()}, {{ source = 'agent' }})".encode())
+        pid = s.lua.eval(b"__p.id")
+        s.run(1.1)
+        self.slash(s, f"yes {pid}")
+        self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("pending", "3"))
+        self.assertIn(f"Proposal #{pid}: view every step in the proposal window first", s.chat())
+        s.g("WuxianKit_Yes")()                                             # the key binding: the same
+        self.assertEqual(self.state(s, pid), "pending")
+        self.read_through(s, pid)
+        s.run(1.1)
+        self.slash(s, f"yes {pid}")
+        self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("done", "1"))
+
+    def test_yes_with_a_number_waits_too(self):
+        """another one takes the place of the one shown: /wk yes <n>, /wk yes and the key binding wait SETTLE, and
+        say so"""
+        s = self.start()
+        w = self.gap(s, lambda: s.g("SlashCmdList")[b"WUXIANKIT"](b"no"))
+        pid = s.lua.eval(b"__b.id")
+        for run in (lambda: self.slash(s, f"yes {pid}"), lambda: self.slash(s, "yes"), s.g("WuxianKit_Yes")):
+            n = len(s.chat())
+            run()
+            self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("pending", "3"))
+            self.assertTrue(s.chat()[n:].endswith(f"Proposal #{pid}: wait a second, then run it"))
+        s.run(1.1)
+        self.assertTrue(w[b"run"][b"enabled"])
+        self.slash(s, f"yes {pid}")
+        self.assertEqual(self.cvar(s, "graphicsQuality"), "1")
+
+    def test_yes_with_the_number_of_one_behind(self):
+        """/wk yes <n> of one waiting behind the one in front: it comes to the front (the wait with it), nothing runs;
+        a second later the same command runs it"""
+        s = self.start()
+        for v in (1, 2):
+            s.lua.execute(f"WuxianKit:Call('tune.cvar.set', {{ name = 'graphicsQuality', value = {v} }}, "
+                          f"{{ source = 'agent' }})".encode())
+        first, second = (p["id"] for p in py(s.lua.eval(b"WuxianKit:Proposals()")))
+        w = self.window(s)
+        self.assertIn("graphicsQuality: 3 → 1", texts(w))
+        self.slash(s, f"yes {second}")
+        self.assertEqual((self.state(s, first), self.state(s, second)), ("pending", "pending"))
+        self.assertIn("graphicsQuality: 3 → 2", texts(w))                 # in front now
+        self.assertIn(f"Proposal #{second}: wait a second, then run it", s.chat())
+        self.assertFalse(w[b"run"][b"enabled"])
+        s.run(1.1)
+        self.slash(s, f"yes {second}")
+        self.assertEqual((self.state(s, first), self.state(s, second), self.cvar(s, "graphicsQuality")),
+                         ("pending", "done", "2"))
+
+    def test_yes_while_the_interface_is_hidden(self):
+        """the game's interface hidden (Alt+Z): nothing runs by /wk yes; shown again, the wait starts again"""
+        s = self.start()
+        s.lua.execute(b"__a = WuxianKit:Call('tune.cvar.set', { name = 'graphicsQuality', value = 1 }, { source = 'agent' })")
+        pid = s.lua.eval(b"__a.id")
+        s.run(1.1)
+        s.lua.execute(b"UIParent:Hide()")
+        s.run(2)
+        self.slash(s, "yes")
+        self.assertEqual(self.state(s, pid), "pending")
+        self.assertIn(f"Proposal #{pid}: the interface is hidden; view the proposal first", s.chat())
+        s.lua.execute(b"UIParent:Show()")
+        self.slash(s, "yes")
+        self.assertEqual(self.state(s, pid), "pending")
+        self.assertIn(f"Proposal #{pid}: wait a second, then run it", s.chat())
+        self.assertFalse(self.window(s)[b"run"][b"enabled"])
+        s.run(1.1)
+        self.assertTrue(self.window(s)[b"run"][b"enabled"])
+        self.slash(s, "yes")
+        self.assertEqual(self.cvar(s, "graphicsQuality"), "1")
+
 
 if __name__ == "__main__":
     unittest.main()
