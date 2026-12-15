@@ -94,6 +94,7 @@ local Out = {
 	subs = {},                   -- prefix -> { n, token }: one passive subscription for each watched prefix
 	items = {}, n = 0, last = 0, -- the records gathered for the next kit.state; the seq of the last one taken
 	sent = nil,                  -- GetTime() of the last kit.state
+	owed = false,                -- one WoWBridge did not take: the next goes as { more = true }, at the latest GAP on
 }
 ns.StateOut = Out
 
@@ -195,16 +196,27 @@ function Out.Heard()
 	return next(Out.watches) ~= nil and not Kit:Carries()
 end
 
--- the records gathered as one event
+-- the records gathered as one event. One WoWBridge does not take now (no room this moment) is owed: GAP seconds on a
+-- { more = true } goes in its place (and of the records gathered meanwhile), again each GAP until one goes; the reader
+-- reads lab.state.changes then. (Else a reader that heard of a branch last by the one lost would keep its old value:
+-- it learns of a gap only from the next record under the same prefix)
 function Out.Send()
 	local n, items = Out.n, Out.items
-	if n == 0 then return end
+	if n == 0 and not Out.owed then return end
 	Out.items, Out.n = {}, 0                               -- (a new table: the event keeps the one it was given)
-	if not Kit:Wants("kit.state") then return end
+	if not Kit:Wants("kit.state") then                     -- nobody hears it: nobody is owed (one who comes reads anew)
+		Out.owed = false
+		return
+	end
 	Out.sent = GetTime()
 	local data = { epoch = S.epoch, items = items }
-	if n > Out.ITEMS or ns.WireSize(data) > Out.LIMIT then data = { epoch = S.epoch, seq = Out.last, more = true } end
-	ns.EmitCore("kit.state", data)
+	if Out.owed or n > Out.ITEMS or ns.WireSize(data) > Out.LIMIT then
+		data = { epoch = S.epoch, seq = Out.last, more = true }
+	end
+	Out.owed = ns.EmitCore("kit.state", data) == false
+	if Out.owed then
+		if Out.timer then Out.timer:Restart(Out.GAP) else Out.timer = Clock:After(Out.GAP, Out.Send) end
+	end
 end
 
 ------------------------------------------------------------------------------------------------------------------------

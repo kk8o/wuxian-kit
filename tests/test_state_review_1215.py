@@ -8,6 +8,12 @@ import unittest
 from kitmock import Session, lupa, py
 from test_carry import CARRIER
 
+# a WoWBridge before 0.10.3: no Listening, Emit says only whether it took the event (not when __why says busy)
+OLDER = (CARRIER.replace(b'VERSION = "0.10.3"', b'VERSION = "0.10.2"')
+         .replace(b"\t\t\tListening = function(self, topic) return __listening[topic] == true end,\n", b"")
+         .replace(b'return why ~= "rate" and why ~= "full", why', b'return why ~= "busy"'))
+assert OLDER.count(b"Listening") == 0 and OLDER != CARRIER
+
 SETUP = rb"""
 local ns = ...
 NS, S, P, M, Clock, Out = ns, ns.State, ns.Probe, ns.Machines, ns.Clock, ns.StateOut
@@ -151,6 +157,38 @@ class Latches(unittest.TestCase):
         self.assertTrue(proposal and all(e["keep"] for e in proposal))
         s.run(5.5)                                           # (let go: its records are read again, no drop told)
         self.assertEqual([e for e in self.get(s, "__sent") if e["topic"] == "kit.dropped"], [])
+
+    def test_a_kit_state_not_sent_is_told_again(self):
+        """one WoWBridge did not take (rate, full; busy: an older one) is owed: GAP seconds on, a short one
+        {epoch, seq, more = true} (the reader reads changes), again each GAP until one goes; then nothing more"""
+        for wb, refused in ((CARRIER, "rate"), (CARRIER, "full"), (OLDER, "busy")):
+            with self.subTest(refused=refused):
+                s = self.start(lab=("state",), saved={"WoWBridge": wb})
+                self.do(s, "__listening['kit.state'] = true "
+                           "WuxianKit:Call('lab.state.watch', { prefixes = { 'demo' } })")
+                s.run(0.5)
+                self.do(s, f"__sent = {{}} __why['kit.state'] = '{refused}' p:Set('n', 1, 'x')")
+                s.run(0.1)
+
+                def states():
+                    return [e["data"] for e in self.get(s, "__sent") if e["topic"] == "kit.state"]
+                self.assertEqual([r["to"] for r in states()[0]["items"]], [1])
+                self.do(s, "p:Set('n', 2, 'x')")                 # (one more meanwhile: the short one covers it)
+                s.run(0.6)
+                self.assertGreaterEqual(len(states()), 3)        # tried again each GAP
+                self.assertTrue(all(d.get("more") for d in states()[1:]), states())
+                self.do(s, "__why['kit.state'] = nil __sent = {}")
+                s.run(0.3)
+                got = states()
+                self.assertEqual(len(got), 1)
+                self.assertEqual((got[0].get("more"), got[0].get("seq"), "items" in got[0]),
+                                 (True, self.get(s, "Out.last"), False))
+                s.run(2)
+                self.assertEqual(len(states()), 1)               # it went: nothing owed
+                self.do(s, "p:Set('n', 3, 'x')")
+                s.run(0.3)
+                self.assertEqual([r["to"] for r in states()[1]["items"]], [3])
+                self.assertEqual([e for e in self.get(s, "__sent") if e["topic"] == "kit.dropped"], [])
 
     # 5. a state whose enter failed
 

@@ -1649,7 +1649,7 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 
 | 事件、来源 | 内容 |
 |---|---|
-| 事件 `kit.state` | `{ epoch, items = [记录, …] }`：有外部租约的前缀上自上一个事件以来的记录；超过 6,000 字节或 256 条时只发 `{ epoch, seq, more = true }`，读者拿自己的序号读 `lab.state.changes`。每 0.25 秒最多一个（每秒 4 个），期间的记录并进下一个。它是核心事件里唯一不保留的：WoWBridge 此刻没有余量就不发（不记进 `kit.dropped`：记录读者能再读），不会挤掉 `kit.proposal` 等保留的事件；有人听时才发（总线上点名的监听者、WoWBridge 的 `Listening`；WoWBridge 说不出谁在听时看租约） |
+| 事件 `kit.state` | `{ epoch, items = [记录, …] }`：有外部租约的前缀上自上一个事件以来的记录；超过 6,000 字节或 256 条时只发 `{ epoch, seq, more = true }`，读者拿自己的序号读 `lab.state.changes`。每 0.25 秒最多一个（每秒 4 个），期间的记录并进下一个。它是核心事件里唯一不保留的：WoWBridge 此刻没有余量就不发（不记进 `kit.dropped`：记录读者能再读），不会挤掉 `kit.proposal` 等保留的事件。没发出去的记作欠着：0.25 秒后改发一个 `{ epoch, seq, more = true }`（期间的新记录也算在里面），还发不出去就每 0.25 秒再试，直到发出去，读者见了 `more` 就读 `lab.state.changes`（否则丢的若是这一枝最后一条，读者要等这个前缀的下一条记录才知道漏了）；有人听时才发（总线上点名的监听者、WoWBridge 的 `Listening`；WoWBridge 说不出谁在听时看租约） |
 | 事件 `kit.state.waited` | 能力发起的等待结束了。`lab.state.wait` 的：`{ wait, ok, seq, epoch, rec?, timeout?, lost? }`；`lab.sm.wait` 的：`{ wait, ok, seq, epoch, timeout?, machine, run, phase?, reason?, detail?, result? }`（超时或被别的 run 顶掉时没有后四项）。两种等待的 `wait` 是同一套编号。界面重载会让等待无声消失 |
 | 来源 `state` | 应用 `hear` 写 `state:<路径前缀>`（`state:sm.act.drive`、`state:ui.window.MailFrame`），前缀下每条记录是一个条目：记录的拷贝，字段直接在条目上（`path`、`seq`、`t`、`by`、`to` / `gone` / `note`…），另加 `epoch` 和 `prev`（这个听条目上发的前一条记录的序号，第一条是 0）。应用在跑，这一枝就在录；重发的条目和第一次的一样 |
 

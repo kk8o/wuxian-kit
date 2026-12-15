@@ -39,7 +39,8 @@
 --   ns.PageLimit(v, most)      a capability's arg limit as a count of items, 1 to most (nil: none); else an error
 --   ns.Listening(topic)        whether 无限工坊 listens to the topic now (WoWBridge's handle:Listening): there only
 --                              with a WoWBridge that has it (0.10.3), nil otherwise
---   ns.Forward(topic, data)    a bus event to the agent; for app.*: whether it went (true without WoWBridge)
+--   ns.Forward(topic, data)    a bus event to the agent; for app.*: whether it went (true without WoWBridge); for
+--                              kit.state: false when WoWBridge did not take it now (State/Out.lua owes it then)
 --   ns.SendWake(topic, data)   an app's wake to the agent, then to the bus; false (and told to nobody) when it did not go
 --   ns.Overview(rows)          the core's lines in WoWBridge's panel (its overview, 正在使用; Apps/Api.lua gives the
 --                              apps that run), the whole of them each time: true when WoWBridge took them. There
@@ -241,6 +242,8 @@ end
 -- a wake through WoWBridge 0.10.3: it went unless WoWBridge did not take it now or keeps it quiet (the digest sends
 -- it again: a quiet one would wait as "the latest" and be replaced)
 local WENT = { sent = true, cut = true, queued = true }
+-- an event WoWBridge did not take for now (no room this moment: another may go in a while)
+local NOT_NOW = { rate = true, full = true, busy = true }
 
 function ns.Forward(topic, data)
 	if topic:sub(1, 4) == "app." then                     -- a wake: it goes now or not at all, and its sender hears which
@@ -255,8 +258,9 @@ function ns.Forward(topic, data)
 	if not WB then return end
 	if topic == "kit.proposal" then data = Plainly(data) end
 	if topic == "kit.state" then                          -- a hint (State/Out.lua): never kept, it takes no room of the
-		if CARRIES then Emit(topic, data) else Send(topic, data) end   -- core's other events; one not sent is no drop
-		return                                              -- either (its records are read again: lab.state.changes)
+		local why                                           -- core's other events; one not sent is no drop either (its
+		if CARRIES then why = Emit(topic, data) else why = Send(topic, data) end   -- records are read again:
+		return not NOT_NOW[why]                             -- lab.state.changes), Out owes the reader a word of it
 	end
 	if topic:sub(1, 4) == "kit." then
 		if CARRIES then                                     -- WoWBridge keeps it until there is room

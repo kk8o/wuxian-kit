@@ -730,13 +730,16 @@ local function Reserved(topic)
 	return head == "kit" or head == "app"
 end
 
+-- (what ns.Forward says of the agent's copy: kit.state's whether it went)
 local function Bus(topic, data)
 	local list = order
 	for i = 1, #list do
 		local l = list[i]
 		if not l.dead and Hears(l, topic) then Safe(l.fn, topic, data) end
 	end
-	if ns.Forward then pcall(ns.Forward, topic, data) end   -- the agent's copy (Bridge.lua) never breaks the bus
+	if not ns.Forward then return nil end
+	local ok, went = pcall(ns.Forward, topic, data)       -- the agent's copy (Bridge.lua) never breaks the bus
+	if ok then return went end
 end
 
 -- WuxianKit:Wants(topic): whether anyone would hear the event now, so that an extension need not make (or record) one
@@ -774,7 +777,7 @@ end
 
 -- a bus event of the core's own (kit.*, app.*)
 function ns.EmitCore(topic, data)
-	Bus(topic, data)
+	return Bus(topic, data)
 end
 
 -- whether 无限工坊 is linked now: WuxianKit took a WoWBridge handle (ns.bound, Bridge.lua) and WoWBridge's own
