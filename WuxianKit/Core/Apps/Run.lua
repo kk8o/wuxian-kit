@@ -312,10 +312,16 @@ local function Reconcile(app, light)
 		return
 	end
 	Carried(app, s, now)
-	-- (after a login WoWBridge hears from 无限工坊 a few seconds later: its run kept from the last session waits for that)
-	if Lapsed(s, now) and not (Driven(app) and ns.Listening and now - loginAt < GRACE) then
-		Stop(app, "left", atLogin and Driven(app))           -- (a program's run kept from the last session: no line)
-		return
+	-- (after a login WoWBridge hears from 无限工坊 a few seconds later: its run kept from the last session waits for that;
+	-- one that lapsed before the login stops without a line, at the login or once that wait is over)
+	if Lapsed(s, now) then
+		if atLogin and Driven(app) then app.lapsedAtLogin = s end
+		if not (Driven(app) and ns.Listening and now - loginAt < GRACE) then
+			Stop(app, "left", app.lapsedAtLogin == s)
+			return
+		end
+	elseif app.lapsedAtLogin then
+		app.lapsedAtLogin = nil                            -- (heard from since: its lease runs as ever)
 	end
 	local verdict, why, check = Verdict(app, light and not app.waiting)
 	if verdict == "stop" and check and now - loginAt < GRACE then verdict = "wait" end

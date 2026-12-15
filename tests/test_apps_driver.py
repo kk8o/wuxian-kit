@@ -164,6 +164,30 @@ class Driver(Base):
         self.assertEqual(self.status(s2, "cc")["why"], "left")
         self.assertEqual([line for line in s2.lines if "Data" in line], [])
 
+    def test_its_lease_at_a_login_with_listening(self):
+        """WoWBridge 0.10.3 (Listening): a run kept from the last session that lapsed meanwhile waits half a minute for
+        无限工坊 after the login; it does not come: the run stops, why left, still without a line. One 无限工坊 heard
+        from in that half minute goes on, and its lease running out later is told as ever"""
+        s = self.start()
+        self.agent(s, "kit.app.declare", LEASED)
+        self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        s2 = s.reload(t0=s.now() + 600)                                   # back ten minutes later: lapsed meanwhile
+        s2.lua.execute(b"local ns = ... ns.Listening = function() return false end", s2.ns)
+        self.start(s2)
+        self.assertEqual(self.app_events(s2, "cc"), [])                   # it waits for 无限工坊
+        s2.run(31)
+        self.assertEqual(self.app_events(s2, "cc"), [{"app": "cc", "on": False, "why": "left"}])
+        self.assertEqual([line for line in s2.lines if "Data" in line], [])
+        self.agent(s2, "kit.app.open", "{ app = 'cc' }")
+        s3 = s2.reload(t0=s2.now() + 600)
+        s3.lua.execute(b"local ns = ... ns.Listening = function() return false end", s3.ns)
+        self.start(s3)
+        s3.run(5)
+        self.agent(s3, "kit.app.status", "{ app = 'cc' }")               # 无限工坊 is back: heard from
+        s3.run(70)
+        self.assertEqual(self.app_events(s3, "cc"), [{"app": "cc", "on": False, "why": "left"}])
+        self.assertEqual([line for line in s3.lines if "Data" in line],
+                         ["|cffd8a85a[WuxianKit]|r Data: its local program does not answer, stopped"])
 
     def test_kept_alive_while_the_app_listens(self):
         """WoWBridge 0.10.3 says the App reads app.cc (its handle's Listening): the run is heard from without a
