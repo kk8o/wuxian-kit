@@ -2,7 +2,8 @@
 restore fails is told (the proposal's error and left, the player's line) and kept in the history,
 where it can be undone later; a step that cannot be put back (a message sent) is kept there too; a failure in combat
 (a step that did not show in time, an extension turned off meanwhile) puts back after combat, never in it, the proposal
-saying so meanwhile; at logout what still waits for it is kept in the history."""
+saying so meanwhile; at logout what still waits for it (put back after combat, paused or cancelled half way in
+combat, a step waiting to show) is kept in the history."""
 import unittest
 from unittest import mock
 
@@ -160,6 +161,48 @@ class RollBack(unittest.TestCase):
         s.fire("PLAYER_LOGOUT")
         h = self.history(s)
         self.assertEqual((h[0]["id"], [x["cap"] for x in h[0]["steps"]], h[0]["undoable"]), (pid, ["rb.a", "rb.slow"], True))
+
+    def paused(self, s):
+        """slow ran and showed in combat; a must wait for the end of it: paused half way (queued, resume)"""
+        pid = self.propose(s, "slow", "a")
+        s.ns[b"Act"](b"run", pid)
+        s.g("__combat")(True)
+        s.lua.execute(b"__shows = true")
+        s.run(0.6)
+        self.assertEqual((self.proposal(s, pid)["state"], s.g("__a")), ("queued", None))
+        return pid
+
+    def test_logout_while_paused_half_way(self):
+        """paused half way by combat, the player logs out before it ends: what ran is kept in the history (undoable)"""
+        s = self.start()
+        pid = self.paused(s)
+        s.fire("PLAYER_LOGOUT")
+        h = self.history(s)
+        self.assertEqual([(e["id"], [x["cap"] for x in e["steps"]], e["undoable"]) for e in h], [(pid, ["rb.slow"], True)])
+        self.assertEqual(s.errors(), [])
+
+    def test_logout_while_cancelled_in_combat(self):
+        """cancelled while paused in combat (put back when it ends), then logout before that: kept in the history"""
+        s = self.start()
+        pid = self.paused(s)
+        s.g("SlashCmdList")[b"WUXIANKIT"](f"no {pid}".encode())
+        self.assertIsNone(s.g("__back"))
+        s.fire("PLAYER_LOGOUT")
+        h = self.history(s)
+        self.assertEqual([(e["id"], [x["cap"] for x in e["steps"]], e["undoable"]) for e in h], [(pid, ["rb.slow"], True)])
+        self.assertEqual(s.errors(), [])
+
+    def test_logout_while_a_step_waits_to_show(self):
+        """logout while a step waits to show in the game: what ran, that step too, is kept in the history"""
+        s = self.start()
+        pid = self.propose(s, "a", "slow")
+        s.ns[b"Act"](b"run", pid)
+        self.assertEqual(self.proposal(s, pid)["state"], "running")
+        s.fire("PLAYER_LOGOUT")
+        h = self.history(s)
+        self.assertEqual([(e["id"], [x["cap"] for x in e["steps"]], e["undoable"]) for e in h],
+                         [(pid, ["rb.a", "rb.slow"], True)])
+        self.assertEqual(s.errors(), [])
 
 
 if __name__ == "__main__":

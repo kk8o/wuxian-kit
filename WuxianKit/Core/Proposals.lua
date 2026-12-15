@@ -873,16 +873,28 @@ ns.When("load", function(db)
 	end
 end)
 
--- at logout the grants that count go to the saved variables, over whatever else wrote there meanwhile; the saved table
--- is put back too, in case something replaced it
+-- at logout what ran and is still in the game with nobody left to put it back or go on is kept in the history (undoable
+-- later where it has a snapshot): a failed one waiting for the end of combat to be put back, one paused half way in
+-- combat or cancelled then (put back when it ends), one waiting for a step to show in the game. The grants that count go
+-- to the saved variables, over whatever else wrote there meanwhile; the saved table is put back too, in case something
+-- replaced it
 ns.When("logout", function(db)
 	if not db then return end
-	for _, p in ipairs(putLater) do                   -- not put back yet (combat did not end): kept in the history
+	local kept = {}
+	local function Keep(p)
+		if kept[p] or #(p.done or {}) == 0 then return end
+		kept[p] = true
 		local steps = {}
-		for _, d in ipairs(p.done or {}) do steps[#steps + 1] = d end
+		for _, d in ipairs(p.done) do steps[#steps + 1] = d end
 		Remember(p, steps)
 	end
-	putLater = {}
+	for _, p in ipairs(putLater) do Keep(p) end
+	for _, id in ipairs(waiting) do
+		local p = proposals[id]
+		if p and (p.stopping or p.resume) then Keep(p) end
+	end
+	for _, w in ipairs(settling) do Keep(w.p) end
+	putLater, settling = {}, {}
 	local copy = {}
 	for k, b in pairs(grants) do copy[k] = type(b) == "table" and { per = b.per, most = b.most } or true end
 	db.grants = copy
