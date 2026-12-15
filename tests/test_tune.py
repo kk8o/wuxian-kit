@@ -297,7 +297,7 @@ class Tune(unittest.TestCase):
 
     def test_a_loadout_the_game_does_not_commit(self):
         """the step waits for the game's commit (TRAIT_CONFIG_UPDATED), not for the one in use alone: a commit that
-        fails (CONFIG_COMMIT_FAILED) fails the step and leaves the one before in use; loading the one in use again
+        fails (CONFIG_COMMIT_FAILED) fails the step at once and leaves the one before in use; loading the one in use again
         waits for its commit too"""
         s = self.start()
         s.lua.execute(b"__talents.fail = true")
@@ -305,7 +305,7 @@ class Tune(unittest.TestCase):
         self.run_it(s)
         s.run(0.3)
         self.assertFalse(self.done(s, p["id"]))
-        s.run(11)
+        s.run(1.5)                                      # at once, not after the 10 s settleTime
         failed = self.proposals(s, "failed")
         self.assertEqual(failed[-1]["id"], p["id"])
         self.assertIn("the game did not change the talents to Dungeons", failed[-1]["error"])

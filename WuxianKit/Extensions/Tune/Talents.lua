@@ -121,15 +121,16 @@ local talent = tune:Setting("talent", { title = L"TALENT", scope = "talents", se
 	label = function() return L.IN_USE end })
 
 -- the step waits for the commit, not for the one in use alone (it is that one already when the loadout in use is loaded
--- again); a commit that failed fails it
+-- again); a commit that failed fails it at once (Proposals asks failed before settled)
 local settled = talent.spec.settled
 talent.spec.settled = function(self, a, result)
-	if loading then return false, "the game is still loading the loadout" end
-	if failed then
-		local info = C_Traits.GetConfigInfo(failed)
-		error(("the game did not change the talents to %s"):format(info and info.name or tostring(failed)), 0)
-	end
+	if loading or failed then return false, "the game is still loading the loadout" end
 	return settled(self, a, result)
+end
+talent.spec.failed = function()
+	if not failed then return nil end
+	local info = C_Traits.GetConfigInfo(failed)
+	return ("the game did not change the talents to %s"):format(info and info.name or tostring(failed))
 end
 
 tune:See("talent.list", { title = L"LIST",
