@@ -372,6 +372,43 @@ class FeedMachines(unittest.TestCase):
         self.assertEqual(self.sm(s, "deal")["end"], {"reason": "cancelled", "detail": "closed"})
         self.assertEqual(self.state(s, "MerchantFrame"), {"buyback": 1})
 
+    def test_two_quick_sales(self):
+        """the second sale clicked before the first's answer: the first stopped (preempted); the first's answer on the
+        tab does not end the second (nor give it the first's price): its own bag slot does, its price from its own
+        line; a red line for it after the first's answer still fails it"""
+        s = self.start("MerchantFrame")
+        self.do(s, "C_Container.UseContainerItem(0, 2)")                       # A: 12 linen
+        self.do(s, "C_Container.UseContainerItem(0, 3)")                       # B: 8 linen, before A's answer
+        s.run(0.05)
+        self.assertEqual((self.sm(s, "deal")["run"], self.sm(s, "deal")["state"]), (2, "selling"))
+        self.do(s, "__bags[0].items[2] = nil __back[1] = { 2589, 12, 156 }")    # A's answer
+        s.fire("MERCHANT_UPDATE")
+        sm = self.sm(s, "deal")
+        self.assertEqual((sm["run"], sm["phase"], sm["pub"]["price"]), (2, "running", 104))
+        self.get(s, "WuxianKit:Call('guide.state', {})")                         # (a read looks too: still selling)
+        self.assertEqual(self.sm(s, "deal")["phase"], "running")
+        self.do(s, "__bags[0].items[3] = nil __back[2] = { 2589, 8, 110 }")     # B's answer
+        s.fire("MERCHANT_UPDATE")
+        sm = self.sm(s, "deal")
+        self.assertEqual((sm["run"], sm["end"], sm["pub"]["price"]), (2, {"reason": "done"}, 110))
+        # again, B refused: its red line after A's answer fails it
+        self.do(s, "__bags[0].items[2] = { itemID = 2589, stackCount = 12 } "
+                   "__bags[0].items[3] = { itemID = 2589, stackCount = 8 }")
+        self.do(s, "C_Container.UseContainerItem(0, 2) C_Container.UseContainerItem(0, 3)")
+        s.run(0.05)
+        self.do(s, "__bags[0].items[2] = nil __back[3] = { 2589, 12, 156 }")
+        s.fire("MERCHANT_UPDATE")
+        self.assertEqual(self.sm(s, "deal")["phase"], "running")
+        s.fire("UI_ERROR_MESSAGE", 51, "That item can't be sold.")
+        sm = self.sm(s, "deal")
+        self.assertEqual((sm["run"], sm["end"]), (4, {"reason": "refused", "detail": "That item can't be sold."}))
+        # a sale after one that was done by then is as ever: the tab's move ends it
+        self.do(s, "__bags[0].items[2] = { itemID = 2589, stackCount = 12 } C_Container.UseContainerItem(0, 2)")
+        s.run(0.05)
+        self.do(s, "__back[4] = { 2589, 12, 156 }")
+        s.fire("MERCHANT_UPDATE")
+        self.assertEqual((self.sm(s, "deal")["run"], self.sm(s, "deal")["end"]), (5, {"reason": "done"}))
+
     # ------------------------------------------------------------------------------------------------ hot reload
 
     def hot(self, s, name):
