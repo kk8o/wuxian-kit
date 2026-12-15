@@ -36,8 +36,8 @@ bindings, macros, Edit Mode layouts, talent loadouts, equipment sets, bag sortin
   such keys and macros out (a warning says which); applying the player's own profile leaves them out (`left_out`: how
   many); an imported profile with one is refused.
 - Macros, layouts, talent loadouts, new equipment sets, the action bars shown and the window's size take a moment to
-  apply. The proposal waits for the game (talent loadouts up to 10 s, the others 5 s) and fails if the change does not
-  stay. A loadout name two loadouts share is refused: ask the player to rename one. Setting the loadout in use loads it
+  apply. The proposal waits for the game (talent loadouts up to 10 s, until the game commits the talents; the others
+  5 s) and fails if the change does not stay. A loadout name two loadouts share is refused: ask the player to rename one. Setting the loadout in use loads it
   again (its unsaved edits go).
 - Profiles: `wk_tune_profile_capture` keeps the current values of the settings, options, keys, macros and layout you
   name; `wk_tune_profile_apply` turns a profile into one proposal; `wk_tune_profile_export` and

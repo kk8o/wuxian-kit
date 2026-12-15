@@ -1,7 +1,8 @@
 -- 调校 · 天赋配置 (Tune: talent loadouts). tune.talent.list: the current specialization's saved loadouts and the one in
 -- use; tune.talent.get / tune.talent.set: a Setting, the loadout in use by its name (the client loads it a moment later,
--- out of combat, and the step waits for it; as the talent window does, the loadout loaded is then made the one in use);
--- a name two loadouts share is refused. Undo loads the one before by its id, and fails when it is gone.
+-- out of combat, and the step waits for it: as the talent window does, the loadout is made the one in use once the game
+-- has committed it, TRAIT_CONFIG_UPDATED; a commit that fails, CONFIG_COMMIT_FAILED, leaves the one before in use and
+-- fails the step); a name two loadouts share is refused. Undo loads the one before by its id, and fails when it is gone.
 -- tune.talent.export: a loadout's share string.
 local Kit = WuxianKit
 
@@ -52,12 +53,43 @@ local function InUse()
 	return info and info.name or nil
 end
 
--- loads loadout `id` and makes it the one in use, as the talent window does after LoadConfig
+-- the load under way: { id, spec } from LoadConfig's LoadInProgress until the game commits it; failed: the id of the
+-- one whose commit failed last (until the next load)
+local loading, failed
+
+local function Select(spec, id)
+	local update = C_ClassTalents.UpdateLastSelectedSavedConfigID
+	if spec and update then update(spec, id) end
+end
+
+-- loads loadout `id`; it is made the one in use as the talent window does: at once when nothing is to change, else
+-- once the game has committed it (below)
 local function LoadID(id)
 	local result, why = C_ClassTalents.LoadConfig(id, true)
 	if result == Enum.LoadConfigResult.Error then error(why or "the game would not load it", 0) end
-	if C_ClassTalents.UpdateLastSelectedSavedConfigID then C_ClassTalents.UpdateLastSelectedSavedConfigID(Spec(), id) end
+	loading, failed = nil, nil
+	if result == Enum.LoadConfigResult.LoadInProgress then
+		loading = { id = id, spec = Spec() }
+	else
+		Select(Spec(), id)
+	end
 end
+
+-- the commit's answer, for the active config (the talents in force)
+local function Active(configID)
+	local get = C_ClassTalents.GetActiveConfigID
+	return not get or configID == nil or configID == get()
+end
+tune:On("TRAIT_CONFIG_UPDATED", function(_, _, configID)
+	if not loading or not Active(configID) then return end
+	local l = loading
+	loading = nil
+	Select(l.spec, l.id)
+end)
+tune:On("CONFIG_COMMIT_FAILED", function(_, _, configID)
+	if not loading or not Active(configID) then return end
+	failed, loading = loading.id, nil
+end)
 
 local function Load(name)
 	local l, why = Named(name)
@@ -65,7 +97,7 @@ local function Load(name)
 	LoadID(l.id)
 end
 
-tune:Setting("talent", { title = L"TALENT", scope = "talents", settle = true, settleTime = 10,
+local talent = tune:Setting("talent", { title = L"TALENT", scope = "talents", settle = true, settleTime = 10,
 	doc = "the talent loadout in use, by its name (tune.talent.list: the current specialization's saved loadouts)",
 	change = "the client loads it a moment later, out of combat; the loadout in use loads again too (its unsaved edits go)",
 	key = {}, value = "string", always = true,
@@ -87,6 +119,18 @@ tune:Setting("talent", { title = L"TALENT", scope = "talents", settle = true, se
 		if v then error(("the loadout %s is gone"):format(v), 0) end
 	end,
 	label = function() return L.IN_USE end })
+
+-- the step waits for the commit, not for the one in use alone (it is that one already when the loadout in use is loaded
+-- again); a commit that failed fails it
+local settled = talent.spec.settled
+talent.spec.settled = function(self, a, result)
+	if loading then return false, "the game is still loading the loadout" end
+	if failed then
+		local info = C_Traits.GetConfigInfo(failed)
+		error(("the game did not change the talents to %s"):format(info and info.name or tostring(failed)), 0)
+	end
+	return settled(self, a, result)
+end
 
 tune:See("talent.list", { title = L"LIST",
 	doc = "the current specialization's saved talent loadouts: name, id, inUse",

@@ -1382,3 +1382,24 @@ def py(v):
 __all__ = ["BASE", "KIT", "ROUTE", "RXP", "RXP_INSTALLED", "STATE_AUDIT", "addon_dir", "Session", "toc", "install", "run_files", "texts", "click", "type_into", "py", "lupa", "KIT_DIR",
            "FIXTURES",
            "shutil", "tempfile"]
+
+# the talent loadouts' commit, as the client answers it: LoadConfig's LoadInProgress is followed a moment later by
+# TRAIT_CONFIG_UPDATED of the active config, or CONFIG_COMMIT_FAILED while __talents.fail is set (the one in use stays);
+# which loadout is in use is the talent window's to set (UpdateLastSelectedSavedConfigID), at once
+KIT += r"""
+do
+	local load = C_ClassTalents.LoadConfig
+	__talents.active = 1
+	C_ClassTalents.GetActiveConfigID = function() return __talents.active end
+	C_ClassTalents.LoadConfig = function(id, autoApply)
+		local result, why = load(id, autoApply)
+		if result == Enum.LoadConfigResult.LoadInProgress then
+			C_Timer.After(0.5, function()
+				__fire(__talents.fail and "CONFIG_COMMIT_FAILED" or "TRAIT_CONFIG_UPDATED", __talents.active)
+			end)
+		end
+		return result, why
+	end
+	C_ClassTalents.UpdateLastSelectedSavedConfigID = function(spec, id) __talents.selected = id end
+end
+"""
