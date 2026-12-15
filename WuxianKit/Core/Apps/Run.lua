@@ -198,6 +198,9 @@ local function Stop(app, why, quiet, detail)
 	A.Flush(app, s)                                       -- (the items of this frame: before its end)
 	c.run = nil
 	c.last = { why = why }
+	-- the player's stop of one its program drives: held by its id (A.Holding) till they start it (ns.AppStart). A
+	-- temporary one goes with its run (its card too): nothing is held of it
+	if why == "player" and Driven(app) and not app.temp then c.held = true end
 	Unsubscribe(app)
 	app.waiting, app.waitFrom = nil, nil
 	if not quiet and not app.decl.hidden then

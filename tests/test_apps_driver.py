@@ -343,6 +343,40 @@ class Card(Base):
         s.lua.execute(b"WuxianKit:AppControl('cc', 'stop')")              # /wk cc stop is the player's too
         self.assertEqual(self.agent(s, "kit.app.open", "{ app = 'cc' }")["blocked"], "player")
 
+    def test_the_players_stop_holds_through_any_declaration(self):
+        """the player's stop is held by the app's id: kit.app.open with temp under it (its kept declaration stays), a
+        kept declaration without driver local, kit.app.forget, a reload: none starts it; its card's 开始 alone does"""
+        s = self.start()
+        self.agent(s, "kit.app.declare", LEASED)
+        self.roster(s)
+        self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        click(button(self.panel(s, "cc"), "Stop"))
+        told = len(self.app_events(s, "cc"))
+        temp = "{ app = 'cc', temp = { title = 'Data', hear = { 'bus:demo.*' } } }"
+        st = self.agent(s, "kit.app.open", temp)
+        self.assertEqual((st["on"], st["blocked"]), (False, "player"))
+        self.assertEqual(self.agent(s, "kit.app.describe", "{ app = 'cc' }")["decl"]["driver"], "local")
+        self.agent(s, "kit.app.declare", f"{{ app = 'cc', title = 'Data', {LOCAL} }}")   # kept, an agent's
+        st = self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        self.assertEqual((st["on"], st["blocked"]), (False, "player"))
+        self.agent(s, "kit.app.forget", "{ app = 'cc' }")
+        for _ in range(2):
+            st = self.agent(s, "kit.app.open", temp)
+            self.assertEqual((st["on"], st["blocked"]), (False, "player"))
+        self.assertEqual(self.app_events(s, "cc")[told:], [])
+        s = self.start(s.reload())
+        st = self.agent(s, "kit.app.open", temp)
+        self.assertEqual((st["on"], st["blocked"]), (False, "player"))
+        self.agent(s, "kit.app.declare", LEASED)
+        self.roster(s)
+        self.assertEqual(self.agent(s, "kit.app.open", "{ app = 'cc' }")["blocked"], "player")
+        click(button(self.panel(s, "cc"), "Start"))                       # the player's own
+        self.assertEqual(self.app_events(s, "cc"), [{"app": "cc", "on": True}])
+        self.agent(s, "kit.app.stop", "{ app = 'cc' }")                   # (an agent's stop: not held)
+        st = self.agent(s, "kit.app.open", temp)
+        self.assertIs(st["on"], True)
+        self.assertNotIn("blocked", st)
+
     def test_only_one_a_program_drives(self):
         s = self.start()
         self.roster(s)

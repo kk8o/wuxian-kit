@@ -165,9 +165,12 @@ local function Touch(app, opts)
 end
 
 -- whether the player stopped app id, one its local extension's program drives, last (its card's 停止, /wk <app> stop):
--- it stays stopped, through reloads and logins, until they start it again (the card's 开始: ns.AppStart)
+-- it stays stopped, through reloads and logins, until they start it again (the card's 开始: ns.AppStart); held by the
+-- id (A.Holding), whatever declares it since. (A stop saved before the hold was kept by id: its last why)
 local function Held(app)
-	if not Driven(app) or Run(app) then return false end
+	if Run(app) then return false end
+	if A.Holding(app.id) then return true end
+	if not Driven(app) then return false end
 	local c = A.Char(app)
 	local last = c and c.last
 	return type(last) == "table" and last.why == "player"
@@ -241,6 +244,8 @@ function ns.AppStart(id)
 	if not ns.AppStartable(id) then return false end
 	local app = apps[id]
 	if not ns.Try(Start, app, nil, app.decl.lease, false) then return false end
+	local c = A.Char(app)
+	if c then c.held = nil end
 	return Run(app) ~= nil
 end
 
@@ -313,6 +318,11 @@ local function Open(_, a, opts)
 	if app then
 		Reconcile(app)            -- (a run whose time is over ends here: a temporary app goes with it, and is new below)
 		app = apps[a.app]
+	end
+	if (app and Held(app)) or (not app and A.Holding(a.app)) then   -- (before temp: no declaration ends the stop)
+		local out = app and Status(app) or { app = a.app, on = false, why = "player" }
+		out.blocked = "player"
+		return out
 	end
 	if a.temp ~= nil then
 		app = Declare(a.app, a.temp, true)

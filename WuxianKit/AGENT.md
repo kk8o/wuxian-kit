@@ -273,7 +273,7 @@ The declaration's fields:
   runs (本机端运行中, 本机端未运行) and shows the newest report the program gave (`wk_kit_app_report` is
   无限工坊's to call, not yours). Do not open, stop or wait for it yourself. One the player stopped (`why` `player`)
   stays stopped, through reloads and logins, until they click 开始 (Start) on its card: `wk_kit_app_open` answers
-  `on` false and `blocked` `"player"`. Without `local`, `driver` other than `"agent"` (the default) is an error.
+  `on` false and `blocked` `"player"`, whatever declares that id since (with `temp` too). Without `local`, `driver` other than `"agent"` (the default) is an error.
 
 When it cannot start, `wk_kit_app_open` does not fail; it answers the status:
 

@@ -850,6 +850,16 @@ local function Char(app)
 	return c
 end
 
+-- whether the player's stop holds app id for this character (Run.lua's Stop marks it, ns.AppStart ends it): kept in
+-- its id's record in storage, so that no declaration of that id (temporary or kept, driven or not) nor
+-- kit.app.forget ends it. Read without making a record
+local function Holding(id)
+	local store, me = Store(), Me()
+	local rec = store and me ~= nil and store[id]
+	local c = type(rec) == "table" and type(rec.chars) == "table" and rec.chars[me]
+	return type(c) == "table" and c.held == true
+end
+
 -- its run of this character's, ended or not
 local function Owned(app)
 	local c = Char(app)
@@ -1072,7 +1082,7 @@ A.Copy, A.Plain, A.Set, A.Me, A.Fail = Copy, Plain, Set, Me, Fail
 A.Split, A.Trim = Split, Trim
 A.CheckId, A.LeaseOf, A.MinutesOf = CheckId, LeaseOf, MinutesOf
 A.apps, A.order, A.App = apps, order, App
-A.Record, A.Char, A.Owned, A.Run, A.Title = Record, Char, Owned, Run, Title
+A.Record, A.Char, A.Owned, A.Run, A.Title, A.Holding = Record, Char, Owned, Run, Title, Holding
 A.Driven, A.Over, A.Ends, A.By = Driven, Over, Ends, By
 A.Paced, A.Digesting, A.Bound = Paced, Digesting, Bound
 A.Declare = Declare
