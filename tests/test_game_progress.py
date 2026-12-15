@@ -101,8 +101,8 @@ class Progress(GameTest):
             function GetSpellInfo(id) if id == 116 then return "寒冰箭" end end
         """.encode())
         g.fire("LEARNED_SPELL_IN_SKILL_LINE", 133, 2, False)
-        g.fire("LEARNED_SPELL_IN_TAB", 116, 3, False)
-        g.fire("LEARNED_SPELL_IN_TAB", 999, 3, False)     # no name: nothing
+        g.fire("LEARNED_SPELL_IN_SKILL_LINE", 116, 3, False)   # (the name from GetSpellInfo: the older client's)
+        g.fire("LEARNED_SPELL_IN_SKILL_LINE", 999, 3, False)   # no name: nothing
         self.assertEqual([m["data"] for m in g.moments("spell.new")],
                          [{"spell": "火球术", "id": 133}, {"spell": "寒冰箭", "id": 116}])
 

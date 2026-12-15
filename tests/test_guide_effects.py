@@ -10,6 +10,7 @@ from kitmock import Session, lupa, py
 SETUP = rb"""
 local ns = ...
 NS, S, M = ns, ns.State, ns.Machines
+__events_known.EFFECT_CLOSED = true                 -- (the tests' own event: the client has it)
 T = WuxianKit.UITree
 E = T.Effects
 UIParent:SetSize(1024, 768)

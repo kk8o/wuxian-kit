@@ -155,6 +155,7 @@ class GameEvents(AppCase):
 			Region.RegisterEvent = function(f, e) if e == 'ZZ_EVENT' then __reg[#__reg + 1] = 'on' end return reg(f, e) end
 			Region.UnregisterEvent = function(f, e) if e == 'ZZ_EVENT' then __reg[#__reg + 1] = 'off' end return unreg(f, e) end
 			__got = 0
+			__events_known.ZZ_EVENT = true                    -- (the test's own event: the client has it)
 			local x = WuxianKit:Extension('zz', {})
 			x:On('ZZ_EVENT', function() __got = __got + 1 end)
 		""")
