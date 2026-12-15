@@ -1312,12 +1312,14 @@ end
 -- lines go by a hidden edit box of the client's), nor from Lua (SlashCmdList.WUXIANKIT('yes'), ChatEdit_SendText). It
 -- is taken when the line comes (the box it came from is a chat frame's, one hooked before, Enter held down, and the
 -- last change of its text was the player's typing: OnTextChanged's userInput, so a line a script put there with
--- SetText or ChatFrameUtil.OpenChat for the player's next Enter is not), and runs once that box's OnEnterPressed is
+-- SetText or ChatFrameUtil.OpenChat for the player's next Enter is not, and the line the player typed is this /wk yes:
+-- a /run typed and sent that puts /wk yes in the box and sends it is not), and runs once that box's OnEnterPressed is
 -- over (its hook, after the client's own): a line sent another way never gets there, and is refused on the next frame.
 -- The key binding (WuxianKit_Yes) runs only while its key is held down, a key the player bound in the game's key
 -- bindings (RunKeys, below).
 local typed = {}                                   -- [edit box] = true: a chat frame's, OnEnterPressed hooked
 local user = {}                                    -- [edit box] = true: the last change of its text was the player's
+local said = {}                                    -- [edit box] = the text the player last typed there
 local asked                                        -- { rest, box }: /wk yes taken, waiting for its box's Enter
 
 local function Entered(box)
@@ -1328,7 +1330,23 @@ local function Entered(box)
 	end
 end
 
-local function Changed(box, userInput) user[box] = userInput == true end
+local function Changed(box, userInput)
+	user[box] = userInput == true
+	if userInput == true then
+		local text = box.GetText and box:GetText()
+		said[box] = typeF(text) == "string" and text or nil
+	end
+end
+
+-- the line the player typed is this /wk yes (with this rest): a script run by the player's Enter on another line (/run
+-- that puts /wk yes in the box and sends it, as ChatEdit_SendText; the client tells the box's change only later) sends
+-- a line the player never typed
+local function Typed(box, rest)
+	local text = said[box]
+	if typeF(text) ~= "string" then return false end
+	local cmd, word, more = text:match("^%s*(/%S+)%s+(%S+)%s*(.-)%s*$")
+	return cmd ~= nil and cmd:lower() == "/wk" and word:lower() == "yes" and more == rest
+end
 
 -- the chat frames' edit boxes hooked (the client makes one for each chat tab and whisper window)
 local function HookBoxes()
@@ -1353,7 +1371,7 @@ function SLASH.yes(rest, box)
 		HookBoxes()
 		return ns.Say(L.BY_HAND)
 	end
-	if not user[box] then return ns.Say(L.BY_HAND) end   -- (put there by a script, for the player's Enter)
+	if not (user[box] and Typed(box, rest)) then return ns.Say(L.BY_HAND) end   -- (put there, or sent, by a script)
 	local a = { rest = rest, box = box }
 	asked = a
 	After(0, function()

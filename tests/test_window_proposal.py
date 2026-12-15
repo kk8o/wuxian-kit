@@ -370,6 +370,13 @@ class ProposalWindow(unittest.TestCase):
             s.run(0.05)
             self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("pending", "3"), code)
             self.assertIn("Not run: click Run in the proposal window, type /wk yes in the chat box", s.chat()[n:], code)
+        s.lua.execute(b"SLASH_TESTRUN1 = '/run' SlashCmdList.TESTRUN = function(msg) loadstring(msg)() end")
+        n = len(s.chat())                                    # a /run the player typed and sent, that sends /wk yes from
+        s.typed("/run ChatFrame1EditBox.text = '/wk yes' "   # the same box during that Enter (ChatEdit_SendText; the
+                "SlashCmdList.WUXIANKIT('yes', ChatFrame1EditBox)")  # client tells the box's change only later)
+        s.run(0.05)
+        self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("pending", "3"))
+        self.assertIn("Not run: click Run in the proposal window, type /wk yes in the chat box", s.chat()[n:])
         s.run(1.1)                                                                 # (nothing moved: no wait left)
         s.typed("/wk yes")                                                         # typed: it runs
         self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("done", "1"))
