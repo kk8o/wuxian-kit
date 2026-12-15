@@ -29,6 +29,9 @@ bindings, macros, Edit Mode layouts, talent loadouts, equipment sets, bag sortin
 - Turning an addon on or off, and the character models, take effect after a UI reload: when the proposal is done, ask
   the player, then call the workshop's `reload`. WuxianKit and WoWBridge (your link to the game) cannot be turned off,
   by their name in any case or by their number.
+- Running proposals stays the player's own: a key bound to WuxianKit's Run (`WUXIANKIT_YES`), to a click on a frame of
+  WuxianKit's or to a macro that runs proposals, and a macro that runs them (`/wk yes`, `WuxianKit_Yes` ...) are
+  refused, in a profile too. The player binds that key in the game's key bindings.
 - Macros, layouts, talent loadouts, new equipment sets, the action bars shown and the window's size take a moment to
   apply. The proposal waits for the game (talent loadouts up to 10 s, the others 5 s) and fails if the change does not
   stay. A loadout name two loadouts share is refused: ask the player to rename one. Setting the loadout in use loads it

@@ -163,6 +163,21 @@ class Gate(unittest.TestCase):
         for cap in ("gate.ask", "gate.answer"):                              # no questions any more
             self.assertIsNone(a.lua.eval(f"WuxianKit:Capability('{cap}')".encode()))
 
+    def test_a_remote_proposal_never_sets_up_run(self):
+        """a remote proposal to bind a key to Run, or to write a macro that runs proposals, is refused: the player's
+        click on another player's proposal must stay their own"""
+        b = self.start("Bob", "Smith")
+        self.names(b, "Wuxian Forever")
+        b.lua.execute(b"table.insert(__bindingList, { 'WUXIANKIT_YES', 'BINDING_HEADER_WUXIANKIT' })")
+        fire = b.g("__fire")
+        for n, step in enumerate(("{ 'tune.binding.set', { key = 'W', value = 'WUXIANKIT_YES' } }",
+                                  "{ 'tune.macro.set', { name = 'w', value = '/wk yes' } }")):
+            msg = self.message(b, f"{{ k = 'p', id = {20 + n}, title = 'nice keys', steps = {{ {step} }} }}")
+            fire(b"CHAT_MSG_ADDON", b"WKGATE", msg, b"WHISPER", b"Wuxian Forever")
+            self.assertEqual(self.proposals(b), [])
+            reply = py(b.lua.eval(b"WuxianKit.Comm.Deserialize(__addon_sent[#__addon_sent].text:sub(2))"))
+            self.assertEqual(reply, {"k": "r", "id": 20 + n, "state": "refused"})
+
     def test_to_oneself(self):
         """a whisper to oneself never leaves the client: it comes back at once, from the player's own whole name"""
         s = self.start()

@@ -68,6 +68,41 @@ class Tune(unittest.TestCase):
         self.assertEqual([(b["command"], b["keys"] or []) for b in found], [("TOGGLEWORLDMAP", [])])
         self.assertEqual([b["command"] for b in self.call(s, "tune.binding.find")], ["MOVEFORWARD", "ACTIONBUTTON1", "ACTIONBUTTON2"])
 
+    def test_nothing_set_up_runs_proposals(self):
+        """a key bound to Run (WUXIANKIT_YES), to a click on a frame of WuxianKit's or to a macro that runs proposals, and
+        a macro that runs them (/wk yes in any case and spacing, WuxianKit_Yes, the slash command's function, a click on
+        a frame of WuxianKit's) are refused, from any source and in a profile: only the player binds Run, in the game's
+        key bindings; the binding that declines (WUXIANKIT_NO) and /wk no are no harm"""
+        s = self.start()
+        s.lua.execute(b"table.insert(__bindingList, { 'WUXIANKIT_YES', 'BINDING_HEADER_WUXIANKIT' }) "
+                      b"table.insert(__bindingList, { 'WUXIANKIT_NO', 'BINDING_HEADER_WUXIANKIT' }) "
+                      b"table.insert(__macros.account, { name = 'go', icon = 134400, body = '/wk  YES\\n' })")
+        for value in ("WUXIANKIT_YES", "wuxiankit_yes", "CLICK WuxianKitProposal:LeftButton", "MACRO go"):
+            why = self.fails(s, f"WuxianKit:Call('tune.binding.set', {{ key = 'W', value = {value!r} }}, "
+                                "{ source = 'remote:Bob Smith' })")
+            self.assertIn("only the player binds a key that runs proposals", why)
+        self.assertEqual(self.call(s, "tune.binding.set", "{ key = 'F9', value = 'WUXIANKIT_NO' }")["state"], "pending")
+        for body in ("/wk yes", "/WK   Yes 3", "#showtooltip\n/cast Heal\n/wk\tyes", "/run WuxianKit_Yes()",
+                     "/script SlashCmdList.WUXIANKIT('yes')", "/run SlashCmdList['WUXIANKIT']('y'..'es')",
+                     "/run RunMacroText('/wk yes')", "/click WuxianKitProposal", "/wuxiankit yes"):
+            s.g("_G")[b"__body"] = body.encode()
+            why = self.fails(s, "WuxianKit:Call('tune.macro.set', { name = 'm', value = __body })")
+            self.assertIn("only the player writes a macro that runs proposals", why)
+        for body in ("/wk no", "/wk", "/cast Flash Heal"):
+            self.assertEqual(self.call(s, "tune.macro.set", f"{{ name = 'm', value = '{body}' }}")["state"], "pending")
+        kept = self.call(s, "tune.profile.save", "{ name = 'keys', steps = { { cap = 'tune.binding.set', args = { "
+                                                 "key = 'W', value = 'WUXIANKIT_YES' } }, { cap = 'tune.macro.set', "
+                                                 "args = { name = 'm', value = '/run WuxianKit_Yes()' } } } }")
+        self.assertEqual(len(kept["warnings"]), 2)
+        self.assertIn("only the player binds", self.fails(s, "WuxianKit:Call('tune.profile.apply', { name = 'keys' })"))
+        s.lua.execute(b"__text = WuxianKit:Call('tune.profile.export', { name = 'keys' }).text")
+        self.assertEqual(len(self.call(s, "tune.profile.import", "{ text = __text, name = 'shared' }")["warnings"]), 2)
+        self.assertIn("only the player binds", self.fails(s, "WuxianKit:Call('tune.profile.apply', { name = 'shared' })"))
+        s.lua.execute(b"__bindings.W = 'WUXIANKIT_YES'")                    # the player's own, kept in a profile
+        self.assertEqual(len(self.call(s, "tune.profile.capture", "{ name = 'mine', keys = { 'W' }, macros = { 'go' } }")
+                             ["warnings"]), 2)
+        self.assertEqual(py(s.g("__bindings"))["W"], "WUXIANKIT_YES")
+
     def test_macros_wait_for_the_client(self):
         s = self.start()
         p = self.call(s, "tune.macro.set", "{ name = 'Heal', value = '#showtooltip\\n/cast Flash Heal' }")

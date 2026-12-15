@@ -2,7 +2,10 @@
 -- the key), saved to the binding set in use (the account's or the character's); tune.binding.find: the binding commands
 -- and their keys. A key as the client writes it (CTRL-SHIFT-F, 1, NUMPAD5, BUTTON4, MOUSEWHEELUP), its modifiers in any
 -- order and case; a command is a binding's name (ACTIONBUTTON1, TOGGLEWORLDMAP: tune.binding.find lists them) or SPELL
--- <name>, ITEM <name>, MACRO <name>, CLICK <frame>:<button>. Like every Do it waits for the end of combat.
+-- <name>, ITEM <name>, MACRO <name>, CLICK <frame>:<button>. Like every Do it waits for the end of combat. A key that
+-- runs proposals (WUXIANKIT_YES, a click on a frame of WuxianKit's, a macro that runs them: ns.RunsProposals) is the
+-- player's own to bind, in the game's key bindings: no proposal binds one, whoever made it.
+local _, ns = ...
 local Kit = WuxianKit
 
 local L = Kit:Words {
@@ -14,6 +17,8 @@ local tune = Kit:Extension("tune")
 tune:Scope("bindings", L"SCOPE")
 
 local MODIFIERS = { ALT = 1, CTRL = 2, SHIFT = 3, META = 4 }     -- in the order the client writes them
+local RUN = "WUXIANKIT_YES"                                       -- Bindings.xml: Run, as /wk yes
+local RUNS = "only the player binds a key that runs proposals (in the game's key bindings)"
 local PREFIXES = { SPELL = true, ITEM = true, MACRO = true, CLICK = true }
 
 -- "shift-ctrl-f" -> "CTRL-SHIFT-F", or nil and why
@@ -63,7 +68,8 @@ tune:Setting("binding", { title = L"BINDING", scope = "bindings",
 	doc = "what a key does: key as the client writes it (CTRL-SHIFT-F, 1, NUMPAD5, BUTTON4, MOUSEWHEELUP; modifiers in any "
 		.. "order)",
 	change = "value: a command: a binding's name (ACTIONBUTTON1, TOGGLEWORLDMAP; tune.binding.find lists them), SPELL "
-		.. "<name>, ITEM <name>, MACRO <name> or CLICK <frame>:<button>; no value unbinds the key",
+		.. "<name>, ITEM <name>, MACRO <name> or CLICK <frame>:<button>; no value unbinds the key; a key that runs "
+		.. "proposals (WUXIANKIT_YES, a macro with /wk yes) is the player's to bind",
 	key = { key = "string" }, value = "string?",
 	check = function(_, k)
 		local _, why = KeyName(k.key)
@@ -72,9 +78,15 @@ tune:Setting("binding", { title = L"BINDING", scope = "bindings",
 	validate = function(_, _, v)
 		if v == nil then return nil end
 		if v:find("[|\r\n]") then return "a command has no | and no line break" end
+		if v == RUN then return RUNS end
 		local prefix, rest = v:match("^(%u+) (.+)$")
 		if prefix and PREFIXES[prefix] then
-			if prefix == "MACRO" and GetMacroIndexByName(rest) == 0 then return ("no macro %s"):format(rest) end
+			if prefix == "MACRO" then
+				local i = GetMacroIndexByName(rest)
+				if i == 0 then return ("no macro %s"):format(rest) end
+				if ns.RunsProposals(GetMacroBody(i)) then return RUNS end
+			end
+			if prefix == "CLICK" and rest:lower():find("^%s*wuxiankit") then return RUNS end
 			return nil
 		end
 		if not Commands()[v] then return ("no binding command %s (tune.binding.find lists them)"):format(v) end

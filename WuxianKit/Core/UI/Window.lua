@@ -1307,6 +1307,27 @@ end)
 
 function WuxianKit_Yes() SlashCmdList.WUXIANKIT("yes") end
 function WuxianKit_No() SlashCmdList.WUXIANKIT("no") end
+
+-- whether text a key or a macro runs (a macro's text, a key's command) runs a proposal: /wk yes (any of /wk's names, in
+-- any case), WuxianKit_Yes, /wk's function called from Lua, a click on a frame of WuxianKit's. Run stays the player's
+-- own: a key for it they bind in the game's key bindings (WUXIANKIT_YES), a macro for it they write; a proposal sets up
+-- neither (tune.binding.set and tune.macro.set refuse them), else a key pressed for something else would run the next
+-- one, another player's too. What it catches are the plain ways to write it, not every way Lua can
+function ns.RunsProposals(text)
+	if type(text) ~= "string" then return false end
+	local t = text:lower()
+	if t:find("wuxiankit_yes", 1, true) then return true end
+	if t:find("wuxiankit", 1, true) and (t:find("slashcmdlist", 1, true) or t:find("/click", 1, true)) then return true end
+	local names = { "/wk", "/wuxiankit" }
+	for i = 1, 9 do
+		local name = rawget(_G, "SLASH_WUXIANKIT" .. i)
+		if type(name) == "string" then names[#names + 1] = name:lower() end
+	end
+	for _, name in ipairs(names) do
+		if t:find(name:gsub("%p", "%%%0") .. "%s+yes") then return true end
+	end
+	return false
+end
 function WuxianKit_OnCompartment() UI.Toggle() end
 
 -- the addon compartment's tooltip: the title, and a line when an extension is outdated or too old (its gate; loaded or

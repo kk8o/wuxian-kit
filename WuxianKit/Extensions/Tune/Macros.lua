@@ -3,7 +3,10 @@
 -- tune.macro.list. The client makes and changes a macro a moment after it is asked (a placeholder first), so the step
 -- waits until the game shows it. A change of text leaves the name and the icon as they are (a question-mark macro keeps
 -- following its spell); undo puts back the text, the icon the macro keeps (not the one it shows) and whose it was. A
--- macro deleted from the action bars cannot be put back there (placing actions is protected): the preview says so.
+-- macro deleted from the action bars cannot be put back there (placing actions is protected): the preview says so. A
+-- macro that runs proposals (/wk yes, WuxianKit_Yes ...: ns.RunsProposals) is the player's own to write: no proposal
+-- writes one, whoever made it.
+local _, ns = ...
 local Kit = WuxianKit
 
 local L = Kit:Words {
@@ -65,7 +68,7 @@ end
 tune:Setting("macro", { title = L"MACRO", scope = "macros", settle = true,
 	doc = "a macro's text by its name (the account's or the character's)",
 	change = "a new one is the account's, with the question-mark icon; no text deletes it; at most 255 bytes; the client "
-		.. "makes it a moment later",
+		.. "makes it a moment later; a macro that runs proposals (/wk yes) is the player's to write",
 	key = { name = "string" }, value = "string?",
 	check = function(_, k)
 		if k.name == "" or #k.name > MAX_NAME then return ("a macro's name is 1 to %d bytes"):format(MAX_NAME) end
@@ -74,6 +77,7 @@ tune:Setting("macro", { title = L"MACRO", scope = "macros", settle = true,
 		if v == nil then return nil end
 		if Trim(v) == "" then return "the text is empty (no value deletes the macro)" end
 		if #v > MAX_BODY then return ("the text is %d bytes, more than %d"):format(#v, MAX_BODY) end
+		if ns.RunsProposals(v) then return "only the player writes a macro that runs proposals (/wk yes)" end
 		if not Find(k.name) and GetNumMacros() >= (MAX_ACCOUNT_MACROS or MAX_ACCOUNT) then
 			return "no room for another account macro"
 		end
