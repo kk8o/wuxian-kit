@@ -393,6 +393,36 @@ class FeedAH(unittest.TestCase):
         s.run(0.05)
         self.assertEqual(self.state(s)["sell"]["n"], 2)
 
+    def test_the_auction_house_closed_twice(self):
+        """walking away (12-15, in the game): AUCTION_HOUSE_CLOSED twice in one frame, the interaction's hide with it:
+        the purchase under way ends once (cancelled, closed), the window changes once; again: nothing"""
+        s = self.start()
+        self.do(s, "__price = 40 local d = AuctionHouseFrame.BuyDialog d.BuyNowButton:SetEnabled(false) d:Show() "
+                   "d.BuyNowButton:SetEnabled(true)")
+        s.run(0.05)
+        self.do(s, "AuctionHouseFrame.BuyDialog.BuyNowButton:SetEnabled(false)")
+        s.run(0.05)
+        self.assertEqual(self.status(s, "buy")["state"], "buying")
+        self.take(s)
+        hide = "PLAYER_INTERACTION_MANAGER_FRAME_HIDE"
+        events = [("AUCTION_HOUSE_CLOSED",), ("AUCTION_HOUSE_CLOSED",), (hide, 21), (hide, 21), (hide, 0)]
+        items = lambda: self.get(s, "WuxianKit.UITree:Changes(0, { 'windows' }).items") or []
+        n = len(items())
+        for e in events:
+            s.fire(*e)
+        got = self.batches(self.take(s), "buy")
+        self.assertEqual([c.get("end") for _, c in got], [{"reason": "cancelled", "detail": "closed"}])
+        self.assertEqual(self.status(s, "buy")["run"], 1)
+        self.assertEqual(len(items()), n + 1)
+        self.assertEqual(items()[-1]["by"], "AUCTION_HOUSE_CLOSED")
+        s.frame()
+        n = len(items())
+        for e in events:
+            s.fire(*e)
+        s.frame()
+        recs = self.take(s)
+        self.assertEqual((self.batches(recs, "buy"), self.batches(recs, "sell"), len(items())), ([], [], n))
+
     def test_a_hot_reload(self):
         s = self.start()
         self.sell_tab(s)

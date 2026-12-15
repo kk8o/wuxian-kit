@@ -241,6 +241,46 @@ class FeedMachines(unittest.TestCase):
         self.assertNotIn("take", self.state(s, "MailFrame"))
         self.assertEqual(self.sm(s, "take")["end"], {"reason": "done"})              # (sm keeps the last run)
 
+    def changes(self, s, window):
+        items = self.get(s, "WuxianKit.UITree:Changes(0, { 'windows' }).items") or []
+        return [i for i in items if (i.get("to") or {}).get("name") == window]
+
+    def closed_twice(self, s, window, name, events):
+        """the close events as the game sends them (12-15: each twice in one frame): one end of the run under way,
+        one change of the window; then again with no run under way: nothing at all"""
+        since, n = self.seq(s), len(self.changes(s, window))
+        for e in events:
+            s.fire(*e)
+        got = self.batches(s, name, since)
+        self.assertEqual([end for _, end in self.ends(got)], [{"reason": "cancelled", "detail": "closed"}])
+        self.assertEqual(len(got), 1)
+        self.assertNotIn(name, self.state(s, window))
+        self.assertEqual(len(self.changes(s, window)), n + 1)
+        s.frame()
+        since, n = self.seq(s), len(self.changes(s, window))
+        for e in events:
+            s.fire(*e)
+        s.frame()
+        self.assertEqual((self.batches(s, name, since), len(self.changes(s, window))), ([], n))
+
+    def test_the_mailbox_closed_twice(self):
+        """walking away from the mailbox (12-15, in the game): the interaction's hide twice, then one of type 0"""
+        s = self.start("MailFrame")
+        self.do(s, "TakeInboxItem(1, 1)")
+        s.run(0.05)
+        self.assertEqual(self.sm(s, "take")["phase"], "running")
+        hide = "PLAYER_INTERACTION_MANAGER_FRAME_HIDE"
+        self.closed_twice(s, "MailFrame", "take", [(hide, 17), (hide, 17), (hide, 0), ("MAIL_CLOSED",), ("MAIL_CLOSED",)])
+
+    def test_the_merchant_closed_twice(self):
+        s = self.start("MerchantFrame")
+        self.do(s, "BuybackItem(1)")
+        s.run(0.05)
+        self.assertEqual(self.sm(s, "deal")["phase"], "running")
+        hide = "PLAYER_INTERACTION_MANAGER_FRAME_HIDE"
+        self.closed_twice(s, "MerchantFrame", "deal", [("MERCHANT_CLOSED",), ("MERCHANT_CLOSED",), (hide, 5), (hide, 5),
+                                                         (hide, 0)])
+
     # ------------------------------------------------------------------------------------------------ guide.deal
 
     def test_a_sale_and_a_buy_back(self):
