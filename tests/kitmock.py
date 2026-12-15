@@ -18,6 +18,20 @@ except ImportError:      # pragma: no cover
 REPO = Path(__file__).resolve().parents[1]
 KIT_DIR = REPO / "WuxianKit"
 FIXTURES = REPO / "tests" / "fixtures"
+_events = None
+
+
+def client_events():
+    """the game events the client knows: {name: True, or "restricted"} (tests/fixtures/client_events.txt: a name a line,
+    one only Blizzard's code may register followed by "restricted")"""
+    global _events
+    if _events is None:
+        _events = {}
+        for line in (FIXTURES / "client_events.txt").read_text(encoding="utf-8").splitlines():
+            name, _, mark = line.strip().partition(" ")
+            if name and not name.startswith("#"):
+                _events[name] = mark or True
+    return _events
 
 BASE = r"""
 local py = ...
@@ -134,8 +148,27 @@ function Region:Hide()
 end
 function Region:SetShown(v) if v then self:Show() else self:Hide() end end
 function Region:IsShown() return self.shown end
-function Region:RegisterEvent(e) self.events[e] = true end
-function Region:UnregisterEvent(e) self.events[e] = nil end
+-- the game events the client knows (py.events: tests/fixtures/client_events.txt, name -> true, or "restricted" for one
+-- only Blizzard's code may register): another raises, as the client does; a restricted one is forbidden (not
+-- registered, ADDON_ACTION_FORBIDDEN: __action_refused). A test may add one: __events_known[name] = true
+__events_known = py.events
+local function Known(e, verb)
+	local k = __events_known and __events_known[e]
+	if __events_known and k == nil then
+		error(("Frame:%sEvent(): Attempt to %s unknown event %q"):format(verb, verb:lower(), tostring(e)), 3)
+	end
+	return k
+end
+function Region:RegisterEvent(e)
+	if Known(e, "Register") == "restricted" then return __action_refused("FORBIDDEN", "RegisterEvent " .. e) end
+	self.events[e] = true
+	return true
+end
+function Region:UnregisterEvent(e)
+	Known(e, "Unregister")
+	self.events[e] = nil
+end
+C_EventUtils = { IsEventValid = function(e) return __events_known == nil or __events_known[e] ~= nil end }
 function Region:UnregisterAllEvents() self.events = {} end
 function Region:SetScript(k, fn)
 	self.scripts[k] = fn
@@ -385,6 +418,15 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) py.chat(msg) end }
 SlashCmdList = {}
 __errors = {}
 local errorHandler = function(msg) __errors[#__errors + 1] = tostring(msg) end
+-- an action the client keeps from an addon ("BLOCKED": a protected function called in combat; "FORBIDDEN": one only
+-- Blizzard's code may do): nothing is done, the client fires ADDON_ACTION_<kind> and tells the player (a line in
+-- __errors, so that a test's "no errors" sees it; __blocks lists them)
+__blocks = {}
+function __action_refused(kind, what)
+	__blocks[#__blocks + 1] = { kind = kind, what = what }
+	__errors[#__errors + 1] = ("ADDON_ACTION_%s: %s"):format(kind, what)
+	__fire("ADDON_ACTION_" .. kind, "WuxianKit", what)
+end
 function geterrorhandler() return errorHandler end
 function print(...) py.chat(table.concat({ ... }, " ")) end
 C_AddOns = {}
@@ -400,8 +442,51 @@ function __combat(on)
 	__fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
 
--- secret values: a string starting with "<secret>" counts as one
-function issecretvalue(v) return type(v) == "string" and v:sub(1, 8) == "<secret>" end
+-- what an addon may not do in combat (a protected function, as the client has it): __protected(name, fn) runs fn out of
+-- combat; in combat the call does nothing and the client refuses it (__action_refused, where the mock client has it)
+function __protected(name, fn)
+	return function(...)
+		if combat then
+			if __action_refused then __action_refused("BLOCKED", name) end
+			return
+		end
+		return fn(...)
+	end
+end
+
+-- secret values: a string starting with "<secret>" counts as one (what most tests hand in); __secret(v) makes one of v's
+-- type (a number, a boolean, a string) as the client gives it: type() says that type, and arithmetic, comparing it
+-- (<, <=, with another secret), its length, indexing it, a math.* or string.* function on it raise; joined (..) or
+-- formatted (string.format) it makes a secret string; tostring gives "<secret>". What the client also refuses and this
+-- mock cannot: == with a plain value, it tested as a boolean (if, not), it as a table key
+local rawtype, secrets = type, setmetatable({}, { __mode = "k" })
+local secretBase = newproxy(true)
+local function Secret(v)
+	local p = newproxy(secretBase)
+	secrets[p] = rawtype(v)
+	return p
+end
+__secret = Secret
+local SM = getmetatable(secretBase)
+local function Refuse(what) return function() error("attempt to " .. what .. " a secret value", 2) end end
+for _, op in ipairs({ "__add", "__sub", "__mul", "__div", "__mod", "__pow", "__unm" }) do
+	SM[op] = Refuse("perform arithmetic on")
+end
+SM.__lt, SM.__le, SM.__eq = Refuse("compare"), Refuse("compare"), Refuse("compare")
+SM.__len, SM.__index, SM.__call = Refuse("get the length of"), Refuse("index"), Refuse("call")
+SM.__concat = function() return Secret("") end
+SM.__tostring = function() return "<secret>" end
+function type(v) return secrets[v] or rawtype(v) end
+local format = string.format
+string.format = function(f, ...)
+	for i = 1, select("#", ...) do
+		if secrets[(select(i, ...))] then return Secret("") end
+	end
+	return format(f, ...)
+end
+function issecretvalue(v)
+	return secrets[v] ~= nil or rawtype(v) == "string" and v:sub(1, 8) == "<secret>"
+end
 
 -- settings
 __cvars = {
@@ -421,6 +506,10 @@ local function cv(name)
 		if k:lower() == tostring(name):lower() then return c end
 	end
 end
+-- a setting the client keeps from addons in combat (the nameplates'; c.combat = true for another)
+local function Guarded(c, name)
+	return c and (c.combat or tostring(name):lower():find("^nameplate")) and InCombatLockdown()
+end
 C_CVar = {
 	GetCVarInfo = function(name)
 		local c = cv(name)
@@ -431,6 +520,7 @@ C_CVar = {
 	SetCVar = function(name, value)
 		local c = cv(name)
 		if not c or c.secure or c.readOnly then return false end
+		if Guarded(c, name) then return __action_refused and __action_refused("BLOCKED", "SetCVar " .. name) end
 		if c.max and tonumber(value) and tonumber(value) > c.max then
 			c.value = tostring(c.max)
 		elseif not c.keep then
@@ -447,6 +537,7 @@ C_CVar = {
 	SetCVarBitfield = function(name, index, on)
 		local c = cv(name)
 		if not c or c.secure or c.readOnly then return false end
+		if Guarded(c, name) then return __action_refused and __action_refused("BLOCKED", "SetCVarBitfield " .. name) end
 		local bytes, slot, bit = { c.value:byte(2, -1) }, math.floor((index - 1) / 6) + 1, (index - 1) % 6
 		for j = #bytes + 1, slot do bytes[j] = 64 end
 		local has = math.floor((bytes[slot] - 64) / 2 ^ bit) % 2 == 1
@@ -594,6 +685,7 @@ function SetBinding(key, command)
 	return true
 end
 function SaveBindings() __bindingSaves = __bindingSaves + 1 end
+SetBinding, SaveBindings = __protected("SetBinding", SetBinding), __protected("SaveBindings", SaveBindings)
 function GetCurrentBindingSet() return 1 end
 function GetNumBindings() return #__bindingList end
 function GetBindingKey(command)
@@ -668,6 +760,8 @@ function DeleteMacro(i)
 		__fire("UPDATE_MACROS")
 	end
 end
+CreateMacro, EditMacro = __protected("CreateMacro", CreateMacro), __protected("EditMacro", EditMacro)
+DeleteMacro = __protected("DeleteMacro", DeleteMacro)
 
 -- Edit Mode: the client's presets, then the player's layouts; the layout put in use shows a moment later
 Enum.EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 }
@@ -847,7 +941,7 @@ function GetAverageItemLevel() return __player.itemLevel, __player.itemLevel end
 function GetRealmName() return "Forever" end
 function GetGuildInfo(unit) if unit == "player" then return "Wuxian Guild", "Member", 3 end end
 function IsResting() return false end
-function UnitHealth() return "<secret>" end
+function UnitHealth() return __secret(100) end
 function UnitGroupRolesAssigned(unit)
 	local m = Member(unit)
 	return m and m.role or "NONE"
@@ -1238,8 +1332,9 @@ class Session:
         self.lines, self.loaded = [], []
         self.lua = lupa.LuaRuntime(encoding=None, unpack_returned_tuples=True)
         lua = self.lua
+        events = lua.table_from({k.encode(): (v.encode() if isinstance(v, str) else v) for k, v in client_events().items()})
         py = lua.table_from({b"t0": t0, b"chat": lambda m: self.lines.append(m.decode("utf-8", "replace")),
-                             b"load_addon": self.load_addon})
+                             b"load_addon": self.load_addon, b"events": events})
         lua.execute(BASE.encode(), py)
         lua.execute(KIT.encode(), py)
         lua.globals()[b"__locale"] = locale.encode()

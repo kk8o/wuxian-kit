@@ -113,20 +113,25 @@ demo:Scope("settings", L"SCOPE")
 - 文件顶层（窗口开着时）的登记属于当前这一轮，新一轮重新登记时才替换上一轮的：
   - `ext:On(event, fn)`：本轮第一次登记 `event` 时，撤掉这个扩展更早几轮登记的 `event` 处理函数；同一轮里几个文件各登记同一事件，都保留；本轮没再登记的事件，旧的处理函数照常工作。
   - `ext:Every`：本轮第一次登记计时器时，停掉更早几轮的全部计时器（按扩展整体，不分文件）；本轮一个都没登记，旧的照常运行。所以一个扩展顶层的计时器要么都放在守卫里，要么都不放。
+  - `ext:Listen(topic, fn)`（总线）、`ext:CommListen(prefix, fn)`（插件消息）：和 `ext:On` 一样，按主题、按前缀替换更早几轮的。直接调 `WuxianKit:On`、`WuxianKit.Comm.Listen` 的不属于任何扩展，文件每跑一次多一份：扩展里用 `ext:Listen`、`ext:CommListen`，或放进 `setup`、守卫。
 - `setup` 里和运行中（窗口关着时：事件处理函数里、计时器里）的登记不属于任何一轮，不参与替换，热载也不撤。`setup` 登记的在扩展停用时清掉，再启用时 `setup` 重新登记，不会多一份。
-- `ext:Button` 按 `label`、`ext:Command` 按 `word` 替换，不同名的保留，不分窗口。`ext:Need` 说过的不变，它是扩展的运行状态。
+- `ext:Button` 按 `id`（`opts.id`）替换，没给 `id` 的按标签当前显示的文字（`L"KEY"` 每轮是新函数，看它的文字）；`ext:Command` 按 `word` 替换；不同的保留，不分窗口。`ext:Need` 说过的不变，它是扩展的运行状态。
 - 守卫写法（无限工坊模板的 `if not ns.hooked then ns.hooked = true ... end`）0.10.5 起不再需要，但仍然能用：守卫挡住了重新登记，第一轮的处理函数、计时器就留着照常工作。只有一点：守卫里和守卫外在顶层登记同一个事件时，热载后守卫外的那个替换掉守卫里的，守卫里的就没了。
 - 后面的文件用 `Kit:Extension(id)`（不带 `info`）取对象，开窗口但不开新一轮，登记算同一轮；不调它、直接拿别处存的对象登记的，算运行中的登记。热载要载整个插件；只载后面某个文件，它登记的会和上一次的并存，多一份。
 - 能力、范围、事件声明、选项、来源、状态面也不撤：同名再声明就替换（来源、状态面见第 5 节）。代码里删掉的那一项留到重载界面，免得文件跑到一半时应用和 Agent 的工具忽有忽无。
 - 钩子用 `ext:Hook`、`ext:HookScript`：只装一次，每次热载换成新的 `fn`；被钩的函数换了（热载重新定义了自家的函数）或脚本又 `SetScript` 过，就在新的上重新钩一次，旧钩子不再转。直接调 `hooksecurefunc`、`HookScript` 的，每跑一次多一层，撤不掉。
 - `setup` 不因热载再调；要判断是不是热载，看 `ext.loads`（大于 1 就是）。
+- 只有扩展所在的插件能再定义它：再带 `info` 调 `Kit:Extension` 时，比较这次的插件（`info.addon`，没给就看调用栈）和扩展所属的插件（内置扩展属于扩展框架），两边都知道又不同的报错「id 已被占用」，换一个 id。
+- 热载前生成、还在等确认（或等时刻、等脱战）的提案，执行时用重新载入的能力：参数照新能力再查一遍，种类、预览、免确认范围都与提案时一样才执行；不一样的以失败结束，`error` 写明「能力在提案后被重新载入……请重新提议」，玩家没看到的内容不会执行。
 
 ### 扩展对象的方法
 
 | 方法 | 作用 |
 |---|---|
 | `ext.db` | 自己的存储（`WuxianKitDB.ext[id]`），已填入 `defaults` |
-| `ext:On(event, fn)` | 游戏事件，启用期间才交给它 |
+| `ext:On(event, fn)` | 游戏事件，启用期间才交给它。这个客户端没有的事件（`RegisterEvent` 报错）报一次错、不注册，扩展照常启用 |
+| `ext:Listen(topic, fn)` | 总线事件（同 `WuxianKit:On` 的主题写法），启用期间才交给它；热载按主题替换（见「热载」） |
+| `ext:CommListen(prefix, fn)` | 插件消息（同 `WuxianKit.Comm.Listen`），启用期间才交给它；热载按前缀替换 |
 | `ext:Need(event, needed)` | 它对这个游戏事件的处理现在要不要（默认要）：没有处理要的事件不注册，游戏也就不调进来。聊天这类频繁的事件，没人用时这样关掉 |
 | `ext:Every(seconds, fn)` | 定时器，启用期间运行 |
 | `ext:Emit(topic, data)` | 总线事件 `<id>.<topic>`，同时交给 Agent（`kit.*`、`app.*` 是核心自己的主题，第 9 节） |
@@ -141,7 +146,7 @@ demo:Scope("settings", L"SCOPE")
 | `WuxianKit:Wants(topic)` | 此刻有没有人要这个事件：总线上有点名这个主题或它前缀的监听者（`WuxianKit:On`、听它的应用；听全部的 `"*"` 不算），或它声明的 `forward()` 说要，或 WoWBridge 的 `Listening(topic)` 为真。没人要时扩展可以不做（不记）这一条；`forward()` 里不要问自己的主题 |
 | `WuxianKit:Carries()` | WoWBridge 能不能说出谁在听（句柄有 `Listening`，0.10.3 起）。能时外送由无限工坊自己的订阅决定，扩展的租约（如界面指引的读者租约）只管留记录；更旧的 WoWBridge 说不出，这样的租约还得让 `forward()` 说要。「有没有人要」问 `WuxianKit:Wants` |
 | `ext:Command(word, fn, help)` | 斜杠命令 `/wk <word>` |
-| `ext:Status(fn)`、`ext:Button(label, fn, { on, hint, note })`、`ext:Redraw()` | 窗口里这一页的一行状态和几个按钮；`on` 给了就是开关按钮，为真时金色（临时打开的面板只用它，不再另设选项）；`hint` 悬停说明；`note` 按钮行下一行灰字（相同的只出一次）；别处（命令、面板自己的关闭键）改了开关调 `ext:Redraw()` 重画这一页 |
+| `ext:Status(fn)`、`ext:Button(label, fn, { id, on, hint, note })`、`ext:Redraw()` | 窗口里这一页的一行状态和几个按钮（`id`：区分按钮的名字，热载时同 `id` 的替换；不给就按标签显示的文字）；`on` 给了就是开关按钮，为真时金色（临时打开的面板只用它，不再另设选项）；`hint` 悬停说明；`note` 按钮行下一行灰字（相同的只出一次）；别处（命令、面板自己的关闭键）改了开关调 `ext:Redraw()` 重画这一页 |
 | `ext:Hook(target, method, fn)`、`ext:Hook(name, fn)` | 钩住函数（`hooksecurefunc` 的两种形式：表的方法，或全局函数名）：每个扩展、目标、方法只装一次，调用时转给最后一次登记的 `fn`，参数与原函数相同；扩展停用期间不调；`fn` 出错照核心的安全调用处理，不影响原函数；`fn` 为 nil 不再转（0.10.5 起） |
 | `ext:HookScript(frame, script, fn)` | 钩住框体脚本（`frame:HookScript`），规则同 `ext:Hook`（0.10.5 起） |
 | `ext.loads` | 这个扩展的文件跑过几次：第一次 1，每热载一次加 1（同一帧里不重复算）；文件顶层的 `On`、`Every` 按它分轮替换（0.10.5 起，见「热载」） |
@@ -217,6 +222,7 @@ Agent 交来、给玩家看的文字（`chat.send`、`guide.note`、`guide.tour`
 | `snapshot(self, args)` / `restore(self, snapshot)` | 执行前存快照，撤销时还原（不写 `restore` 就用快照再执行一次 `apply`） |
 | `ready(self, args)` | 返回暂时不能执行的原因，「执行」按钮暂不可用 |
 | `settled(self, args, result)` | 客户端过一会儿才生效时（建宏、换天赋、存装备方案），返回是否已生效；每 0.1 秒问一次，`settleTime` 秒（默认 5）内没生效就算失败 |
+| `failed(self, args, result)` | 等生效期间，客户端已经表明不会生效（扩展听到的失败事件，如天赋的 `CONFIG_COMMIT_FAILED`）时返回原因（文字，或 `true`）：每次先于 `settled` 问，返回了就立即以失败结束、照常回滚，不等满 `settleTime`。不给的照旧只等时限 |
 | `combat = true` | 战斗中也可以执行的更改 |
 | `reload = true` | 重载界面后才生效，预览会自动注明 |
 | `notes = false` | 不要核心自动加注（「不可撤销」「重载后生效」） |
@@ -239,7 +245,7 @@ demo:Setting("volume", {
 
 生成 `demo.volume.get`（读取）和 `demo.volume.set`（更改）。核心负责预览「旧 → 新」、执行前存旧值、执行后读回核对（游戏没有保留新值就算失败，这一步也还原旧值）、撤销还原旧值。
 
-可选字段：`key`（指明是哪一个值的参数，如 `{ name = "string" }`）、`change`（只在更改时成立的说明，只写进 `.set` 的说明：不填值的结果、长度限制、游戏过一会儿才显示）、`validate`、`foreign(self, key, value)`（别的玩家、别人分享的配置档不能设的值，见第 4 节）、`normalize`、`format`、`label`、`explain`、`info`、`same`、`check`、`settle = true`（过一会儿才生效）、`keep` / `restore`（撤销需要多存的内容）、`reload = true`。
+可选字段：`key`（指明是哪一个值的参数，如 `{ name = "string" }`）、`change`（只在更改时成立的说明，只写进 `.set` 的说明：不填值的结果、长度限制、游戏过一会儿才显示）、`validate`、`foreign(self, key, value)`（别的玩家、别人分享的配置档不能设的值，见第 4 节）、`normalize`、`format`、`label`、`explain`、`info`、`same`、`check`、`settle = true`（过一会儿才生效）、`failed(self, key, value)`（带 `settle` 时：客户端已表明不会生效时返回原因，立即失败）、`keep` / `restore`（撤销需要多存的内容）、`reload = true`。
 
 ### 来源：应用能听的条目
 
@@ -1462,7 +1468,7 @@ local p = ext:Provide("demo", {
 - **在录**：一枝只在有人要时才录（不是 passive 的订阅、租约、进行中的等待与监视）。没人要时值照样更新，但不出记录、不通知；这样的一段变化占一个没有条目的序号，读者跨过它时算进 `lost`。
 - **写入立即生效，通知排队**：`Set` 一返回，`Get` 读到的就是新值，记录也已入列；通知按序号依次送，正在送时来的新写入排在后面。所以订阅者收到一条记录时树可能已经走到后面，要当时的值看 `rec.to`。回调各自保护，出错照报，不影响别人。
 - **一批是一次变化**：`Patch` 的几条记录连着送，回调的第三个参数 `more` 为真表示同一批后面还有（可能是送给别人的）。跨几格的判断等 `more` 为假再做，否则会看到「前几格新值、后几格旧值」这种从没存在过的组合。等待、监视、机器的 `when` 已经这样做。
-- **穿出保护调用的错误**（战斗中的 `script ran too long`）不会让通知停摆：送达的闩锁照样释放，没送完的下一帧接着送，错误照原样抛给写入的人。计时驱动和机器的信箱同样处理。同样不留闩锁的还有：一批记录到最后一条时的判断（`S.Batched` 先换一张新表再判，没判到的放掉这一批留着的记录，下一条记录照常判）、机器的结束（`ending` 照样复位，之后的 `cancel` 能结束它）、机器的开始（被截断的开始事件不会让机器一直「正在开始」：已成为当前 run 的以 `failed` / `error` 结束，`detail` 写明 `its start was cut`，还没成为的按没开始过算，同样以 `error` 告诉等它的人，日志记一行 `cut`；下一次照常开始）、界面指引效果帮手的 `fx.inside` / `fx.next` / `fx.projecting`、扩展启用与停用时的状态枝（`ns.StateLive` 出错照报，`teardown` 照跑、`kit.extension` 照发）。
+- **穿出保护调用的错误**（战斗中的 `script ran too long`）不会让通知停摆：送达的闩锁照样释放，没送完的下一帧接着送，错误照原样抛给写入的人。计时驱动和机器的信箱同样处理。同样不留闩锁的还有：一批记录到最后一条时的判断（`S.Batched` 先换一张新表再判，没判到的放掉这一批留着的记录，下一条记录照常判）、机器的结束（`ending` 照样复位，之后的 `cancel` 能结束它）、机器的开始（被截断的开始事件不会让机器一直「正在开始」：已成为当前 run 的以 `failed` / `error` 结束，`detail` 写明 `its start was cut`，还没成为的按没开始过算，同样以 `error` 告诉等它的人，日志记一行 `cut`；下一次照常开始）、界面指引效果帮手的 `fx.inside` / `fx.next` / `fx.projecting`、扩展启用与停用时的状态枝（`ns.StateLive` 出错照报，`teardown` 照跑、`kit.extension` 照发）、探针的帧末读取（没读到的探针下一帧接着读，仍按原来的叫醒）、休息时的读取（`restReading` 照样复位，这一格仍标为过期）、等待与监视的查找与读取（`opening` 照样复位；建等待或监视时被截断的，已做的订阅一并撤掉）。
 
 ### 读与订阅
 
@@ -1602,6 +1608,7 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 - **一次转换的顺序**：守卫 → 退出（先里后外）→ 动作 → 进入（先外后里）→ 写树 → 新状态的计时、`when`、确认、活动。离开状态时它的 `every`、`after`、`when`、活动、没回答的确认全部取消。
 - **计时只投事件**：`every`、`after`、`when` 都是「事件名 = 参数」，转换只写在 `on` 里。计时的事件没有数据，同一个计时每次投的是同一张表，钩子不要留着它。
 - **活动**：进入状态时当场跑第一段，之后每次恢复都是信箱里的一个事件。离开状态时协程直接丢弃，后面的代码不会再跑，收尾必须写在 `exit`。Lua 5.1 里不能在 `pcall`、`table.sort` 的比较函数、`gsub` 的回调、元方法里调三个等待。出错以 `error` 失败，和钩子出错一样报给错误处理器（消息后面带协程自己的栈），栈也记进日志。
+- **钩子出错**：报给错误处理器，这次事件处理完后 run 以 `error` 失败。出错之后进入的状态（它的 `enter` 或转换的 `action` 出错）不再布置：不开计时、不建 `when`、不向玩家提确认、不跑活动；离开时照常调它的 `exit`。
 - **暂停**：计时冻结，活动不恢复，状态的 `when` 与 `needs` 的监视停下（`S:Idle`：其间条件来回变也不投事件），外层事件之外的事件先留着，最多留 50 条（`M.HELD`），超了丢最旧的并计数，继续或结束时日志记一行。继续时先按原来的先后处理留着的事件，再按现状把 `when` 判一次（现在成立、暂停时不成立的投它的事件），`needs` 重读。
 - **外层事件**归运行时，状态的 `on` 不能写：`pause`、`resume`、`cancel`、`manual`（按 `on_manual`：暂停或以 `manual` 失败）、`preempted`（暂停）、`halted`（以 `halted` 失败）。spec 可给 `pause(m)`、`resume(m)`、`cancel(m)` 钩子。`accepts` 也不能写外层事件（`halted` 除外，`lab.sm.post` 本来就收），定义时报错：否则 `lab.sm.post` 能绕过 `lab.sm.resume` 的提案。
 - **核心事件**只由运行时投：`confirmed`、`declined`、`expired`（玩家对状态确认的答复）与 `child`（子机器结束，可能带着玩家在子机器里的答复），见 `M.CORE`。状态的 `on` 照常写它们；`accepts`、`every`、`after`、`when` 写了定义时报错，`m:Post`、`Machine:Post`、`lab.sm.post` 投它们报错，别处混进来的不是运行时投的也丢弃（日志记 `dropped`）。确认的结果只能来自玩家的点击：否则 `lab.sm.post` 能替玩家点「执行」。
@@ -1641,7 +1648,7 @@ local Collect = ext:Machine("collect", {             -- 树上是 sm.<扩展>.co
 
 | 事件、来源 | 内容 |
 |---|---|
-| 事件 `kit.state` | `{ epoch, items = [记录, …] }`：有外部租约的前缀上一帧里的记录，一帧一个事件；超过 6,000 字节或 256 条时只发 `{ epoch, seq, more = true }`，读者拿自己的序号读 `lab.state.changes`。走「保留到有空再送」那一路；有人听时才发（总线上点名的监听者、WoWBridge 的 `Listening`；WoWBridge 说不出谁在听时看租约） |
+| 事件 `kit.state` | `{ epoch, items = [记录, …] }`：有外部租约的前缀上自上一个事件以来的记录；超过 6,000 字节或 256 条时只发 `{ epoch, seq, more = true }`，读者拿自己的序号读 `lab.state.changes`。每 0.25 秒最多一个（每秒 4 个），期间的记录并进下一个。它是核心事件里唯一不保留的：WoWBridge 此刻没有余量就不发（不记进 `kit.dropped`：记录读者能再读），不会挤掉 `kit.proposal` 等保留的事件；有人听时才发（总线上点名的监听者、WoWBridge 的 `Listening`；WoWBridge 说不出谁在听时看租约） |
 | 事件 `kit.state.waited` | 能力发起的等待结束了。`lab.state.wait` 的：`{ wait, ok, seq, epoch, rec?, timeout?, lost? }`；`lab.sm.wait` 的：`{ wait, ok, seq, epoch, timeout?, machine, run, phase?, reason?, detail?, result? }`（超时或被别的 run 顶掉时没有后四项）。两种等待的 `wait` 是同一套编号。界面重载会让等待无声消失 |
 | 来源 `state` | 应用 `hear` 写 `state:<路径前缀>`（`state:sm.act.drive`、`state:ui.window.MailFrame`），前缀下每条记录是一个条目：记录的拷贝，字段直接在条目上（`path`、`seq`、`t`、`by`、`to` / `gone` / `note`…），另加 `epoch` 和 `prev`（这个听条目上发的前一条记录的序号，第一条是 0）。应用在跑，这一枝就在录；重发的条目和第一次的一样 |
 

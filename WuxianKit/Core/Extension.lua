@@ -12,6 +12,8 @@
 --           (Agent access spec); prompt: the name of one of its skills (ext.prompt; kept for the workshop, no button:
 --           an app's card hands its start line to an AI)
 --   ext:On(event, fn(self, event, ...))   a game event, handed over while it is on
+--   ext:Listen(topic, fn(topic, data))     the bus (WuxianKit:On, the same topics), heard while it is on
+--   ext:CommListen(prefix, fn(data, sender, channel))   addon messages (WuxianKit.Comm.Listen), heard while it is on
 --   ext:Need(event, needed)                whether its handlers of event want the event now (each is wanted until it
 --                                          says not): one no handler wants is not registered, so the client does not
 --                                          call in for it (an event as frequent as the chat channels' costs memory)
@@ -23,10 +25,12 @@
 --                                          it again, so one dropped for speed is not told in kit.dropped
 --   ext:Char()                             its storage for this character (ext.db.chars[GUID]), made when asked
 --   ext:Tell(text)                         a chat line for the player, under its title
---   ext:Status(fn(self)), ext:Button(label, fn(self), { on, hint, note })   a line and buttons on its page in the
+--   ext:Status(fn(self)), ext:Button(label, fn(self), { id, on, hint, note })   a line and buttons on its page in the
 --                                          window; on(self): a switch, gold while true (a panel open: one control for
 --                                          it, no option besides); hint: its tooltip; note: a line under the row (the
---                                          same note once); ext:Redraw(): the page drawn again (a switch turned elsewhere)
+--                                          same note once); id: what tells it from the others at a hot reload (none:
+--                                          its label as it reads); ext:Redraw(): the page drawn again (a switch turned
+--                                          elsewhere)
 --   ext:Scope(name, title | { title, budget = { per, most } })   a category the player may let go without asking;
 --                                          name may have dots (guild.reply); budget: the limit suggested when it is
 --                                          ticked (ns.ScopeBudget), per 60..86400 s, most 1..100 (another: an error)
@@ -69,8 +73,10 @@
 -- ext:On(event, fn), the first of a run for event, takes back the handlers of event earlier runs gave (those of this
 -- run, from several files, all stay); ext:Every, the first of a run, stops the timers of earlier runs. What is
 -- registered with the window closed (an event handler's, a timer's) takes part in no run and stays; what setup
--- registers goes when the extension goes off (setup registers it again when it is back on). ext:Button replaces the
--- button of the same label, ext:Command the command of the same word. Its capabilities, scopes, events, options,
+-- registers goes when the extension goes off (setup registers it again when it is back on). ext:Listen and
+-- ext:CommListen go as ext:On does, by topic and by prefix (WuxianKit:On and WuxianKit.Comm.Listen belong to no
+-- extension: each run of a file that calls them at its top level adds one more). ext:Button replaces the
+-- button of the same id (opts.id), else of the same label as it reads, ext:Command the command of the same word. Its capabilities, scopes, events, options,
 -- sources and facets are replaced by name (one the code no longer declares stays until a UI reload: taking them back
 -- would make apps and the agent's tools come and go while the files run). Its hooks (ext:Hook) stay, each calling the
 -- fn registered last, and are made again when the function or script hooked was replaced (defined again, SetScript).
@@ -102,10 +108,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
 end)
 
 -- a game event is registered while an extension that is on has a handler for it that it needs (ext:Need): one turned
--- off costs nothing per event (the client does not even call in), and is registered again when it is back on
+-- off costs nothing per event (the client does not even call in), and is registered again when it is back on. One the
+-- client does not have (RegisterEvent raises: an event of another client's, a name misspelt) is reported once, with
+-- the extensions that handle it, and never registered; the extension goes on all the same
 local registered = {}                             -- game event -> true while the frame has it
+local unknown = {}                                -- game event -> true: the client refused it
 
 local function Listen(event)
+	if unknown[event] then return end
 	local want = false
 	for _, h in ipairs(handlers[event] or {}) do
 		if Wanted(h, event) then
@@ -113,10 +123,19 @@ local function Listen(event)
 			break
 		end
 	end
-	if want ~= (registered[event] == true) then
+	if want == (registered[event] == true) then return end
+	local ok, err = pcall(want and frame.RegisterEvent or frame.UnregisterEvent, frame, event)
+	if ok then
 		registered[event] = want
-		if want then frame:RegisterEvent(event) else frame:UnregisterEvent(event) end
+		return
 	end
+	unknown[event], registered[event] = true, nil
+	local ids, seen = {}, {}
+	for _, h in ipairs(handlers[event] or {}) do
+		if not seen[h.ext.id] then ids[#ids + 1], seen[h.ext.id] = h.ext.id, true end
+	end
+	ns.Safe(error, ("WuxianKit: %s: the client has no game event %s (%s)"):format(table.concat(ids, ", "),
+		ns.Text(event), ns.Text(err)), 0)
 end
 
 local function ListenAll(ext)
@@ -166,6 +185,8 @@ local function Start(ext, t)
 	end)
 end
 
+-- each part of turning it on protected: one that fails is reported, and the rest still comes (its setup, the manifest's
+-- change, kit.extension), so that it is never on half way
 function ns.Enable(ext)
 	if ext.active then return end
 	ext.db = Storage(ext)
@@ -176,13 +197,13 @@ function ns.Enable(ext)
 		ns.Changed("capability", cap)
 	end
 	for _, t in ipairs(ext.timers) do Start(ext, t) end
-	ListenAll(ext)
+	ns.Safe(ListenAll, ext)
 	if ext.setup then                                  -- (what it registers is setup's: Disable takes it back)
 		ext.inSetup = true
 		ns.Safe(ext.setup, ext)
 		ext.inSetup = nil
 	end
-	ns.FacetsLive(ext)                                -- (its facets that apps look at: on)
+	ns.Safe(ns.FacetsLive, ext)                       -- (its facets that apps look at: on)
 	if ns.StateLive then ns.Safe(ns.StateLive, ext) end   -- (its state branches hear what is wanted: State/Tree.lua)
 	ns.Changed("extension", ext)
 	ns.EmitCore("kit.extension", { id = ext.id, on = true })
@@ -200,6 +221,11 @@ function ns.Disable(ext)
 		if not t.setup then timers[#timers + 1] = t end
 	end
 	ext.timers = timers                               -- (setup's go: it registers them again when it is back on)
+	local hears = {}
+	for _, h in ipairs(ext.hears or {}) do
+		if h.setup then h.off() else hears[#hears + 1] = h end
+	end
+	ext.hears = hears
 	for event, list in pairs(handlers) do
 		local keep = {}
 		for _, h in ipairs(list) do
@@ -229,6 +255,17 @@ local function Caller()
 	for folder in stack:gmatch("[Aa]dd[Oo]ns[\\/]([^\\/]+)[\\/]") do
 		if folder ~= addonName then return folder end
 	end
+end
+
+-- the addon of the file that calls WuxianKit:Extension (the frame above it; its own folder for a file of WuxianKit's),
+-- else the first that is not WuxianKit's (Caller); nil when the stack does not say
+local function Definer()
+	if type(debugstack) == "function" then
+		local ok, stack = pcall(debugstack, 3, 1, 0)
+		local folder = ok and type(stack) == "string" and stack:match("[Aa]dd[Oo]ns[\\/]([^\\/]+)[\\/]")
+		if folder == addonName then return folder end
+	end
+	return Caller()
 end
 
 -- the extensions whose window is open (their files run this frame): closed when the frame ends
@@ -266,6 +303,13 @@ function Kit:Extension(id, info)
 	if ext and info == nil then                          -- another file of an extension defined before
 		Open(ext)
 		return ext
+	end
+	-- defined again (a hot reload): by the addon it is of only (a built-in one: by WuxianKit's own files), when both
+	-- are known (info.addon, else the call stack; code from the chat line, a stack that does not say: no telling)
+	local who = ext and (type(info) == "table" and info.addon or Definer())
+	if ext and who and ext.addon and who ~= ext.addon then
+		error(("WuxianKit:Extension(id, info): %s is the id of %s's extension: take another"):format(id,
+			ns.Text(ext.addon)), 2)
 	end
 	if not ext then
 		ext = setmetatable({ id = id, caps = {}, capOrder = {}, scopes = {}, scopeOrder = {}, timers = {},
@@ -354,6 +398,42 @@ function Extension:On(event, fn)
 	if self.active then Listen(event) end
 end
 
+-- what an extension hears of the bus and of addon messages: replaced run by run as ext:On's handlers (by topic, by
+-- prefix), setup's taken back when it goes off; fn is called while it is on
+local function Hears(ext, key, h)
+	ext.hears = ext.hears or {}
+	local keep = {}
+	for _, x in ipairs(ext.hears) do
+		if x.key == key and Older(x, h.run) then x.off() else keep[#keep + 1] = x end
+	end
+	h.key = key
+	keep[#keep + 1] = h
+	ext.hears = keep
+end
+
+function Extension:Listen(topic, fn)
+	if type(topic) ~= "string" or type(fn) ~= "function" then error("ext:Listen(topic, fn)", 2) end
+	local h = Mark(self, {})
+	local token = Kit:On(topic, function(t, data)
+		if self.active then return fn(t, data) end
+	end)
+	h.off = function() Kit:Off(token) end
+	Hears(self, "bus:" .. topic, h)
+	return token
+end
+
+function Extension:CommListen(prefix, fn)
+	if type(fn) ~= "function" then error("ext:CommListen(prefix, fn)", 2) end
+	local h = Mark(self, {})
+	local function heard(data, sender, channel)
+		if self.active then return fn(data, sender, channel) end
+	end
+	local ok, err = pcall(Kit.Comm.Listen, prefix, heard)
+	if not ok then error(("ext:CommListen: %s"):format((ns.Text(err):gsub("^.-WuxianKit%.Comm%.Listen: ", ""))), 2) end
+	h.off = function() ns.CommUnlisten(prefix, heard) end
+	Hears(self, "comm:" .. prefix, h)
+end
+
 function Extension:Need(event, needed)
 	if type(event) ~= "string" then error("ext:Need(event, needed): event is a game event's name", 2) end
 	local off = not needed
@@ -425,16 +505,25 @@ function Extension:Status(fn)
 	self.status = fn
 end
 
+-- the same button again (a hot reload) is replaced in its place: the same opts.id, or with no id the same label as it
+-- reads now (a label L"KEY" is a new function at every run: its text tells it, in the language shown)
+local function SameButton(b, label, id)
+	if id ~= nil then return b.id == id end
+	if b.id ~= nil then return false end
+	return b.label == label or ns.T(b.label) == ns.T(label)
+end
+
 function Extension:Button(label, fn, opts)
 	opts = type(opts) == "table" and opts or {}
 	self.buttons = self.buttons or {}
-	for _, b in ipairs(self.buttons) do                 -- the same label again (a hot reload): replaced in its place
-		if b.label == label then
-			b.fn, b.on, b.hint, b.note = fn, opts.on, opts.hint, opts.note
+	for _, b in ipairs(self.buttons) do
+		if SameButton(b, label, opts.id) then
+			b.label, b.fn, b.on, b.hint, b.note = label, fn, opts.on, opts.hint, opts.note
 			return
 		end
 	end
-	self.buttons[#self.buttons + 1] = { label = label, fn = fn, on = opts.on, hint = opts.hint, note = opts.note }
+	self.buttons[#self.buttons + 1] = { id = opts.id, label = label, fn = fn, on = opts.on, hint = opts.hint,
+		note = opts.note }
 end
 
 -- its page drawn again, if the window shows it (a switch of its buttons turned by a command or a panel's own close)
@@ -1142,8 +1231,8 @@ end
 
 ns.When("load", function()
 	started = true
-	for _, id in ipairs(order) do
-		if ns.IsOn(id) then ns.Enable(extensions[id]) end
+	for _, id in ipairs(order) do                       -- (one that fails leaves the others on)
+		if ns.IsOn(id) then ns.Safe(ns.Enable, extensions[id]) end
 	end
 end)
 

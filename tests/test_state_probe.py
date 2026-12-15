@@ -13,6 +13,7 @@ from kitmock import Session, lupa, py
 SETUP = rb"""
 local ns = ...
 S, Clock, NS, P = ns.State, ns.Clock, ns, ns.Probe
+__events_known.DEMO_MOUSE_UP, __events_known.NODES = true, true      -- (the tests' own events: the client has them)
 demo = WuxianKit:Extension("demo", { title = "Demo" })
 reads, log, own = {}, {}, {}
 game = { cursor = false, menu = false, n = 1, nodes = {}, x = 1, y = 2, hover = false }

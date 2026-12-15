@@ -203,6 +203,16 @@ function Comm.Listen(prefix, fn)
 	table.insert(listeners[prefix], fn)
 end
 
+-- fn no longer hears prefix (ext:CommListen's earlier runs, Extension.lua): a new list, as a message may be going
+-- through the old one
+function ns.CommUnlisten(prefix, fn)
+	local list, keep = listeners[prefix] or {}, {}
+	for _, x in ipairs(list) do
+		if x ~= fn then keep[#keep + 1] = x end
+	end
+	listeners[prefix] = #keep > 0 and keep or nil
+end
+
 function Deliver(prefix, body, sender, channel)
 	local data, err = Comm.Deserialize(body)
 	if err then return end                             -- not ours, or broken on its way: nothing to hand on
