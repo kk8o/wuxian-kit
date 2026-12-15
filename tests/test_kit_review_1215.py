@@ -6,7 +6,7 @@ ext:On does; an extension's id is its addon's; and what the mock client itself r
 event it does not have, a protected function in combat, a secret value used)."""
 import unittest
 
-from kitmock import Session, lupa, py
+from kitmock import KIT_DIR, Session, lupa, py
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
@@ -190,6 +190,43 @@ class Review(unittest.TestCase):
         err = self.get(s, "select(2, pcall(WuxianKit.Extension, WuxianKit, 'mine', { title = 'B', addon = 'AddonB' }))")
         self.assertIn("mine is the id of AddonA's extension", err)
         self.assertEqual(self.get(s, "WuxianKit:Extension('mine').title"), "Mine again")
+
+
+    # the buttons of a page through hot reloads
+
+    def test_buttons_once_through_hot_reloads(self):
+        s = self.start()
+        code = """
+            local x = WuxianKit:Extension('bt', { title = 'BT' })
+            local L = WuxianKit:Words { enUS = { OPEN = 'Open', SHUT = 'Shut' }, zhCN = { OPEN = '打开', SHUT = '关上' } }
+            x:Button(L"OPEN", function() __open = __n end)
+            x:Button(function() return 'Mode ' .. tostring(__mode) end, function() end, { id = 'mode' })
+            x:Button('Plain', function() end)
+            __n = (__n or 0) + 1
+        """
+        for mode in (1, 2, 3):
+            self.do(s, f"__mode = {mode}")
+            self.do(s, code)
+            s.run(0.1)
+        self.assertEqual(self.get(s, "#WuxianKit:Extension('bt').buttons"), 3)
+        s.ns[b"Act"](b"button", b"bt", 1)
+        self.assertEqual(s.g("__open"), 3)                  # the last run's fn
+        s.ns[b"SetLanguage"](b"zhCN")                        # a load after the language changed: the same button
+        self.do(s, code)
+        s.run(0.1)
+        self.assertEqual(self.get(s, "#WuxianKit:Extension('bt').buttons"), 3)
+
+    def test_a_builtin_page_through_hot_reloads(self):
+        s = self.start()
+        before = self.get(s, "#WuxianKit:Extension('codex').buttons")
+        path = KIT_DIR / "Extensions" / "Codex" / "Codex.lua"
+        for _ in range(2):
+            fn, err = s.g("__load")(path.read_bytes(), b"@WuxianKit/Extensions/Codex/Codex.lua")
+            self.assertIsNone(err)
+            fn(b"WuxianKit", s.ns)
+            s.run(0.1)
+        self.assertEqual(self.get(s, "#WuxianKit:Extension('codex').buttons"), before)
+        self.assertGreaterEqual(before, 1)
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")

@@ -115,7 +115,7 @@ demo:Scope("settings", L"SCOPE")
   - `ext:Every`：本轮第一次登记计时器时，停掉更早几轮的全部计时器（按扩展整体，不分文件）；本轮一个都没登记，旧的照常运行。所以一个扩展顶层的计时器要么都放在守卫里，要么都不放。
   - `ext:Listen(topic, fn)`（总线）、`ext:CommListen(prefix, fn)`（插件消息）：和 `ext:On` 一样，按主题、按前缀替换更早几轮的。直接调 `WuxianKit:On`、`WuxianKit.Comm.Listen` 的不属于任何扩展，文件每跑一次多一份：扩展里用 `ext:Listen`、`ext:CommListen`，或放进 `setup`、守卫。
 - `setup` 里和运行中（窗口关着时：事件处理函数里、计时器里）的登记不属于任何一轮，不参与替换，热载也不撤。`setup` 登记的在扩展停用时清掉，再启用时 `setup` 重新登记，不会多一份。
-- `ext:Button` 按 `label`、`ext:Command` 按 `word` 替换，不同名的保留，不分窗口。`ext:Need` 说过的不变，它是扩展的运行状态。
+- `ext:Button` 按 `id`（`opts.id`）替换，没给 `id` 的按标签当前显示的文字（`L"KEY"` 每轮是新函数，看它的文字）；`ext:Command` 按 `word` 替换；不同的保留，不分窗口。`ext:Need` 说过的不变，它是扩展的运行状态。
 - 守卫写法（无限工坊模板的 `if not ns.hooked then ns.hooked = true ... end`）0.10.5 起不再需要，但仍然能用：守卫挡住了重新登记，第一轮的处理函数、计时器就留着照常工作。只有一点：守卫里和守卫外在顶层登记同一个事件时，热载后守卫外的那个替换掉守卫里的，守卫里的就没了。
 - 后面的文件用 `Kit:Extension(id)`（不带 `info`）取对象，开窗口但不开新一轮，登记算同一轮；不调它、直接拿别处存的对象登记的，算运行中的登记。热载要载整个插件；只载后面某个文件，它登记的会和上一次的并存，多一份。
 - 能力、范围、事件声明、选项、来源、状态面也不撤：同名再声明就替换（来源、状态面见第 5 节）。代码里删掉的那一项留到重载界面，免得文件跑到一半时应用和 Agent 的工具忽有忽无。
@@ -146,7 +146,7 @@ demo:Scope("settings", L"SCOPE")
 | `WuxianKit:Wants(topic)` | 此刻有没有人要这个事件：总线上有点名这个主题或它前缀的监听者（`WuxianKit:On`、听它的应用；听全部的 `"*"` 不算），或它声明的 `forward()` 说要，或 WoWBridge 的 `Listening(topic)` 为真。没人要时扩展可以不做（不记）这一条；`forward()` 里不要问自己的主题 |
 | `WuxianKit:Carries()` | WoWBridge 能不能说出谁在听（句柄有 `Listening`，0.10.3 起）。能时外送由无限工坊自己的订阅决定，扩展的租约（如界面指引的读者租约）只管留记录；更旧的 WoWBridge 说不出，这样的租约还得让 `forward()` 说要。「有没有人要」问 `WuxianKit:Wants` |
 | `ext:Command(word, fn, help)` | 斜杠命令 `/wk <word>` |
-| `ext:Status(fn)`、`ext:Button(label, fn, { on, hint, note })`、`ext:Redraw()` | 窗口里这一页的一行状态和几个按钮；`on` 给了就是开关按钮，为真时金色（临时打开的面板只用它，不再另设选项）；`hint` 悬停说明；`note` 按钮行下一行灰字（相同的只出一次）；别处（命令、面板自己的关闭键）改了开关调 `ext:Redraw()` 重画这一页 |
+| `ext:Status(fn)`、`ext:Button(label, fn, { id, on, hint, note })`、`ext:Redraw()` | 窗口里这一页的一行状态和几个按钮（`id`：区分按钮的名字，热载时同 `id` 的替换；不给就按标签显示的文字）；`on` 给了就是开关按钮，为真时金色（临时打开的面板只用它，不再另设选项）；`hint` 悬停说明；`note` 按钮行下一行灰字（相同的只出一次）；别处（命令、面板自己的关闭键）改了开关调 `ext:Redraw()` 重画这一页 |
 | `ext:Hook(target, method, fn)`、`ext:Hook(name, fn)` | 钩住函数（`hooksecurefunc` 的两种形式：表的方法，或全局函数名）：每个扩展、目标、方法只装一次，调用时转给最后一次登记的 `fn`，参数与原函数相同；扩展停用期间不调；`fn` 出错照核心的安全调用处理，不影响原函数；`fn` 为 nil 不再转（0.10.5 起） |
 | `ext:HookScript(frame, script, fn)` | 钩住框体脚本（`frame:HookScript`），规则同 `ext:Hook`（0.10.5 起） |
 | `ext.loads` | 这个扩展的文件跑过几次：第一次 1，每热载一次加 1（同一帧里不重复算）；文件顶层的 `On`、`Every` 按它分轮替换（0.10.5 起，见「热载」） |

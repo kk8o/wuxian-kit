@@ -25,10 +25,12 @@
 --                                          it again, so one dropped for speed is not told in kit.dropped
 --   ext:Char()                             its storage for this character (ext.db.chars[GUID]), made when asked
 --   ext:Tell(text)                         a chat line for the player, under its title
---   ext:Status(fn(self)), ext:Button(label, fn(self), { on, hint, note })   a line and buttons on its page in the
+--   ext:Status(fn(self)), ext:Button(label, fn(self), { id, on, hint, note })   a line and buttons on its page in the
 --                                          window; on(self): a switch, gold while true (a panel open: one control for
 --                                          it, no option besides); hint: its tooltip; note: a line under the row (the
---                                          same note once); ext:Redraw(): the page drawn again (a switch turned elsewhere)
+--                                          same note once); id: what tells it from the others at a hot reload (none:
+--                                          its label as it reads); ext:Redraw(): the page drawn again (a switch turned
+--                                          elsewhere)
 --   ext:Scope(name, title | { title, budget = { per, most } })   a category the player may let go without asking;
 --                                          name may have dots (guild.reply); budget: the limit suggested when it is
 --                                          ticked (ns.ScopeBudget), per 60..86400 s, most 1..100 (another: an error)
@@ -74,7 +76,7 @@
 -- registers goes when the extension goes off (setup registers it again when it is back on). ext:Listen and
 -- ext:CommListen go as ext:On does, by topic and by prefix (WuxianKit:On and WuxianKit.Comm.Listen belong to no
 -- extension: each run of a file that calls them at its top level adds one more). ext:Button replaces the
--- button of the same label, ext:Command the command of the same word. Its capabilities, scopes, events, options,
+-- button of the same id (opts.id), else of the same label as it reads, ext:Command the command of the same word. Its capabilities, scopes, events, options,
 -- sources and facets are replaced by name (one the code no longer declares stays until a UI reload: taking them back
 -- would make apps and the agent's tools come and go while the files run). Its hooks (ext:Hook) stay, each calling the
 -- fn registered last, and are made again when the function or script hooked was replaced (defined again, SetScript).
@@ -503,16 +505,25 @@ function Extension:Status(fn)
 	self.status = fn
 end
 
+-- the same button again (a hot reload) is replaced in its place: the same opts.id, or with no id the same label as it
+-- reads now (a label L"KEY" is a new function at every run: its text tells it, in the language shown)
+local function SameButton(b, label, id)
+	if id ~= nil then return b.id == id end
+	if b.id ~= nil then return false end
+	return b.label == label or ns.T(b.label) == ns.T(label)
+end
+
 function Extension:Button(label, fn, opts)
 	opts = type(opts) == "table" and opts or {}
 	self.buttons = self.buttons or {}
-	for _, b in ipairs(self.buttons) do                 -- the same label again (a hot reload): replaced in its place
-		if b.label == label then
-			b.fn, b.on, b.hint, b.note = fn, opts.on, opts.hint, opts.note
+	for _, b in ipairs(self.buttons) do
+		if SameButton(b, label, opts.id) then
+			b.label, b.fn, b.on, b.hint, b.note = label, fn, opts.on, opts.hint, opts.note
 			return
 		end
 	end
-	self.buttons[#self.buttons + 1] = { label = label, fn = fn, on = opts.on, hint = opts.hint, note = opts.note }
+	self.buttons[#self.buttons + 1] = { id = opts.id, label = label, fn = fn, on = opts.on, hint = opts.hint,
+		note = opts.note }
 end
 
 -- its page drawn again, if the window shows it (a switch of its buttons turned by a command or a panel's own close)
