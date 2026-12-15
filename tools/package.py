@@ -5,7 +5,8 @@ Chinese and in English (the extensions it holds with their titles, how many tool
 in their folders. Both go into --out (dist\ in this repo by default; for a release, the folder the website serves as
 /workshop/data): the zip beside extensions.json, the entry replacing the one of the same id there. A version
 that is already in the catalog with another file is refused: a published file never changes (the site caches it for
-good), so a change needs a new version.
+good), so a change needs a new version. Packed again with the same file, its entry keeps its release date and the
+notes of a language not given (--notes-zh, --notes-en).
 
 --addon packs another addon of this repo the same way (WuxianKit_Guides: the guide adapters, released on their own):
 its zip, and its entry with the extensions it brings (read in the test client with it loaded beside WuxianKit).
@@ -254,8 +255,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--addon", default="WuxianKit", help="the addon folder in this repo (WuxianKit_Guides)")
     ap.add_argument("--out", type=Path, default=OUT)
-    ap.add_argument("--notes-zh", default="")
-    ap.add_argument("--notes-en", default="")
+    ap.add_argument("--notes-zh", help="the release notes (default: the catalog's for this version, else none)")
+    ap.add_argument("--notes-en")
     ap.add_argument("--min-app", help=argparse.SUPPRESS)            # gone: the .toc's X-Wuxian-Requires says it
     ap.add_argument("--min-kit", help=argparse.SUPPRESS)
     ap.add_argument("--replace", action="store_true", help="replace the same version (only one not uploaded yet)")
@@ -282,10 +283,20 @@ def main():
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         catalog = {"format": 1, "addons": []}
-    new = entry(toc, data, name, {"zh": a.notes_zh, "en": a.notes_en}, addon)
+    new = entry(toc, data, name, {"zh": a.notes_zh or "", "en": a.notes_en or ""}, addon)
     old = next((e for e in catalog.get("addons", []) if e.get("id") == new["id"]), None)
-    if old and old.get("version") == new["version"] and old.get("sha256") != new["sha256"] and not a.replace:
+    same = old is not None and old.get("version") == new["version"]
+    if same and old.get("sha256") != new["sha256"] and not a.replace:
         raise SystemExit(f"{name} is in the catalog with other contents: give {a.addon} a new version")
+    if same:
+        # the same version again (to check its hash, or with new notes): its notes stay but for a language given, and
+        # its release date stays while its contents do
+        was = old.get("notes") if isinstance(old.get("notes"), dict) else {}
+        for lang, given in (("zh", a.notes_zh), ("en", a.notes_en)):
+            if given is None:
+                new["notes"][lang] = was.get(lang, "")
+        if old.get("sha256") == new["sha256"] and old.get("released"):
+            new["released"] = old["released"]
     there = a.out / name
     if there.exists() and there.read_bytes() != data and not a.replace:
         raise SystemExit(f"{there} is there with other contents: give {a.addon} a new version (or --replace one never "

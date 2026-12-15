@@ -107,10 +107,14 @@ class Links(unittest.TestCase):
         s.run(1.1)                                                          # (the window's wait)
         click(window[b"run"])
         self.assertEqual(py(s.g("__sent"))[-1]["text"], f"{LINEN} 交给 {QUEST}")
-        # 255 bytes: checked as the player reads it, and again with the links in when it is sent
+        # 255 bytes: checked as the player reads it and with the links the client gives when proposed, and again with
+        # the links in when it is sent (a quest put in the log since: its link longer than [name])
         long = "x" * 230
         self.assertIn("more than 255", self.call_fails(s, f"{{ channel = 'guild', text = '{'x' * 250}{{item:2589:亚麻布}}' }}"))
-        p = self.call(s, "chat.send", f"{{ channel = 'guild', text = '{long}{{item:2589:亚麻布}}' }}")
+        self.assertIn("once its links are in", self.call_fails(s, f"{{ channel = 'guild', text = '{long}{{item:2589:亚麻布}}' }}"))
+        s.lua.execute(b"__inLog[962] = nil")
+        p = self.call(s, "chat.send", f"{{ channel = 'guild', text = '{'x' * 240}{{quest:962:毒蛇花}}' }}")
+        s.lua.execute(b"__inLog[962] = true")
         s.run(1.1)
         click(s.g("WuxianKitProposal")[b"run"])
         done = self.ev(s, f"WuxianKit:Proposal({p['id']})")

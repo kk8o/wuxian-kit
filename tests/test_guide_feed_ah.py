@@ -246,6 +246,44 @@ class FeedAH(unittest.TestCase):
         s.run(0.05)
         self.assertEqual(self.status(s, "buy")["run"], 2)
 
+    def test_a_purchase_with_the_ui_put_away_then_no_other(self):
+        """the purchase went through with the UI put away (the dialog closed, no OnHide), and no other follows: the
+        next read once the UI is back ends it done (unseen); the auction house closed before any read: done (unseen)
+        too, not cancelled. A dialog still open when the auction house closes: cancelled, as ever"""
+        def bought(s):
+            self.do(s, "local d = AuctionHouseFrame.BuyDialog d.BuyNowButton:SetEnabled(false) d:Show() __price = 40 "
+                       "d.BuyNowButton:SetEnabled(true)")
+            s.run(0.05)
+            self.do(s, "AuctionHouseFrame.BuyDialog.BuyNowButton:SetEnabled(false)")                # buying
+            s.run(0.05)
+            self.assertEqual(self.status(s, "buy")["state"], "buying")
+            self.do(s, "local d = AuctionHouseFrame.BuyDialog d.scripts.OnHide(d) d.shown = false")   # Alt+Z; through
+
+        s = self.start()
+        bought(s)
+        self.get(s, "WuxianKit:Call('guide.state', {})")                         # the UI back: a read
+        self.assertEqual(self.status(s, "buy"), {"run": 1, "phase": "done", "state": "buying", "reason": "done",
+                                                 "detail": "unseen"})
+        s.fire("AUCTION_HOUSE_CLOSED")
+        self.assertEqual(self.status(s, "buy")["phase"], "done")
+        s = self.start()
+        bought(s)
+        self.take(s)
+        s.fire("AUCTION_HOUSE_CLOSED")                                           # no read before: the close looks
+        self.assertEqual(self.status(s, "buy"), {"run": 1, "phase": "done", "state": "buying", "reason": "done",
+                                                 "detail": "unseen"})
+        self.assertEqual(self.batches(self.take(s), "buy")[0][1]["end"], {"reason": "done", "detail": "unseen"})
+        s = self.start()
+        self.do(s, "local d = AuctionHouseFrame.BuyDialog d.BuyNowButton:SetEnabled(false) d:Show() __price = 40 "
+                   "d.BuyNowButton:SetEnabled(true)")
+        s.run(0.05)
+        self.do(s, "AuctionHouseFrame.BuyDialog.BuyNowButton:SetEnabled(false)")
+        s.run(0.05)
+        self.do(s, "local d = AuctionHouseFrame.BuyDialog d.scripts.OnHide(d)")  # Alt+Z; the purchase not answered
+        s.fire("AUCTION_HOUSE_CLOSED")
+        self.assertEqual(self.status(s, "buy"), {"run": 1, "phase": "cancelled", "state": "buying", "reason": "cancelled",
+                                                 "detail": "closed"})
+
     # ------------------------------------------------------------------------------------------------ posting
 
     def sell_tab(self, s):

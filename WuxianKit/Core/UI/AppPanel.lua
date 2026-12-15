@@ -208,9 +208,9 @@ local function Waiting(why)
 end
 
 -- the state of app id, one its local extension's program drives (not an agent: no presence, no answers): that
--- program runs it; the player stopped it, and can start it again while that program runs (开始; else the line under
--- it says the program does not run); its lease ran out; that program does not run; or it runs and is about to open
--- the app (等待中)
+-- program runs it; the player stopped it, and it stays so (through reloads and logins: 无限工坊 does not open it
+-- again) until they start it again while that program runs (开始; else the line under it says the program does not
+-- run); its lease ran out; that program does not run; or it runs and is about to open the app (等待中)
 local function LocalState(st, id)
 	if st.on then return A.LOCAL_ON, C.ok end
 	local can, why
@@ -219,7 +219,7 @@ local function LocalState(st, id)
 		if ok then can, why = a, b end
 	end
 	if st.why == "player" then
-		return A.LOCAL_STOPPED, C.muted, not can and why == "local" and A.LOCAL_OFF or nil,
+		return A.LOCAL_STOPPED, C.muted, can and A.LOCAL_HELD or why == "local" and A.LOCAL_OFF or nil,
 			{ A.START, can and true or false, function() ns.Act("app.start", id) end, 60, not can }
 	end
 	if st.why == "left" then return A.LOCAL_LEFT, C.gold end

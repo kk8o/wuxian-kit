@@ -132,7 +132,8 @@ class Docs(unittest.TestCase):
         arch, guide, skill = text("ARCHITECTURE.md"), text("AGENT.md"), text("skills", "kit-app.md")
         apps = section(arch, "10. 应用（0.6）")
         self.assertRegex(apps, r"(?m)^\| `driver` \| ")
-        for words in ("本机端运行中", "本机端未运行", "「已停止」，按钮「开始」", "本机端无响应，已停止", "不到期",
+        for words in ("本机端运行中", "本机端未运行", "状态行「已停止」", "`blocked = \"player\"`", "本机端无响应，已停止",
+                      "不到期",
                       "`by` 也是 `\"local\"`", "游戏选项", "本机选项", "以下在无限工坊 App 中修改", "待确认", "10 秒",
                       "无限工坊未连接", "`kit.local.option { extension, name, value }`", "driver?",
                       "游戏 1.2.0 已启用 · 本机端 1.2.0 运行中", "另有 N 项"):

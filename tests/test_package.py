@@ -122,6 +122,26 @@ class Catalog(unittest.TestCase):
             self.assertIn("needs WuxianKit 0.10.0 ->", said)
             self.assertEqual(list(entries)[0], "wuxiankit")            # the kit's entry stays beside it, first
 
+    def test_the_same_version_again(self):
+        """packed again with the same file: the notes of a language not given and the release date stay (only notes
+        given change); a version not in the catalog yet takes today's date and the notes given"""
+        with tempfile.TemporaryDirectory() as out:
+            self.run_main(out, "--notes-zh", "修了一些问题", "--notes-en", "Some fixes")
+            catalog = Path(out) / "extensions.json"
+            data = json.loads(catalog.read_text(encoding="utf-8"))
+            data["addons"][0]["released"] = "2026-01-02"                 # (packed on another day)
+            catalog.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            kit = self.run_main(out)[0]["wuxiankit"]
+            self.assertEqual((kit["notes"], kit["released"]), ({"zh": "修了一些问题", "en": "Some fixes"}, "2026-01-02"))
+            kit = self.run_main(out, "--notes-en", "Fixes")[0]["wuxiankit"]
+            self.assertEqual((kit["notes"], kit["released"]), ({"zh": "修了一些问题", "en": "Fixes"}, "2026-01-02"))
+            data = json.loads(catalog.read_text(encoding="utf-8"))
+            data["addons"][0]["version"] = "0.0.1"                       # the catalog's is another version
+            catalog.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            kit = self.run_main(out)[0]["wuxiankit"]
+            self.assertEqual(kit["notes"], {"zh": "", "en": ""})
+            self.assertNotEqual(kit["released"], "2026-01-02")
+
     def test_the_flags_are_gone(self):
         """what an addon needs is said in its .toc, nowhere else"""
         with tempfile.TemporaryDirectory() as out:

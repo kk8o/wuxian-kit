@@ -12,6 +12,7 @@
 --       preempt = function(m, ev) ... end,   -- another begins while this runs: the game read, then how it ends
 --       ended = function(fx, info) end,      -- optional: a run ended (after the window was read again)
 --       closed = "AUCTION_HOUSE_CLOSED",     -- optional: the window's own is known (CLOSED below); false: none
+--       closing = true,                      -- optional: the run under way looks once more before the close cancels it
 --       title = "...", doc = "...",          -- optional, as the machine's
 --       initial = "pricing",
 --       states = { pricing = { on = { look = Look } }, posting = { after = { stall = 5 }, on = { ... } } },
@@ -63,7 +64,7 @@
 -- does not end it (a timer, a when) reads them on the next frame, with its name (a when's: the by of the record that
 -- made it true). So guide.state and sm.guide.<name> say the same, and the window's change is named by what caused it.
 -- The close event (CLOSED, or spec.closed): the run under way is cancelled (detail "closed") and every run so far is
--- forgotten by the projection. So is the interaction manager's hide of the window's interaction (INTERACTION, or
+-- forgotten by the projection; with spec.closing it gets look first (an answer the game gave unseen ends it so). So is the interaction manager's hide of the window's interaction (INTERACTION, or
 -- spec.interaction: a name of Enum.PlayerInteractionType; false: none): seen in the game (12-06), MAIL_CLOSED never
 -- comes on this client (no Blizzard file registers it), the mailbox goes with PLAYER_INTERACTION_MANAGER_FRAME_HIDE
 -- (MailInfo). Both may come: the second finds nothing under way and forgets what is forgotten already.
@@ -83,7 +84,7 @@ E.CLOSED = { AuctionHouseFrame = "AUCTION_HOUSE_CLOSED", MailFrame = "MAIL_CLOSE
 E.INTERACTION = { AuctionHouseFrame = "Auctioneer", MailFrame = "MailInfo", MerchantFrame = "Merchant" }
 E.FINAL = { done = true, failed = true, cancelled = true }
 E.SPEC = { window = true, key = true, fields = true, refused = true, preempt = true, ended = true, closed = true,
-	interaction = true,
+	interaction = true, closing = true,
 	title = true, doc = true, initial = true, states = true }
 E.VERDICT = { done = true, partial = true, stopped = true, cancelled = true, keep = true }
 E.REFUSED = { "ui.message", note = { level = "error" } }
@@ -255,6 +256,7 @@ function E.Define(name, spec)
 	local closed = spec.closed
 	if closed == nil then closed = E.CLOSED[spec.window] end
 	if closed ~= false and closed ~= nil and type(closed) ~= "string" then Bad(name, "closed is an event's name or false") end
+	if spec.closing ~= nil and type(spec.closing) ~= "boolean" then Bad(name, "closing is true or false") end
 	if type(spec.states) ~= "table" then Bad(name, "states is { name = state }") end
 
 	local fx = { name = name, spec = spec, window = spec.window, key = spec.key, closed = closed or nil, forgot = 0,
@@ -414,7 +416,8 @@ function E.Cancel(fx, detail, by)
 	return fx.def:Cancel(info.run, detail)
 end
 
--- the window's close event: the run under way cancelled, every run so far forgotten
+-- the window's close event: the run under way cancelled (with spec.closing, unless its look ends it first), every
+-- run so far forgotten
 function E.Closed(fx)
 	if E.fx[fx.name] ~= fx then return end              -- (defined anew since)
 	local info = fx.def:Status()
@@ -422,6 +425,11 @@ function E.Closed(fx)
 	fx.forgot = info.run
 	if not E.FINAL[info.phase] then
 		local def = fx.def
+		if fx.spec.closing and not MS.draining then
+			E.Inside(fx, fx.closed, def.Post, def, info.run, "look", fx.closed)
+			local now = def:Status()
+			if not now or now.run ~= info.run or E.FINAL[now.phase] then return end
+		end
 		E.Inside(fx, fx.closed, def.Cancel, def, info.run, "closed")
 	end
 end

@@ -187,7 +187,8 @@ changes. It only reads: nothing here clicks or types.
   slot held kept); `done` once the buy-back tab shows it (one line more; with twelve the oldest goes). An item dropped
   on the merchant is seen only there: a `deal` `done` at once. A buy-back: the player clicks a line of the buy-back
   tab (`index`, `buying`); `done` once that line goes. 0.5–0.8 s in the game, no chat line. `failed`: a red line came
-  instead (`reason` its text, such as not enough money); `stopped`: another deal asked for before the answer. Wait
+  instead (`reason` its text, such as not enough money); `stopped`: another deal asked for before the answer (that
+  deal may still go through; a sale clicked meanwhile is `done` only when its own bag slot empties). Wait
   for `{"window": "MerchantFrame", "state": {"deal": {"n": <read + 1>, "ended": true}}}`. Its rows: `MerchantItem<n>`
   (`data` `{merchant, itemID, price, count, stock?, cost?}`, on the buy-back tab `{buyback, itemID, price, count}`),
   `MerchantBuyBackItem` (the last thing sold).

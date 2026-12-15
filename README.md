@@ -73,13 +73,17 @@ tools/codex_quests.py      从无限图鉴的 data/inst_quests.json 生成图鉴
 
 ```
 pip install lupa
-python -m unittest discover -s tests -t tests
+python -m unittest discover -s tests -t tests                      # 全套
+python -m unittest discover -s tests -t tests -p test_tune.py      # 单跑一个模块
+cd tests && python -m unittest test_tune                           # 同上，在 tests/ 里
 ```
+
+测试以 `tests/` 为顶层导入（`from kitmock import …`，`tests/` 不是包），所以不能在仓库根目录写成 `python -m unittest tests.test_tune`：会报找不到 `kitmock`。
 
 `tests/test_agent.py`、`tests/test_agent_local.py` 经无限工坊的开发组件做端到端测试，需要无限工坊的源码和它的 Python 环境：环境变量 `WUXIAN_WORKSHOP` 指向源码，并用无限工坊的 Python 运行测试；否则跳过。
 
 - `python tools/install.py [--game <游戏目录>]`：装进游戏，替换整个插件文件夹。新增或移动了文件要完整重启游戏，只改 .lua 时重载即可。
-- `python tools/package.py [--out <目录>] [--notes-zh "…"] [--notes-en "…"]`：生成 `WuxianKit-<版本>.zip`，并把条目写进该目录的 `extensions.json`（默认 `dist/`）。条目取自 .toc 和测试客户端里的清单。版本号只在 .toc 里改；发布过的版本不再更换文件。
+- `python tools/package.py [--out <目录>] [--notes-zh "…"] [--notes-en "…"]`：生成 `WuxianKit-<版本>.zip`，并把条目写进该目录的 `extensions.json`（默认 `dist/`）。条目取自 .toc 和测试客户端里的清单。版本号只在 .toc 里改；发布过的版本不再更换文件。同一版本、同一文件再打一次，目录里的发布日期不变，没给的语言的说明也照旧保留。
 - `python tools/codex_secrets.py <data/secrets.json>`：图鉴扩展的解谜清单（`Extensions/Codex/Secrets.lua`），取无限图鉴产物的 `track_ids`。发版前重新生成；图鉴之后加的条目，下一版才查得到。
 - `python tools/codex_quests.py <data/inst_quests.json>`：图鉴扩展的副本任务清单（`Extensions/Codex/Quests.lua`），取无限图鉴产物的 `track_ids.q`（副本任务与它们的前置），同样发版前重新生成。
 

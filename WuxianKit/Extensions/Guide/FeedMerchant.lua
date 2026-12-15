@@ -39,21 +39,37 @@ local function Moved(a, b) return a.n ~= b.n or a.id ~= b.id or a.count ~= b.cou
 -- machine's): an observation kept between two events, since only a comparison with the tab before tells such a sale
 local seen
 
+-- a sale begun while the deal before it was still under way (preempted, not done by then): the tab's next move may be
+-- that one's answer. Set by the preempt, taken by the next deal as it starts (m.data.after)
+local after = false
+
+-- whether the bag slot of a sale (m.data) still holds what was sold: true, false, or nil when it cannot be read
+local function Held(d)
+	if not (d.bag and d.slot and C_Container and C_Container.GetContainerItemInfo) then return nil end
+	local ok, info = pcall(C_Container.GetContainerItemInfo, d.bag, d.slot)
+	if not ok or isS(info) then return nil end
+	return type(info) == "table" and Num(info.itemID) == d.itemID and Num(info.stackCount) == d.count
+end
+
 -- whether the deal (m.data: what the hook knew, backs the tab then) is done by the buy-back tab now. A sale: the tab's
 -- last line moved (one more, or with twelve the oldest goes and the last is another), or the bag slot it came from no
 -- longer holds it (with twelve lines of the same stack the tab looks the same after the sale); its price then the
--- tab's. A buy-back: its line gone (one fewer, or another in its place)
+-- tab's. A sale begun while the one before was under way (after): its slot alone tells (the tab moves for the one
+-- before too: the second of two quick sales is not done by the first's answer), the tab only when the slot cannot be
+-- read and its last line is this sale (item and count); its price only from such a line. A buy-back: its line gone
+-- (one fewer, or another in its place)
 local function Done(m)
 	local d, now = m.data, Backs()
 	if d.kind == "sell" then
-		local gone = Moved(now, d.backs)
-		if not gone and d.bag and d.slot and C_Container and C_Container.GetContainerItemInfo then
-			local ok, info = pcall(C_Container.GetContainerItemInfo, d.bag, d.slot)
-			if ok and not isS(info) then
-				gone = type(info) ~= "table" or Num(info.itemID) ~= d.itemID or Num(info.stackCount) ~= d.count
-			end
+		local held = Held(d)
+		local mine = now.id == d.itemID and (not d.after or now.count == d.count)
+		local gone
+		if d.after then
+			if held ~= nil then gone = not held else gone = mine and Moved(now, d.backs) end
+		else
+			gone = Moved(now, d.backs) or held == false
 		end
-		if gone and now.id == d.itemID then
+		if gone and mine then
 			local price = select(3, BackAt(now.n))
 			if price then m:Publish("price", price) end
 		end
@@ -68,7 +84,8 @@ local function Look(m) if Done(m) then m:Done() end end
 -- guide.deal: one sale or buy-back, from the click (an item right-clicked in the bags while the merchant is open:
 -- C_Container.UseContainerItem; a line clicked on the buy-back tab: BuybackItem) until the buy-back tab shows it
 -- (done). A sale heard only on the tab begins and is done at once. A red line while dealing: failed, reason refused;
--- another deal asked for before one ends: done when the tab shows it by now, else stopped (failed, reason preempted);
+-- another deal asked for before one ends: done when the tab shows it by now, else stopped (failed, reason preempted:
+-- its answer may still come, and a sale after it does not take that answer for its own);
 -- the merchant closed: cancelled, forgotten. Seen in the game: the money and the tab change together 0.5-0.8 s after a
 -- sale, 0.45 s after a buy-back, with MERCHANT_UPDATE; no chat line. One machine starts in one state: a buy-back
 -- starts in selling and goes on to buying at once (the event buy, before Begin returns)
@@ -81,12 +98,17 @@ local Deal = E.Define("deal", {
 		.. "buy-back), itemID, count, price; done once the buy-back tab shows it (a sale seen only there: done as it "
 		.. "starts), failed refused on a red line (pub.reason), failed preempted when the next deal came first, "
 		.. "cancelled when the merchant closed. State selling or buying (a buy-back passes through selling at its start)",
-	preempt = function(m) if Done(m) then return "done" end return "stopped" end,
+	preempt = function(m)
+		after = not Done(m)
+		if after then return "stopped" end
+		return "done"
+	end,
 	ended = function() seen = Backs() end,
 	initial = "selling",
 	states = {
 		selling = {
 			enter = function(m)
+				m.data.after, after = after or nil, false
 				if m.data.seen then m:Done()
 				elseif m.data.kind == "buyback" then m:Post("buy") end
 			end,

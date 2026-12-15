@@ -295,6 +295,32 @@ class Tune(unittest.TestCase):
         self.assertTrue(self.done(s, again["id"]))
         self.assertEqual(s.lua.eval(b"__loads"), 1)
 
+    def test_a_loadout_the_game_does_not_commit(self):
+        """the step waits for the game's commit (TRAIT_CONFIG_UPDATED), not for the one in use alone: a commit that
+        fails (CONFIG_COMMIT_FAILED) fails the step and leaves the one before in use; loading the one in use again
+        waits for its commit too"""
+        s = self.start()
+        s.lua.execute(b"__talents.fail = true")
+        p = self.call(s, "tune.talent.set", "{ value = 'Dungeons' }")
+        self.run_it(s)
+        s.run(0.3)
+        self.assertFalse(self.done(s, p["id"]))
+        s.run(11)
+        failed = self.proposals(s, "failed")
+        self.assertEqual(failed[-1]["id"], p["id"])
+        self.assertIn("the game did not change the talents to Dungeons", failed[-1]["error"])
+        self.assertEqual((s.lua.eval(b"__talents.selected"), self.call(s, "tune.talent.get")["value"]), (101, "Leveling"))
+        s.lua.execute(b"__talents.fail = nil local load = C_ClassTalents.LoadConfig "   # its unsaved edits: a load
+                      b"C_ClassTalents.LoadConfig = function(id, ...) if id == __talents.selected then "
+                      b"__talents.selected = -1 local r = load(id, ...) __talents.selected = id return r end "
+                      b"return load(id, ...) end")
+        again = self.call(s, "tune.talent.set", "{ value = 'Leveling' }")
+        self.run_it(s)
+        s.run(0.3)
+        self.assertFalse(self.done(s, again["id"]))                         # the one in use already: still loading
+        s.run(0.5)
+        self.assertTrue(self.done(s, again["id"]))
+
     def test_a_macros_icon_and_its_place_on_the_bars(self):
         """a change of text leaves the icon the macro keeps (a question-mark one keeps following its spell), and undo
         puts back the text; deleting a macro on the action bars says undo cannot put it back there"""

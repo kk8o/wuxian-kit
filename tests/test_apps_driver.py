@@ -123,11 +123,6 @@ class Driver(Base):
         self.agent(s, "kit.app.open", "{ app = 'cc' }")
         s.lines.clear()
         self.assertTrue(s.lua.eval(b"(WuxianKit:AppControl('cc', 'submit'))"))
-        self.assertTrue(s.lua.eval(b"(WuxianKit:AppControl('cc', 'stop'))"))
-        self.assertEqual(self.app_events(s, "cc")[-1], {"app": "cc", "on": False, "why": "player"})
-        st = self.agent(s, "kit.app.status", "{ app = 'cc' }")
-        self.assertEqual((st["on"], st["why"], st["driver"]), (False, "player", "local"))
-        self.agent(s, "kit.app.open", "{ app = 'cc' }")
         self.agent(s, "kit.app.stop", "{ app = 'cc' }")
         self.assertEqual(self.app_events(s, "cc")[-1], {"app": "cc", "on": False, "why": "stopped"})
         self.agent(s, "kit.app.open", "{ app = 'cc' }")
@@ -136,6 +131,10 @@ class Driver(Base):
         self.assertEqual(self.app_events(s, "cc")[-1], {"app": "cc", "on": False, "why": "extension"})
         self.assertIn("why is stopped", self.fails(s, "kit.app.stop", "{ app = 'cc', why = 'player' }"))
         self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        self.assertTrue(s.lua.eval(b"(WuxianKit:AppControl('cc', 'stop'))"))
+        self.assertEqual(self.app_events(s, "cc")[-1], {"app": "cc", "on": False, "why": "player"})
+        st = self.agent(s, "kit.app.status", "{ app = 'cc' }")
+        self.assertEqual((st["on"], st["why"], st["driver"]), (False, "player", "local"))
         self.agent(s, "kit.app.forget", "{ app = 'cc' }")
         self.assertEqual(s.chat(), "")
 
@@ -165,6 +164,30 @@ class Driver(Base):
         self.assertEqual(self.status(s2, "cc")["why"], "left")
         self.assertEqual([line for line in s2.lines if "Data" in line], [])
 
+    def test_its_lease_at_a_login_with_listening(self):
+        """WoWBridge 0.10.3 (Listening): a run kept from the last session that lapsed meanwhile waits half a minute for
+        无限工坊 after the login; it does not come: the run stops, why left, still without a line. One 无限工坊 heard
+        from in that half minute goes on, and its lease running out later is told as ever"""
+        s = self.start()
+        self.agent(s, "kit.app.declare", LEASED)
+        self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        s2 = s.reload(t0=s.now() + 600)                                   # back ten minutes later: lapsed meanwhile
+        s2.lua.execute(b"local ns = ... ns.Listening = function() return false end", s2.ns)
+        self.start(s2)
+        self.assertEqual(self.app_events(s2, "cc"), [])                   # it waits for 无限工坊
+        s2.run(31)
+        self.assertEqual(self.app_events(s2, "cc"), [{"app": "cc", "on": False, "why": "left"}])
+        self.assertEqual([line for line in s2.lines if "Data" in line], [])
+        self.agent(s2, "kit.app.open", "{ app = 'cc' }")
+        s3 = s2.reload(t0=s2.now() + 600)
+        s3.lua.execute(b"local ns = ... ns.Listening = function() return false end", s3.ns)
+        self.start(s3)
+        s3.run(5)
+        self.agent(s3, "kit.app.status", "{ app = 'cc' }")               # 无限工坊 is back: heard from
+        s3.run(70)
+        self.assertEqual(self.app_events(s3, "cc"), [{"app": "cc", "on": False, "why": "left"}])
+        self.assertEqual([line for line in s3.lines if "Data" in line],
+                         ["|cffd8a85a[WuxianKit]|r Data: its local program does not answer, stopped"])
 
     def test_kept_alive_while_the_app_listens(self):
         """WoWBridge 0.10.3 says the App reads app.cc (its handle's Listening): the run is heard from without a
@@ -227,7 +250,7 @@ class Card(Base):
         s.ns.SetLanguage(b"zhCN")
         self.assertEqual(card(), (["本机端运行中"], ["停止", "Submit"]))
         click(button(p, "停止"))
-        self.assertEqual(card(), (["已停止"], ["开始"]))
+        self.assertEqual(card(), (["已停止", "点「开始」前保持停止"], ["开始"]))
         self.assertTrue(button(p, "开始")[b"primary"])
         self.roster(s, running=False)                                     # its program is not there: nobody would drive it
         self.assertEqual(card(), (["已停止", "本机端未运行"], ["开始"]))
@@ -239,7 +262,8 @@ class Card(Base):
         self.roster(s, on=False)                                          # nor one turned off in 无限工坊's App
         self.assertIs(button(p, "Start")[b"enabled"], False)
         self.roster(s)
-        self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        self.assertEqual(card(), (["Stopped", "Stays stopped until you click Start"], ["Start"]))
+        click(button(p, "Start"))
         s.run(70)
         self.call(s, "kit.app.status", "{ app = 'cc' }")                  # (an addon's call: no heartbeat)
         self.assertEqual(card(), (["Local part not responding, stopped"], []))
@@ -280,6 +304,44 @@ class Card(Base):
         self.assertIs(self.status(s, "cc")["on"], True)
         s.run(70)                                                         # none: its lease
         self.assertEqual(self.app_events(s, "cc")[-1], {"app": "cc", "on": False, "why": "left"})
+
+    def test_the_players_stop_holds(self):
+        """the player's stop (its card's 停止, or /wk cc stop) holds through reloads and logins: 无限工坊's
+        kit.app.open does not start it, it answers on false, blocked "player" (kit.app.status: why "player", as
+        ever); its card's 开始 alone starts it again, after which kit.app.open goes on with it as before"""
+        s = self.start()
+        self.agent(s, "kit.app.declare", LEASED)
+        self.roster(s)
+        self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        p = self.panel(s, "cc")
+        click(button(p, "Stop"))
+        told = len(self.app_events(s, "cc"))
+        st = self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        self.assertEqual((st["on"], st["blocked"], st["why"]), (False, "player", "player"))
+        self.assertEqual(self.app_events(s, "cc")[told:], [])
+        st = self.agent(s, "kit.app.status", "{ app = 'cc' }")
+        self.assertEqual((st["on"], st["why"]), (False, "player"))
+        self.assertNotIn("blocked", st)                                   # (the card's: nothing blocks its 开始)
+        for s2 in (self.start(s.reload()), self.start(s.reload(t0=s.now() + 86400))):   # a reload; the next day
+            self.agent(s2, "kit.app.declare", LEASED)                     # 无限工坊 at kit.ready: declares, opens
+            self.roster(s2)
+            st = self.agent(s2, "kit.app.open", "{ app = 'cc' }")
+            self.assertEqual((st["on"], st["blocked"]), (False, "player"))
+            s2.run(40)
+            self.assertIs(self.status(s2, "cc")["on"], False)
+            self.assertEqual(self.app_events(s2, "cc"), [])
+            s = s2
+        p = self.panel(s, "cc")
+        self.assertEqual((self.redraw(s), labels(p)), (["Stopped", "Stays stopped until you click Start"], ["Start"]))
+        click(button(p, "Start"))                                         # the player's own: it runs again
+        self.assertEqual(self.app_events(s, "cc"), [{"app": "cc", "on": True}])
+        st = self.agent(s, "kit.app.open", "{ app = 'cc' }")
+        self.assertIs(st["on"], True)
+        self.assertNotIn("blocked", st)
+        self.agent(s, "kit.app.stop", "{ app = 'cc', why = 'extension' }")   # a stop not the player's: opened again
+        self.assertIs(self.agent(s, "kit.app.open", "{ app = 'cc' }")["on"], True)
+        s.lua.execute(b"WuxianKit:AppControl('cc', 'stop')")              # /wk cc stop is the player's too
+        self.assertEqual(self.agent(s, "kit.app.open", "{ app = 'cc' }")["blocked"], "player")
 
     def test_only_one_a_program_drives(self):
         s = self.start()

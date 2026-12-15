@@ -58,6 +58,7 @@ local A = Kit:Words {
 		FACT_GAME = "游戏", FACT_LOCAL = "本机端", LOCAL_STATE = { on = "运行中", idle = "未运行", off = "已停用" },
 		LOCAL_ON = "本机端运行中", LOCAL_OFF = "本机端未运行", LOCAL_STOPPED = "已停止",
 		LOCAL_LEFT = "本机端无响应，已停止", START = "开始", LIST_MORE = "另有 %d 项",
+		LOCAL_HELD = "点「开始」前保持停止",
 		WAITING = "等待中", WAIT_HINT = "就绪后自动开始",
 		LISTENERS = "后台监听", LISTEN_MORE = "%s 等 %d 项", LISTEN_UNTIL = "至 %s",
 		NO_LINK = "无限工坊未连接", NO_LINK_HINT = "打开无限工坊 App，游戏保持在前台或窗口模式",
@@ -80,6 +81,7 @@ local A = Kit:Words {
 		FACT_GAME = "Game", FACT_LOCAL = "Local part", LOCAL_STATE = { on = "Running", idle = "Not running", off = "Disabled" },
 		LOCAL_ON = "Local part running", LOCAL_OFF = "Local part not running", LOCAL_STOPPED = "Stopped",
 		LOCAL_LEFT = "Local part not responding, stopped", START = "Start", LIST_MORE = "%d more",
+		LOCAL_HELD = "Stays stopped until you click Start",
 		WAITING = "Waiting", WAIT_HINT = "Starts by itself once ready",
 		LISTENERS = "Background listeners", LISTEN_MORE = "%s, %d in all", LISTEN_UNTIL = "until %s",
 		NO_LINK = "Wuxian Workshop not connected", NO_LINK_HINT = "Open the Wuxian Workshop app; keep the game in front or windowed",
@@ -1266,11 +1268,12 @@ end)
 
 -- /wk <app> <rest>: the page its card is on when nothing follows; a word that names one of its controls (UI.AppControl: a word of
 -- ns.CONTROL_WORDS, or the cmd or the label of one of its own) the command, given by its cmd; else the player's words,
--- when it takes them; else what it takes
+-- when it takes them; else what it takes. Only a rest of one word is a command: words that begin with one ("stop
+-- greeting new members") are what the player says
 local function AppCommand(id, rest)
 	if rest == "" then return Kit:Window("app:" .. id) end
 	local name = A.NAME:format(UI.AppTitle(id))
-	local c = UI.AppControl(id, rest:match("^(%S+)"))
+	local c = not rest:find("%s") and UI.AppControl(id, rest) or nil
 	if c then
 		local ok, told = Kit:AppControl(id, c.cmd)
 		if not ok then return ns.Say(A.NOT_RUNNING:format(name)) end
