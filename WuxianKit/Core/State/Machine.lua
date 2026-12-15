@@ -26,7 +26,8 @@
 --       needs = { when = cond, machines = { ["<ext>.sort"] = "done" }, timeout = 30 },
 --       beat = 1,                                              -- seconds between heartbeats while it runs
 --       accepts = { "taken" },                                 -- the events the post capability takes from outside
---                                                              -- (not an outer event: halted it takes anyway)
+--                                                              -- (not an outer event: halted it takes anyway;
+--                                                              -- not one of M.CORE, the runtime's own)
 --       on_manual = "pause",                                   -- or "fail": what the outer event manual does
 --       pause = function(m, ev) end, resume = function(m, ev) end, cancel = function(m, ev) end,
 --       initial = "taking",
@@ -120,6 +121,9 @@
 -- only. These capabilities exist while M.Open() says so (the lab module sm, once Lab.lua is there). A state with
 -- confirm proposes the step kit.sm.confirm { machine, run, state } when it is entered and stays; the outcome comes as
 -- the event confirmed, declined or expired (the state has on.confirmed); leaving the state takes the proposal back.
+-- Only the runtime posts those three and child (M.CORE): accepts, a timer or a when naming one is an error at the
+-- definition, m:Post, Machine:Post and the post capability refuse them, and one that is not the runtime's is dropped
+-- (otherwise lab.sm.post could click for the player).
 -- A state's confirm.category is the machine's extension's own scope, as the start capability's is (<ext>.<category>:
 -- the player who ticked it for the start is not asked again on the way); with none the step's scope is
 -- kit.sm.<ext>.<name>, which nobody can tick: asked each time. kit.sm.confirm is not behind the lab's gate (it is
@@ -158,6 +162,10 @@ local M = {
 	FINAL = { done = true, failed = true, cancelled = true },
 	OUTER = { pause = "Paused", resume = "Resumed", cancel = "Cancelled", manual = "Manual", preempted = "Preempted",
 		halted = "Halted" },
+	-- the events only the runtime posts: the player's answer to a state's confirm (kit.sm.confirm ran; the proposal
+	-- was declined, failed or expired) and a child run's end, which may be the player's answer in the child. No
+	-- accepts, post, timer or when may name them: from outside they would answer for the player
+	CORE = { confirmed = true, declined = true, expired = true, child = true },
 	BY = { wake = "activity", needs = "needs", blocked = "timeout" },
 	SPEC = { title = true, doc = true, args = true, confirm = true, needs = true, beat = true, initial = true,
 		states = true, on_manual = true, pause = true, resume = true, cancel = true, accepts = true },
@@ -496,7 +504,7 @@ function M.ChildEnded(parent, m, info)
 			c.info, entry = info, c
 		end
 	end
-	M.Push({ def = parent.def, run = parent.run, name = "child", data = info })
+	M.Push({ def = parent.def, run = parent.run, name = "child", data = info, core = true })
 	for _, sc in ipairs({ parent.scSub or false, parent.scTop or false }) do
 		if sc and sc.live and sc.co and entry and sc.await == entry then
 			sc.await = nil
@@ -625,6 +633,9 @@ end
 -- the event goes to the state the run is in
 function M.Fire(m, e)
 	local name = e.name
+	if M.CORE[name] and not e.core then                 -- (the entries refuse it already: whatever else gets one here)
+		return M.Debug("dropped", m.def, m.run, ("the event %s: %s"):format(name, M.CoreWhy(name)))
+	end
 	local h = (m.sub and m.sub.on[name]) or (m.top and m.top.on[name])
 	if not h then
 		if name == "declined" or name == "expired" then
@@ -786,6 +797,7 @@ end
 
 function Run:Post(event, data)
 	if type(event) ~= "string" or event == "" then error("m:Post(event, data): event is a name", 2) end
+	if M.CORE[event] then error("m:Post(event, data): " .. M.CoreWhy(event), 2) end
 	return M.Push({ def = self.def, run = self.run, name = event, data = data })
 end
 
@@ -1189,6 +1201,7 @@ function Machine:Post(run, event, data)
 	if type(run) ~= "number" or type(event) ~= "string" or event == "" then
 		error("Machine:Post(run, event, data): run is a run's number, event a name", 2)
 	end
+	if M.CORE[event] then error("Machine:Post(run, event, data): " .. M.CoreWhy(event), 2) end
 	return M.Push({ def = self, run = run, name = event, data = data })
 end
 
@@ -1256,6 +1269,16 @@ end)
 
 function M.Bad(id, text, ...)
 	error(("%s: %s"):format(id, select("#", ...) > 0 and text:format(...) or text), 0)
+end
+
+-- why an event of M.CORE's comes from the runtime alone (accepts, post, a timer, a when name it: an error)
+function M.CoreWhy(event)
+	if event == "child" then
+		return "child is the runtime's own event (a child run ended; it may carry the player's answer there): "
+			.. "only the runtime posts it"
+	end
+	return ("%s is the player's answer to a state's confirm: only the click on kit.sm.confirm (or its proposal "
+		.. "declined or expired) posts it, nothing from outside"):format(event)
 end
 
 -- the names of a set in one line, sorted (but: left out)
@@ -1326,6 +1349,7 @@ function M.State(id, name, s, parent, b)
 			for _, event in ipairs(M.Sorted(t)) do
 				local seconds = t[event]
 				if type(event) ~= "string" or event == "" then M.Bad(id, "%s: %s is { event = seconds }", what, kind) end
+				if M.CORE[event] then M.Bad(id, "%s: %s.%s: %s", what, kind, event, M.CoreWhy(event)) end
 				if not ns.Finite(seconds) or seconds < 0 or (kind == "every" and seconds <= 0) then
 					M.Bad(id, "%s: %s.%s is seconds%s", what, kind, event, kind == "every" and ", above 0" or ", 0 or more")
 				end
@@ -1339,6 +1363,7 @@ function M.State(id, name, s, parent, b)
 			if type(event) ~= "string" or event == "" or type(s.when[event]) ~= "table" then
 				M.Bad(id, "%s: when is { event = condition }", what)
 			end
+			if M.CORE[event] then M.Bad(id, "%s: when.%s: %s", what, event, M.CoreWhy(event)) end
 			st.when[#st.when + 1] = { name = event, cond = s.when[event] }
 		end
 	end
@@ -1508,6 +1533,7 @@ function M.Build(ext, name, spec)
 				M.Bad(id, "accepts: %s is an outer event, the runtime's: from outside it comes by lab.sm.pause, "
 					.. "lab.sm.cancel or lab.sm.resume (a proposal), and post takes halted without accepts", event)
 			end
+			if M.CORE[event] then M.Bad(id, "accepts: %s", M.CoreWhy(event)) end
 			b.accepts[event] = true
 		end
 	end
@@ -1680,7 +1706,8 @@ function M.ConfirmCap()
 				M.confirms[sc.proposal] = nil
 				sc.proposal = nil
 			end
-			M.Push({ def = m.def, run = m.run, name = "confirmed", data = { state = a.state }, sc = sc, n = sc.n })
+			M.Push({ def = m.def, run = m.run, name = "confirmed", data = { state = a.state }, sc = sc, n = sc.n,
+				core = true })
 			return { run = m.run }
 		end })
 	return M.confirmCap
@@ -1716,7 +1743,7 @@ Kit:On("kit.proposal", function(_, p)
 	if state == "done" or state == "undone" or not (sc.live and sc.m == m and sc.confirming) then return end
 	sc.confirming = nil
 	M.Push({ def = m.def, run = m.run, name = state == "expired" and "expired" or "declined",
-		data = { proposal = p.id, detail = state == "failed" and ns.Text(p.error) or nil }, sc = sc, n = sc.n })
+		data = { proposal = p.id, detail = state == "failed" and ns.Text(p.error) or nil }, sc = sc, n = sc.n, core = true })
 end)
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -1889,9 +1916,11 @@ function M.Caps(base)
 			args = { machine = "string", run = "number", event = "string", data = "any?" },
 			doc = ("for the program of a local extension, not an agent: reports an event to a machine's run (what its "
 				.. "executor saw: halted, or one of the events the machine accepts, %slist's accepts). Refused for another "
-				.. "event, or when run is not the machine's current run. Answers {run, phase}. %s"):format(base, machine),
+				.. "event (never confirmed, declined, expired or child: only the runtime posts those, the player's "
+				.. "answer to a confirm among them), or when run is not the machine's current run. Answers {run, phase}. %s"):format(base, machine),
 			run = function(_, a)
 				local def = M.Named(a.machine, base)
+				if M.CORE[a.event] then error(("%s: %s"):format(def.id, M.CoreWhy(a.event)), 0) end
 				if a.event ~= "halted" and not def.accepts[a.event] then
 					local names = M.Keys(def.accepts, "halted")
 					error(("%s takes halted%s from outside, not %s"):format(def.id, names ~= "" and (", " .. names) or "",

@@ -27,7 +27,8 @@ bindings, macros, Edit Mode layouts, talent loadouts, equipment sets, bag sortin
   "autoLootDefault", "value": "1"}}, {"cap": "tune.binding.set", "args": {"key": "CTRL-M", "value": "TOGGLEWORLDMAP"}}]}`.
   `cap` is a capability id with dots; profile steps take only ids.
 - Turning an addon on or off, and the character models, take effect after a UI reload: when the proposal is done, ask
-  the player, then call the workshop's `reload`.
+  the player, then call the workshop's `reload`. WuxianKit and WoWBridge (your link to the game) cannot be turned off,
+  by their name in any case or by their number.
 - Macros, layouts, talent loadouts, new equipment sets, the action bars shown and the window's size take a moment to
   apply. The proposal waits for the game (talent loadouts up to 10 s, the others 5 s) and fails if the change does not
   stay. A loadout name two loadouts share is refused: ask the player to rename one. Setting the loadout in use loads it

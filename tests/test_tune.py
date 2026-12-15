@@ -283,6 +283,46 @@ class Tune(unittest.TestCase):
         self.assertIn("no addon Nope", self.fails(s, "WuxianKit:Call('tune.addon.get', { name = 'Nope' })"))
         self.assertEqual([(x["name"], x["on"]) for x in self.call(s, "tune.addon.list")], [("WuxianKit", True), ("WxDemo", True)])
 
+    def test_wuxiankit_and_wowbridge_stay_on(self):
+        """the client finds an addon by its name in any case, or by its number: whichever way it is named, WuxianKit
+        and WoWBridge (the agent's link) are not turned off; on, or another addon off, still goes"""
+        s = self.start(fixtures=("WxDemo",))
+        s.lua.execute(b"""
+            __installed[#__installed + 1] = { name = "WoWBridge", title = "WoWBridge", meta = {}, loaded = true }
+            -- as the client looks an addon up: a name in any case, a number (or a string of one) its place in the list
+            local function find(which)
+                local n = tonumber(which)
+                if n then return __installed[n] end
+                for _, a in ipairs(__installed) do
+                    if a.name:lower() == which:lower() then return a end
+                end
+            end
+            C_AddOns.DoesAddOnExist = function(which) return find(which) ~= nil end
+            C_AddOns.GetAddOnInfo = function(which)
+                local a = find(which)
+                if a then return a.name, a.title, "", not a.disabled, "", "INSECURE" end
+            end
+            C_AddOns.GetAddOnEnableState = function(which) local a = find(which) return (a and not a.disabled) and 2 or 0 end
+            C_AddOns.DisableAddOn = function(which) local a = find(which) if a then a.disabled = true end end
+            C_AddOns.EnableAddOn = function(which) local a = find(which) if a then a.disabled = false end end
+            __at = {}
+            for i, a in ipairs(__installed) do __at[a.name] = i end
+        """)
+        at = py(s.g("__at"))
+        for name in ("WuxianKit", "wuxiankit", "WUXIANKIT", str(at["WuxianKit"])):
+            self.assertIn("WuxianKit keeps itself on",
+                          self.fails(s, f"WuxianKit:Call('tune.addon.set', {{ name = '{name}', value = false }})"))
+        for name in ("WoWBridge", "wowbridge", "WOWBRIDGE", str(at["WoWBridge"])):
+            self.assertIn("WuxianKit keeps WoWBridge on",
+                          self.fails(s, f"WuxianKit:Call('tune.addon.set', {{ name = '{name}', value = false }})"))
+        self.assertEqual(self.proposals(s), [])
+        self.assertFalse(any(a.get("disabled") for a in py(s.g("__installed"))))
+        # on is no harm; another addon, by its name in another case or its number, still goes off
+        self.call(s, "tune.addon.set", "{ name = 'wowbridge', value = true }")
+        self.call(s, "tune.addon.set", "{ name = 'wxdemo', value = false }")
+        self.call(s, "tune.addon.set", f"{{ name = '{at['WxDemo']}', value = false }}")
+        self.assertEqual(len(self.proposals(s, "pending")), 3)
+
     def test_profiles(self):
         s = self.start()
         kept = self.call(s, "tune.profile.capture",
