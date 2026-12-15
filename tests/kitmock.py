@@ -81,7 +81,7 @@ local function new(kind, parent)
 	return r
 end
 for _, m in ipairs({ "SetFrameStrata", "SetFrameLevel", "SetToplevel", "SetClampedToScreen", "EnableMouse", "SetMovable",
-	"RegisterForDrag", "RegisterForClicks", "ClearAllPoints", "SetAllPoints", "SetJustifyH", "SetJustifyV", "SetWordWrap",
+	"RegisterForDrag", "RegisterForClicks", "ClearAllPoints", "SetAllPoints", "SetJustifyH", "SetJustifyV",
 	"SetTexture", "SetTexCoord", "SetPushedTextOffset", "SetHighlightTexture", "SetIgnoreParentScale", "SetClipsChildren",
 	"EnableMouseWheel", "SetAutoFocus", "SetFontObject", "SetTextInsets", "SetMaxLetters", "HighlightText" }) do
 	Region[m] = function() end
@@ -126,7 +126,13 @@ function Region:CreateFontString() return new("FontString", self) end
 function Region:SetText(t) self.text = t end
 function Region:GetText() if type(self.text) ~= "table" then return self.text end end   -- (f.text: a child kept by the addon)
 function Region:SetTextColor(r, g, b, a) self.color = { r, g, b, a } end
-function Region:GetStringHeight() return 14 end
+-- a text's height: one line of 14; with __wrap (set by a test) a text wider than its width wraps, as in the client, a
+-- line of 14 for each width's worth of it (GetStringWidth). The screen's height is UIParent's (UIParent:SetHeight)
+function Region:SetWordWrap(on) self.nowrap = not on end
+function Region:GetStringHeight()
+	if not (__wrap and self.w and self.w > 0) or self.nowrap then return 14 end
+	return 14 * math.max(1, math.ceil(self:GetStringWidth() / self.w))
+end
 function Region:SetFontString(fs) self.fontString = fs end
 function Region:SetEnabled(v) self.enabled = v and true or false end
 function Region:IsEnabled() return self.enabled ~= false end

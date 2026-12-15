@@ -5,7 +5,8 @@
 -- waits SETTLE seconds: a click meant for the one before never runs one the player has not seen; only the player's
 -- Next skips the wait. No step is left out: steps that need more room than the window has (about half the screen)
 -- scroll with the wheel, never past a line not drawn yet, and Run (and /wk yes) stays off until the last line has been
--- in the window. Every way to run one goes by UI.Ready: the button, /wk yes, /wk yes <n> (another than the one in front
+-- in the window; a line too long for the screen (the window would go past its edge) is never seen whole: Run stays off,
+-- the player can only decline it. Every way to run one goes by UI.Ready: the button, /wk yes, /wk yes <n> (another than the one in front
 -- comes to the front, with the wait) and the key binding; while the game's interface is hidden (Alt+Z) nothing counts
 -- as seen, and the wait starts again when it shows. A step whose preview has tokens (its spec's links = true: the
 -- lines it escaped, step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
@@ -18,6 +19,7 @@ local Kit, L, UI = ns.Kit, ns.L, ns.UI
 local S, C = UI.Skin, UI.Skin.C
 
 local W, SETTLE, WHEEL = 400, 1, 3
+local TAIL = 84                         -- the window under the steps' lines: the line about pages, a status line, the buttons
 local f                                 -- the frame, made the first time it shows
 local shown                             -- the id it shows
 local drawn                             -- the id drawn last, kept while the window hides
@@ -25,12 +27,17 @@ local shownAt = 0                       -- GetTime() when it showed one other th
 local chosen                            -- the player picked it (Next): no wait
 local top = 1                           -- the first line of the steps drawn (the wheel moves it)
 local seen = {}                         -- [id] = true: every line of its steps has been in the window
+local tall = {}                         -- [id] = true: a line of its steps is too long for the screen: never seen whole
 local hid                               -- the game's interface was hidden at a draw: the wait again when it shows
 
--- the room for the steps' lines: about half the screen
-local function Room()
+-- the screen's height, and the room for the steps' lines: about half of it
+local function Screen()
 	local h = UIParent and UIParent:GetHeight() or 0
-	return math.floor((h >= 400 and h or 768) * 0.55)
+	return h >= 400 and h or 768
+end
+
+local function Room()
+	return math.floor(Screen() * 0.55)
 end
 
 local function Line(text, color, indent)
@@ -94,7 +101,7 @@ function UI.DrawProposal()
 	local list = ns.Waiting()
 	if #list == 0 then
 		shown = nil
-		seen = {}
+		seen, tall = {}, {}
 		if f then f:Hide() end
 		return
 	end
@@ -153,19 +160,22 @@ function UI.DrawProposal()
 					f.used, f.y = used, y
 					break
 				end
+				if f.y + TAIL > Screen() then tall[shown] = true end   -- (alone on its page, and still past the edge)
 				last = n
 			end
 		end
 		if n > last then break end
 	end
 	f.last, f.total = last, total
-	if last >= total and inView then seen[shown] = true end
+	if last >= total and inView and not tall[shown] then seen[shown] = true end
 	if top > 1 or last < total then                   -- more than the room: the same height on every page
 		f.y = math.max(f.y, y0 + room)
 		Line(L.STEP_PAGE:format(top, last, total) .. (seen[shown] and "" or (" · " .. L.STEP_UNSEEN)), C.muted, 12)
 	end
 	local why, status = ns.Blocked(p), nil
-	if why == "after" then
+	if tall[shown] then
+		status, why = L.STEP_TALL, "tall"
+	elseif why == "after" then
 		status = L.WAIT_AFTER:format(p.after - time())
 	elseif why then
 		status = L.NOT_READY:format(ns.Text(why))
@@ -207,8 +217,9 @@ function UI.Settling()
 	return f ~= nil and f:IsShown() and (GetTime() - shownAt < SETTLE or not seen[shown])
 end
 
--- why proposal id cannot run by the player's hand now (nil: it can): "hidden" (the game's interface is hidden),
--- "unseen" (not every line of its steps has been in the window), "settle" (it came in front in the last SETTLE seconds).
+-- why proposal id cannot run by the player's hand now (nil: it can): "hidden" (the game's interface is hidden), "tall"
+-- (a line of its steps is too long for the screen), "unseen" (not every line of its steps has been in the window),
+-- "settle" (it came in front in the last SETTLE seconds).
 -- The one way for Run, /wk yes, /wk yes <n> and the key binding: one waiting that is not in front comes to the front
 -- (from its first line, with the wait), so the player sees what the number stands for before it runs
 function UI.Ready(id)
@@ -220,6 +231,7 @@ function UI.Ready(id)
 	shown = id
 	UI.DrawProposal()                             -- (as it is now: the interface shown again, the time)
 	if not f:IsVisible() then return "hidden" end
+	if tall[id] then return "tall" end
 	if not seen[id] then return "unseen" end
 	if GetTime() - shownAt < SETTLE then return "settle" end
 	return nil

@@ -333,6 +333,67 @@ class ProposalWindow(unittest.TestCase):
         s.run(1.1)                                                        # its next draw: in front again
         self.assertEqual(self.over(s), [])
 
+    LONG = b"""
+    local x = WuxianKit:Extension('lt', { title = 'LT' })
+    x:Do('long', { title = 'long', args = { n = 'number', size = 'number' }, apply = function() __long = true end,
+        preview = function(_, a)
+            local out = {}
+            for i = 1, a.n do out[i] = ('%d '):format(i) .. ('word '):rep(a.size / 5) end
+            return out
+        end })
+    """
+
+    def wrapping(self, s, height):
+        """texts wrap at their width (a line of 14 for each width's worth) on a screen `height` high"""
+        s.lua.execute(b"__wrap = true UIParent:SetHeight(%d)" % height)
+        s.lua.execute(self.LONG)
+        s.run(0.1)
+
+    def test_long_lines_wrap_and_every_page_fits(self):
+        """lines that wrap to several (a real screen's height: the page is about half of it): each page takes as many
+        as its room holds, the window stays on the screen, none is skipped, Run once the last has been in the window"""
+        s = self.start()
+        self.wrapping(s, 800)
+        s.lua.execute(b"__p = WuxianKit:Propose({ { 'lt.long', { n = 12, size = 300 } } }, { source = 'agent' })")
+        pid = s.lua.eval(b"__p.id")
+        pages = 0
+        while True:
+            a, b, n, drawn, _ = self.page(s)
+            pages += 1
+            self.assertLessEqual(self.window(s)[b"h"], 800)
+            for line, exp in zip(drawn, self.lines(s, pid)[a - 1:b]):
+                if exp is None:
+                    self.assertRegex(line, r"^\[.+\] ")
+                else:
+                    self.assertEqual(line, exp)
+            if b == n:
+                break
+            self.assertFalse(self.window(s)[b"run"][b"enabled"])
+            self.wheel(s, -1)
+        self.assertGreater(pages, 2)
+        s.run(1.1)
+        self.assertTrue(self.window(s)[b"run"][b"enabled"])
+        click(self.window(s)[b"run"])
+        self.assertTrue(s.g("__long"))
+
+    def test_a_line_taller_than_the_screen(self):
+        """a line too long for the screen (the window would go past its edge, the line's end with it) is never seen
+        whole: Run stays off, /wk yes says why, the player can only decline"""
+        s = self.start()
+        self.wrapping(s, 400)
+        s.lua.execute(b"__p = WuxianKit:Propose({ { 'lt.long', { n = 2, size = 2000 } } }, { source = 'agent' })")
+        pid = s.lua.eval(b"__p.id")
+        for _ in range(3):
+            self.wheel(s, -1)
+        s.run(1.1)
+        self.assertFalse(self.window(s)[b"run"][b"enabled"])
+        self.assertIn("A line is too long for the screen", "\n".join(texts(self.window(s))))
+        self.yes(s)
+        self.assertIn(f"Proposal #{pid}: a line is too long for the screen", s.chat())
+        self.assertEqual((self.state(s, pid), s.g("__long")), ("pending", None))
+        self.slash(s, f"no {pid}")
+        self.assertEqual(self.state(s, pid), "declined")
+
 
 if __name__ == "__main__":
     unittest.main()
