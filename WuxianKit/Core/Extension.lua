@@ -29,7 +29,7 @@
 --                                          same note once); ext:Redraw(): the page drawn again (a switch turned elsewhere)
 --   ext:Scope(name, title | { title, budget = { per, most } })   a category the player may let go without asking;
 --                                          name may have dots (guild.reply); budget: the limit suggested when it is
---                                          ticked (ns.ScopeBudget)
+--                                          ticked (ns.ScopeBudget), per 60..86400 s, most 1..100 (another: an error)
 --   ext:Option(name, { title, kind, default, hint, changed(self, value), get(), set(value), ... })   a choice the
 --                                          player makes on its page (or an OptionsPanel), and only there: kit.options
 --                                          reads them, nothing else changes them; ext:Get(name) is its value (a list: a
@@ -287,18 +287,22 @@ function Kit:Extension(id, info)
 	return ext
 end
 
--- a budget as given: { per = seconds, most = times }, both positive, else nil
-local function Budget(b)
-	if type(b) ~= "table" then return nil end
-	local per, most = tonumber(b.per), tonumber(b.most)
-	if not (ns.Finite(per) and ns.Finite(most) and per > 0 and most >= 1) then return nil end
-	return { per = per, most = math.floor(most) }
-end
-
+-- a suggested budget is one the core takes when the player ticks the scope (ns.Budget, Proposals.lua: per 60..86400 s,
+-- most 1..100, whole numbers): any other is refused where it is declared, not taken as no limit nor changed in silence
 function Extension:Scope(name, label)
 	local id = self.id .. "." .. name
 	local budget
-	if type(label) == "table" then label, budget = label.title, Budget(label.budget) end
+	if type(label) == "table" then
+		label, budget = label.title, label.budget
+		if budget ~= nil then
+			budget = ns.Budget(budget)
+			if not budget then
+				local B = ns.BUDGET
+				error(("ext:Scope(%s, spec): budget is { per = %d to %d seconds, most = 1 to %d }"):format(ns.Text(name),
+					B.PER_MIN, B.PER_MAX, B.MOST_MAX), 2)
+			end
+		end
+	end
 	if not self.scopes[id] then self.scopeOrder[#self.scopeOrder + 1] = id end
 	self.scopes[id] = label or name
 	self.budgets = self.budgets or {}
@@ -307,11 +311,13 @@ function Extension:Scope(name, label)
 	return id
 end
 
--- the budget a scope's extension suggests for it ({ per, most }, a copy), or nil
+-- the budget a scope's extension suggests for it ({ per, most }, a copy), or nil; one that makes no sense (written past
+-- ext:Scope) is the strictest, never no limit
 function ns.ScopeBudget(scope)
 	local ext = type(scope) == "string" and extensions[scope:match("^([^.]+)%.") or ""]
 	local b = ext and ext.budgets and ext.budgets[scope]
-	return b and { per = b.per, most = b.most } or nil
+	if b == nil then return nil end
+	return ns.Budget(b) or ns.StrictestBudget()
 end
 
 -- what a registration now is: { setup = true } in setup; { run } while its files run (the run: ext.loads, or the

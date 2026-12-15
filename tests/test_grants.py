@@ -174,6 +174,69 @@ class Grants(unittest.TestCase):
         self.assertNotIn("demo.talk", self.grants(s))
         self.assertFalse(s.lua.eval(b"__ns.Act('grant', 5, true)"))
 
+    def test_a_suggested_budget_out_of_range(self):
+        """ext:Scope refuses a suggested budget the core would not take (per 60..86400 s, most 1..100, numbers): an
+        error where it is declared, and no scope, so nothing ticks it into no limit; one in range is taken (whole)"""
+        s = self.start()
+        s.lua.execute(b"__b = WuxianKit:Extension('bud', { title = 'Bud' })")
+        for bad in ("{ per = 30, most = 1 }", "{ per = 600, most = 200 }", "{ per = 0, most = 3 }",
+                    "{ per = 600, most = 0 }", "{ per = 86401, most = 1 }", "{ per = 'x', most = 1 }",
+                    "{ per = 1/0, most = 1 }", "{}", "'some'"):
+            ok, err = s.lua.eval(f"pcall(function() __b:Scope('odd', {{ title = 'Odd', budget = {bad} }}) end)".encode())
+            self.assertFalse(ok, bad)
+            self.assertIn("budget is { per = 60 to 86400 seconds, most = 1 to 100 }", err.decode(), bad)
+        self.assertIsNone(s.lua.eval(b"__b.scopes['bud.odd']"))
+        s.lua.execute(b"__b:Scope('fine', { title = 'Fine', budget = { per = 60.5, most = 2 } })")
+        self.assertEqual(py(s.lua.eval(b"__ns.ScopeBudget('bud.fine')")), {"per": 60, "most": 2})
+
+    def test_the_suggested_budget_when_ticked(self):
+        """ticked in the window (no budget given), a scope takes its extension's suggested budget, and the agent's
+        steps beyond it ask; a suggestion that makes no sense (written past ext:Scope) is the strictest budget, never
+        no limit, and the budget button goes on through budgets the core takes"""
+        s = self.start()
+        s.lua.execute(b"__b = WuxianKit:Extension('bud', { title = 'Bud' }) "
+                      b"__b:Scope('talk', { title = 'Talk', budget = { per = 600, most = 2 } }) "
+                      b"__b:Scope('odd', { title = 'Odd', budget = { per = 600, most = 2 } }) "
+                      b"__b:Say('poke', { title = 'poke', args = { scope = 'string' }, "
+                      b"scope = function(_, a) return a.scope end, apply = function() __n = (__n or 0) + 1 end })")
+        s.run(0.1)
+
+        def page():
+            if not (s.g("WuxianKitWindow") and s.g("WuxianKitWindow")[b"shown"]):
+                s.g("SlashCmdList")[b"WUXIANKIT"](b"")
+            w = s.g("WuxianKitWindow")
+            items = w[b"items"]
+            click(next(items[i] for i in range(1, len(items) + 1) if items[i][b"id"] == b"bud"))
+            return w
+
+        def check(label):
+            c = page()[b"checks"]
+            click(next(c[i] for i in range(1, len(c) + 1) if c[i][b"shown"] and c[i][b"label"][b"text"] == label))
+
+        def budget_button():
+            b = page()[b"buttons"]
+            return next(b[i] for i in range(1, len(b) + 1) if b[i][b"shown"]
+                        and b[i][b"label"][b"text"].decode().startswith(("Per", "No limit")))
+
+        check(b"Talk")
+        self.assertEqual(self.grants(s), {"bud.talk": {"per": 600, "most": 2, "used": 0}})
+        states = []
+        for _ in range(3):
+            s.lua.execute(b"__p = WuxianKit:Call('bud.poke', { scope = 'talk' }, { source = 'agent' })")
+            states.append(py(s.g("__p"))["state"])
+        self.assertEqual((states, s.g("__n")), (["done", "done", "pending"], 2))
+        check(b"Talk")                                                       # taken back
+        s.lua.execute(b"__b.budgets['bud.odd'] = { per = 30, most = 1 }")
+        self.assertEqual(py(s.lua.eval(b"__ns.ScopeBudget('bud.odd')")), {"per": 86400, "most": 1})
+        check(b"Odd")
+        self.assertEqual(self.grants(s), {"bud.odd": {"per": 86400, "most": 1, "used": 0}})
+        seen = []
+        for _ in range(6):
+            click(budget_button())
+            g = self.grants(s)["bud.odd"]
+            seen.append((g.get("per"), g.get("most")))
+        self.assertEqual(seen, [(600, 1), (600, 3), (600, 6), (3600, 10), (None, None), (86400, 1)])
+
     def test_saved_and_loaded(self):
         """grants with a budget are saved as { per, most }, without one as true; loading takes true and valid tables
         (an old save's true is no limit) and drops the rest"""
