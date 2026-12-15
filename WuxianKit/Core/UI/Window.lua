@@ -37,6 +37,15 @@
 local _, ns = ...
 local Kit, L, UI = ns.Kit, ns.L, ns.UI
 local S, C = UI.Skin, UI.Skin.C
+-- what tells the player's own hand, kept at load (Skin.lua): a macro's /run that replaces these later changes nothing
+local Pointed, KeyDown = S.Pointed, S.KeyDown
+local typeF, ipairsF, pcallF, issecret = type, ipairs, pcall, issecretvalue
+local After = C_Timer.After
+local GetBindingKeyF, GetBindingActionF = GetBindingKey, GetBindingAction
+local sub, match, find = string.sub, string.match, string.find
+local KEY_MODS = { { "ALT", IsAltKeyDown }, { "CTRL", IsControlKeyDown }, { "SHIFT", IsShiftKeyDown },
+	{ "META", IsMetaKeyDown } }
+local M = ns.Methods
 
 -- the words of the apps' parts (the window's pages, the card, the slash command)
 local A = Kit:Words {
@@ -249,8 +258,8 @@ end
 
 local function ByHand(control, typed)
 	if typed then
-		if S.KeyDown("ENTER") or S.KeyDown("NUMPADENTER") then return true end
-	elseif S.Pointed(control) then
+		if KeyDown("ENTER") or KeyDown("NUMPADENTER") then return true end
+	elseif Pointed(control) then
 		return true
 	end
 	ns.Say(L.BY_HAND_SET)
@@ -1301,10 +1310,14 @@ end
 
 -- Run stays the player's own hand: /wk yes counts only typed in a chat box and sent with Enter, not from a macro (its
 -- lines go by a hidden edit box of the client's), nor from Lua (SlashCmdList.WUXIANKIT('yes'), ChatEdit_SendText). It
--- is taken when the line comes (the box it came from is a chat frame's, one hooked before, Enter held down), and runs
--- once that box's OnEnterPressed is over (its hook, after the client's own): a line sent another way never gets there,
--- and is refused on the next frame. The key binding (WuxianKit_Yes) runs only while its key is held down.
+-- is taken when the line comes (the box it came from is a chat frame's, one hooked before, Enter held down, and the
+-- last change of its text was the player's typing: OnTextChanged's userInput, so a line a script put there with
+-- SetText or ChatFrameUtil.OpenChat for the player's next Enter is not), and runs once that box's OnEnterPressed is
+-- over (its hook, after the client's own): a line sent another way never gets there, and is refused on the next frame.
+-- The key binding (WuxianKit_Yes) runs only while its key is held down, a key the player bound in the game's key
+-- bindings (RunKeys, below).
 local typed = {}                                   -- [edit box] = true: a chat frame's, OnEnterPressed hooked
+local user = {}                                    -- [edit box] = true: the last change of its text was the player's
 local asked                                        -- { rest, box }: /wk yes taken, waiting for its box's Enter
 
 local function Entered(box)
@@ -1315,35 +1328,35 @@ local function Entered(box)
 	end
 end
 
+local function Changed(box, userInput) user[box] = userInput == true end
+
 -- the chat frames' edit boxes hooked (the client makes one for each chat tab and whisper window)
 local function HookBoxes()
 	local function Hook(box)
-		if type(box) == "table" and box.HookScript and not typed[box] then
+		if typeF(box) == "table" and box.HookScript and not typed[box] then
 			typed[box] = true
 			box:HookScript("OnEnterPressed", Entered)
+			box:HookScript("OnTextChanged", Changed)
 		end
 	end
 	for i = 1, NUM_CHAT_WINDOWS or 10 do Hook(_G["ChatFrame" .. i .. "EditBox"]) end
-	for _, name in ipairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do Hook(_G[name .. "EditBox"]) end
+	for _, name in ipairsF(typeF(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do Hook(_G[name .. "EditBox"]) end
 end
 HookBoxes()
 ns.When("load", HookBoxes)
-if type(FCF_OpenTemporaryWindow) == "function" then hooksecurefunc("FCF_OpenTemporaryWindow", HookBoxes) end
+if typeF(FCF_OpenTemporaryWindow) == "function" then hooksecurefunc("FCF_OpenTemporaryWindow", HookBoxes) end
 
-local function Down(key)
-	if not IsKeyDown then return false end
-	local d = IsKeyDown(key)
-	return not (issecretvalue and issecretvalue(d)) and d and true or false
-end
+local Down = KeyDown
 
 function SLASH.yes(rest, box)
 	if not (box and typed[box] and (Down("ENTER") or Down("NUMPADENTER"))) then
 		HookBoxes()
 		return ns.Say(L.BY_HAND)
 	end
+	if not user[box] then return ns.Say(L.BY_HAND) end   -- (put there by a script, for the player's Enter)
 	local a = { rest = rest, box = box }
 	asked = a
-	C_Timer.After(0, function()
+	After(0, function()
 		if asked == a then
 			asked = nil
 			ns.Say(L.BY_HAND)
@@ -1411,37 +1424,137 @@ ns.OnChange(function(what)
 	UI.Refresh()
 end)
 
--- whether a key bound to Run (WUXIANKIT_YES, in the game's key bindings) is held down now, with its modifiers, and the
--- keys held are not another binding's (SHIFT-F bound to a macro while F is Run's)
-local MODS = { { "ALT", "IsAltKeyDown" }, { "CTRL", "IsControlKeyDown" }, { "SHIFT", "IsShiftKeyDown" },
-	{ "META", "IsMetaKeyDown" } }
-local function Held(name)
-	local fn = _G[name]
-	if type(fn) ~= "function" then return false end
-	local d = fn()
-	return not (issecretvalue and issecretvalue(d)) and d and true or false
+-- Run's keys (WUXIANKIT_YES) count only as the player bound them in the game's key bindings (the settings panel, or
+-- quick keybind mode): those bound at the first login (none known yet: what is bound then), kept in WuxianKitDB.runKeys
+-- for the binding set in use (the account's, or the character's), and taken again whenever the bindings change while
+-- the key bindings are open, and when they close. A key bound to Run another way (a macro's SetBinding, even with
+-- SaveBindings and a reload) is not taken: the chat box says so once, pressing it says so again, and the /wk window
+-- shows Run's keys. (A script that opens the settings panel to bind is not told apart: the gate is what loads.)
+local trusted                                      -- [key] = true: Run's keys as the player bound them; nil: not known
+local told = {}                                    -- [key] = true: said already that it is not taken
+local panels = {}                                  -- the game's key bindings, as the client made them (kept once seen)
+
+local function RunKeys()
+	local out = {}
+	if not GetBindingKeyF then return out end
+	for _, k in ipairsF({ GetBindingKeyF("WUXIANKIT_YES") }) do
+		if typeF(k) == "string" then out[#out + 1] = k end
+	end
+	return out
 end
-local function RunKeyHeld()
-	if not (GetBindingKey and GetBindingAction) then return false end
-	for _, key in ipairs({ GetBindingKey("WUXIANKIT_YES") }) do
-		local base = key:sub(-2) == "--" and "-" or key:match("([^%-]+)$")
-		if base and Down(base) then
-			local want, combo = "-" .. key:sub(1, #key - #base), ""
-			local ok = true
-			for _, m in ipairs(MODS) do
-				local held, wanted = Held(m[2]), want:find("-" .. m[1] .. "-", 1, true) ~= nil
-				if wanted and not held then ok = false end
-				if held then combo = combo .. m[1] .. "-" end
-			end
-			local action = ok and GetBindingAction(combo .. base, true)
-			if ok and (action == "WUXIANKIT_YES" or action == "" or action == nil) then return true end
-		end
+
+local function SetName()
+	local set = GetCurrentBindingSet and GetCurrentBindingSet()
+	return set == 2 and ("char:" .. tostring(UnitGUID and UnitGUID("player") or "?")) or "account"
+end
+
+local function Keep()                              -- the keys bound now are the player's
+	local list = RunKeys()
+	trusted, told = {}, {}
+	for _, k in ipairsF(list) do trusted[k] = true end
+	if ns.db then
+		ns.db.runKeys = typeF(ns.db.runKeys) == "table" and ns.db.runKeys or {}
+		ns.db.runKeys[SetName()] = list
+	end
+end
+
+local function Known()                             -- at login: the saved ones, else what is bound now
+	local saved = ns.db and typeF(ns.db.runKeys) == "table" and ns.db.runKeys[SetName()]
+	if typeF(saved) ~= "table" then return Keep() end
+	trusted = {}
+	for _, k in ipairsF(saved) do
+		if typeF(k) == "string" then trusted[k] = true end
+	end
+end
+
+local function Open()                              -- the key bindings are open now
+	for _, p in ipairsF(panels) do
+		local ok, on = pcallF(M.IsShown, p)
+		if ok and on then return true end
 	end
 	return false
 end
 
+local function Panel(name)                         -- kept the first time it is the client's own frame
+	local p = _G[name]
+	if typeF(p) ~= "table" or not M.IsShown or not pcallF(M.IsShown, p) then return end
+	for _, q in ipairsF(panels) do
+		if q == p then return end
+	end
+	panels[#panels + 1] = p
+	if p.HookScript then p:HookScript("OnHide", function() if trusted then Keep() end end) end
+end
+
+local function Panels()
+	Panel("SettingsPanel")
+	Panel("QuickKeybindFrame")
+end
+
+local keys = CreateFrame("Frame")
+keys:RegisterEvent("UPDATE_BINDINGS")
+keys:RegisterEvent("ADDON_LOADED")
+keys:SetScript("OnEvent", function(_, event, name)
+	if event == "ADDON_LOADED" then
+		if name == "Blizzard_QuickKeybind" or name == "Blizzard_Settings_Shared" then Panels() end
+		return
+	end
+	if not trusted then return end                  -- (before the login: the bindings as they load)
+	if Open() then return Keep() end
+	for _, k in ipairsF(RunKeys()) do
+		if not trusted[k] and not told[k] then
+			told[k] = true
+			ns.Say(L.RUN_KEY_NEW:format(k))
+		end
+	end
+	UI.Refresh()
+end)
+ns.When("login", function()
+	Panels()
+	Known()
+end)
+
+-- Run's keys for the /wk window: "F9", those not taken marked (nil: none bound), and whether one is not taken
+function UI.RunKeyText()
+	local parts, untaken = {}, false
+	for _, k in ipairsF(RunKeys()) do
+		local ok = trusted and trusted[k]
+		parts[#parts + 1] = ok and k or L.RUN_KEY_NOT_TAKEN:format(k)
+		untaken = untaken or not ok
+	end
+	return #parts > 0 and table.concat(parts, L.SEP) or nil, untaken
+end
+
+-- whether a key bound to Run is held down now, with its modifiers, and the keys held are not another binding's
+-- (SHIFT-F bound to a macro while F is Run's); the second answer: the key held, when it is Run's but not taken
+local function RunKeyHeld()
+	if not (GetBindingKeyF and GetBindingActionF) then return false end
+	local untaken
+	for _, key in ipairsF(RunKeys()) do
+		local base = (key == "-" or sub(key, -2) == "--") and "-" or match(key, "([^%-]+)$")
+		if base and Down(base) then
+			local want, combo = "-" .. sub(key, 1, #key - #base), ""
+			local ok = true
+			for _, m in ipairsF(KEY_MODS) do
+				local d = typeF(m[2]) == "function" and m[2]()
+				local held = not (issecret and issecret(d)) and d and true or false
+				local wanted = find(want, "-" .. m[1] .. "-", 1, true) ~= nil
+				if wanted and not held then ok = false end
+				if held then combo = combo .. m[1] .. "-" end
+			end
+			local action = ok and GetBindingActionF(combo .. base, true)
+			if ok and (action == "WUXIANKIT_YES" or action == "" or action == nil) then
+				if trusted and trusted[key] then return true end
+				untaken = key
+			end
+		end
+	end
+	return false, untaken
+end
+
 function WuxianKit_Yes()
-	if not RunKeyHeld() then return ns.Say(L.BY_HAND) end
+	local held, untaken = RunKeyHeld()
+	if untaken then return ns.Say(L.RUN_KEY_NEW:format(untaken)) end
+	if not held then return ns.Say(L.BY_HAND) end
 	Answer(true, "")
 end
 function WuxianKit_No() SlashCmdList.WUXIANKIT("no") end

@@ -4,7 +4,10 @@
 -- order and case; a command is a binding's name (ACTIONBUTTON1, TOGGLEWORLDMAP: tune.binding.find lists them) or SPELL
 -- <name>, ITEM <name>, MACRO <name>, CLICK <frame>:<button>. Like every Do it waits for the end of combat. A key that
 -- runs proposals (WUXIANKIT_YES, a click on a frame of WuxianKit's, a macro that runs them: ns.RunsProposals) is the
--- player's own to bind, in the game's key bindings: no proposal binds one, whoever made it.
+-- player's own to bind, in the game's key bindings: no proposal binds one, whoever made it. From another player
+-- (Gate) or a shared profile (foreign) a key runs no code either: not bound to CLICK (a click on any frame runs its
+-- scripts), nor to a macro whose text runs code (/run, /script, /click...: ns.MacroRunsCode); a binding command, SPELL
+-- and ITEM are fine (an addon's own binding runs the code the player installed, as the player's own press does).
 local _, ns = ...
 local Kit = WuxianKit
 
@@ -83,7 +86,8 @@ tune:Setting("binding", { title = L"BINDING", scope = "bindings",
 		.. "order)",
 	change = "value: a command: a binding's name (ACTIONBUTTON1, TOGGLEWORLDMAP; tune.binding.find lists them), SPELL "
 		.. "<name>, ITEM <name>, MACRO <name> or CLICK <frame>:<button>; no value unbinds the key; a key that runs "
-		.. "proposals (WUXIANKIT_YES, a macro with /wk yes) is the player's to bind",
+		.. "proposals (WUXIANKIT_YES, a macro with /wk yes) is the player's to bind; from another player or a shared "
+		.. "profile not CLICK, nor a macro that runs code (/run, /click...)",
 	key = { key = "string" }, value = "string?",
 	check = function(_, k)
 		local _, why = KeyName(k.key)
@@ -99,6 +103,21 @@ tune:Setting("binding", { title = L"BINDING", scope = "bindings",
 			return nil
 		end
 		if not Commands()[v] then return ("no binding command %s (tune.binding.find lists them)"):format(v) end
+	end,
+	foreign = function(_, _, v)                              -- another player's, a shared profile's: no code
+		if type(v) ~= "string" then return nil end
+		local prefix, rest = v:match("^(%u+) (.+)$")
+		if prefix == "CLICK" then
+			return "a key from another player or a shared profile cannot click a frame (CLICK): only the player binds one"
+		end
+		if prefix == "MACRO" then
+			local i = GetMacroIndexByName(rest)
+			local cmd = i ~= 0 and ns.MacroRunsCode(GetMacroBody(i) or "")
+			if cmd then
+				return ("a key from another player or a shared profile cannot run a macro that runs code (%s): only the "
+					.. "player binds one"):format(cmd)
+			end
+		end
 	end,
 	normalize = function(_, v) return Command(v) end,
 	get = function(_, k) return Action(k) end,

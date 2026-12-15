@@ -161,6 +161,37 @@ class Tune(unittest.TestCase):
         why = self.fails(s, "WuxianKit:Call('tune.profile.apply', { name = 'shared' }, { source = 'agent' })")
         self.assertIn("tune.macro.set: a macro from another player or a shared profile cannot run code (/run)", why)
 
+    def test_a_key_or_an_addon_from_another_player_runs_no_code(self):
+        """from another player (remote:) or a shared profile (import:) a key is not bound to CLICK, nor to a macro whose
+        text runs code, and no addon or extension is turned on (its code would run); a binding command, SPELL, ITEM, a
+        macro with no code, an addon or an extension off are fine; the agent's proposals may do all of it"""
+        s = self.start(fixtures=("WxDemo",))
+        s.lua.execute(b"table.insert(__macros.account, { name = 'code', icon = 134400, body = '/cast Heal\\n/run X()' }) "
+                      b"table.insert(__macros.account, { name = 'clean', icon = 134400, body = '/cast Heal' }) "
+                      b"C_AddOns.DisableAddOn('WxDemo', UnitGUID('player'))")
+        for source in ("remote:Bob Smith", "import:shared"):
+            for value, why in (("CLICK ActionButton1:LeftButton", "cannot click a frame (CLICK)"),
+                               ("click SomeButton", "cannot click a frame (CLICK)"),
+                               ("MACRO code", "cannot run a macro that runs code (/run)")):
+                self.assertIn(why, self.fails(s, f"WuxianKit:Call('tune.binding.set', {{ key = 'F7', value = '{value}' }}, "
+                                                 f"{{ source = '{source}' }})"), (value, source))
+            for value in ("TOGGLEWORLDMAP", "SPELL Heal", "ITEM Hearthstone", "MACRO clean"):
+                p = self.call(s, "tune.binding.set", f"{{ key = 'F7', value = '{value}' }}", f"{{ source = '{source}' }}")
+                self.assertEqual(p["state"], "pending", (value, source))
+            self.assertIn("an addon cannot be turned on from another player or a shared profile",
+                          self.fails(s, f"WuxianKit:Call('tune.addon.set', {{ name = 'WxDemo', value = true }}, "
+                                        f"{{ source = '{source}' }})"))
+            self.assertIn("an extension cannot be turned on from another player or a shared profile",
+                          self.fails(s, f"WuxianKit:Call('kit.extension.set', {{ extension = 'chat', value = true }}, "
+                                        f"{{ source = '{source}' }})"))
+            p = self.call(s, "kit.extension.set", "{ extension = 'chat', value = false }", f"{{ source = '{source}' }}")
+            self.assertEqual(p["state"], "pending")
+        for value in ("CLICK ActionButton1:LeftButton", "MACRO code"):
+            p = self.call(s, "tune.binding.set", f"{{ key = 'F7', value = '{value}' }}", "{ source = 'agent' }")
+            self.assertEqual(p["state"], "pending", value)
+        self.assertEqual(self.call(s, "tune.addon.set", "{ name = 'WxDemo', value = true }", "{ source = 'agent' }")
+                         ["state"], "pending")
+
     def test_macros_wait_for_the_client(self):
         s = self.start()
         p = self.call(s, "tune.macro.set", "{ name = 'Heal', value = '#showtooltip\\n/cast Flash Heal' }")

@@ -78,6 +78,7 @@ class Extensions(unittest.TestCase):
         p = self.call(s, "chat.send", "{ channel = 'guild', text = 'take {item:7166:Copper Dagger} to the smith' }")
         self.assertEqual((p["steps"][0]["preview"], p["steps"][0]["scope"]),
                          (["Guild: take [Copper Dagger] to the smith"], "chat.guild"))
+        s.run(1.1)                                                          # (the window's wait)
         click(s.g("WuxianKitProposal")[b"run"])
         self.assertEqual(py(s.g("__sent")), [{"text": "take |cffffffff|Hitem:7166::::::::1:::::::|h[Copper Dagger]|h|r to "
                                                        "the smith", "type": "GUILD"}])

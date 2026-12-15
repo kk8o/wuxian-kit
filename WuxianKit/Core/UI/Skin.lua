@@ -31,25 +31,56 @@ function S.Ink(fs, c) fs:SetTextColor(c[1], c[2], c[3], c[4]) end
 
 -- the player's own hand. S.Pointed(b): the mouse is on control b now (the client's own say: it is over it, and b or a
 -- part of it is what the mouse is on), as a click with the mouse leaves it; a click from Lua (b:Click(), /click in a
--- macro) leaves the mouse where it is. S.KeyDown(key): the key is held down now (IsKeyDown; a secret answer: no)
-local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+-- macro) leaves the mouse where it is. S.KeyDown(key): the key is held down now (IsKeyDown; a secret answer: no).
+-- What they ask is kept as the client gave it when this file loaded (before any macro or other addon's code ran):
+-- the global functions, and the frames' own methods from their metatable (ns.Methods), so that a /run that replaces
+-- GetMouseFoci or IsKeyDown, or shadows IsMouseOver on a button, changes nothing here. Callers keep S.Pointed and
+-- S.KeyDown in locals of their own at load as well (WuxianKit.Skin is public)
+local type, ipairs, pcall, getmetatable = type, ipairs, pcall, getmetatable
+local issecret, IsKeyDownF = issecretvalue, IsKeyDown
+local GetMouseFociF, GetMouseFocusF = GetMouseFoci, GetMouseFocus
+local function Secret(v) return issecret ~= nil and issecret(v) end
+
+local M = {}
+ns.Methods = M
+do
+	local ok, b = pcall(CreateFrame, "Button")
+	local mt = ok and getmetatable(b)
+	local index = type(mt) == "table" and mt.__index
+	if type(index) == "table" then
+		for _, name in ipairs({ "IsMouseOver", "GetParent", "GetNumPoints", "GetPoint", "GetScale", "GetEffectiveScale",
+			"GetWidth", "GetHeight", "GetAlpha", "GetEffectiveAlpha", "GetHitRectInsets", "GetFrameStrata", "IsVisible",
+			"IsShown", "ClearAllPoints", "SetPoint", "SetParent", "SetScale", "SetAlpha", "SetSize", "SetWidth",
+			"SetHeight", "SetHitRectInsets" }) do
+			if type(index[name]) == "function" then M[name] = index[name] end
+		end
+	end
+end
+
+local function Call(fn, ...)
+	if not fn then return false end
+	return pcall(fn, ...)
+end
 
 function S.Pointed(b)
-	if not (b and b.IsMouseOver and (GetMouseFoci or GetMouseFocus)) then return false end
-	local over = b:IsMouseOver()
-	if Secret(over) or not over then return false end
-	for _, r in ipairs(GetMouseFoci and GetMouseFoci() or { GetMouseFocus() }) do
+	if type(b) ~= "table" or not (GetMouseFociF or GetMouseFocusF) then return false end
+	local ok, over = Call(M.IsMouseOver, b)
+	if not ok or Secret(over) or not over then return false end
+	local foci
+	if GetMouseFociF then foci = GetMouseFociF() else foci = { GetMouseFocusF() } end
+	for _, r in ipairs(type(foci) == "table" and foci or {}) do
 		while type(r) == "table" do
 			if r == b then return true end
-			r = r.GetParent and r:GetParent()
+			local fine, up = Call(M.GetParent, r)
+			r = fine and up or nil
 		end
 	end
 	return false
 end
 
 function S.KeyDown(key)
-	if not IsKeyDown then return false end
-	local d = IsKeyDown(key)
+	if not IsKeyDownF then return false end
+	local d = IsKeyDownF(key)
 	return not Secret(d) and d and true or false
 end
 

@@ -1,7 +1,7 @@
 -- The proposal window: the oldest proposal waiting for the player, its steps as their extensions preview them, who made
 -- it, when it expires; Run, Decline, and Next when more wait. Run stays off before the proposal's `after` time and while a
 -- step is not ready (chat lockdown...); in combat it says a Do waits for the end of it. Each time the window shows a
--- proposal other than the one it showed last (in place of it, or popping up again after it hid), Run (and /wk yes)
+-- proposal other than the one it showed last (in place of it, popping up after it hid, the first), Run (and /wk yes)
 -- waits SETTLE seconds: a click meant for the one before never runs one the player has not seen; only the player's
 -- Next skips the wait. No step is left out: steps that need more room than the window has (about half the screen)
 -- scroll with the wheel, never past a line not drawn yet, and Run (and /wk yes) stays off until the last line has been
@@ -10,8 +10,9 @@
 -- than the one in front comes to the front, with the wait) and the key binding; while the game's interface is hidden
 -- (Alt+Z) nothing counts as seen, and the wait starts again when it shows. Each counts only from the player's hand:
 -- Run's click with the mouse on it (S.Pointed), /wk yes typed in a chat box, the key bound to Run held (Window.lua); a
--- click from Lua or a macro is refused. A step whose preview has tokens (its spec's links = true: the lines it escaped,
--- step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
+-- click from Lua or a macro is refused, and each draw checks the window and Run are as drawn last (Placed: a script
+-- moved, hid or resized them: put back, the wait again). A step whose preview has tokens (its spec's links = true:
+-- the lines it escaped, step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
 -- meanwhile becomes its link), and the player can hover them for their tooltip. Nothing shows over it: it is in the
 -- tooltip strata, raised above everything else there at each draw, solid; what shows the agent's words at once (the
 -- guide's highlights and notes) is in that strata too, at a low level it never raises, and /wk's window is in the dialog
@@ -24,6 +25,9 @@
 local _, ns = ...
 local Kit, L, UI = ns.Kit, ns.L, ns.UI
 local S, C = UI.Skin, UI.Skin.C
+-- kept at load (Skin.lua): a later /run that replaces them changes nothing
+local Pointed, M = S.Pointed, ns.Methods
+local abs, pcallF = math.abs, pcall
 
 local W, SETTLE, WHEEL = 400, 1, 3
 local LEVEL = 10                        -- its level at first: above the guide's frames (the same strata, level 1)
@@ -38,6 +42,7 @@ local top = 1                           -- the first line of the steps drawn (th
 local seen = {}                         -- [id] = true: every line of its steps has been in the window
 local tall = {}                         -- [id] = true: a line of its steps is too long for the screen: never seen whole
 local hid                               -- the game's interface was hidden at a draw: the wait again when it shows
+local moved                             -- a draw found the window or Run not as drawn last, and put them back
 
 -- the screen's height, and the room for the steps' lines: about half of it
 local function Screen()
@@ -155,9 +160,12 @@ local function Frame()
 	S.Hyperlinks(f)
 	f.run = S.Button(f, L.RUN, true, function(b)
 		if not shown then return end
-		if not S.Pointed(b) then return ns.Say(L.BY_HAND) end
-		if not UI.Ready(shown) then ns.Act("run", shown) end
+		if not Pointed(b) then return ns.Say(L.BY_HAND) end
+		moved = nil
+		if not UI.Ready(shown) then return ns.Act("run", shown) end
+		if moved then ns.Say(L.RUN_MOVED) end
 	end)
+	f.run.w0, f.run.h0 = f.run:GetWidth(), f.run:GetHeight()
 	f.decline = S.Button(f, L.DECLINE, false, function() if shown then ns.Act("decline", shown) end end)
 	f.next = S.Button(f, L.NEXT, false, function()
 		local list = ns.Waiting()
@@ -184,6 +192,65 @@ local function Frame()
 	f.decline:SetPoint("RIGHT", f.run, "LEFT", -8, 0)
 	f.next:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 12)
 	return f
+end
+
+-- the window and Run as drawn last: its one anchor (f.l, f.t on UIParent), Run's on it, their parents, sizes, scale,
+-- strata, opacity (whole) and Run's click area (no insets). Each draw (and so Run, /wk yes, the key: UI.Ready draws)
+-- checks them with the frames' own methods (ns.Methods): one a script changed (moved Run under the cursor, made the
+-- window see-through, smaller, scaled) is put back, with the wait again, and that run does not happen
+local function Is(fn, frame, ...)
+	if not fn then return nil end
+	local r = { pcallF(fn, frame, ...) }
+	if not r[1] then return nil end
+	return unpack(r, 2)
+end
+local function Near(a, b) return type(a) == "number" and type(b) == "number" and abs(a - b) < 0.01 end
+local function Anchored(frame, point, to, rel, x, y)
+	if not (M.GetNumPoints and M.GetPoint) then return true end   -- (a client without them: nothing to check)
+	if Is(M.GetNumPoints, frame) ~= 1 then return false end
+	local p, t, r, px, py = Is(M.GetPoint, frame, 1)
+	return p == point and t == to and r == rel and Near(px, x) and Near(py, y)
+end
+local function Is1(fn, frame)                     -- (a method the client does not have: nothing to check)
+	return not fn or Near(Is(fn, frame), 1)
+end
+local function Whole(frame)
+	return Is1(M.GetScale, frame) and Is1(M.GetAlpha, frame) and Is1(M.GetEffectiveAlpha, frame)
+end
+local function Placed()
+	local r = f.run
+	if f.moving then return true end                 -- (the player drags it: OnDragStop places it)
+	if M.GetParent and (Is(M.GetParent, f) ~= UIParent or Is(M.GetParent, r) ~= f) then return false end
+	if not Anchored(f, "TOPLEFT", UIParent, "BOTTOMLEFT", f.l, f.t) then return false end
+	if not Anchored(r, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 12) then return false end
+	if not (Near(Is(M.GetWidth, f), W) and Near(Is(M.GetHeight, f), f.drawnH)) then return false end
+	if not (Near(Is(M.GetWidth, r), r.w0) and Near(Is(M.GetHeight, r), r.h0)) then return false end
+	if not (Whole(f) and Whole(r)) then return false end
+	if M.GetEffectiveScale and not Near(Is(M.GetEffectiveScale, f), Is(M.GetEffectiveScale, UIParent)) then
+		return false
+	end
+	if M.GetFrameStrata and Is(M.GetFrameStrata, f) ~= "TOOLTIP" then return false end
+	local a, b, c, d = Is(M.GetHitRectInsets, r)
+	if M.GetHitRectInsets and not (Near(a, 0) and Near(b, 0) and Near(c, 0) and Near(d, 0)) then return false end
+	return true
+end
+local function Put()                               -- back as drawn
+	local r = f.run
+	pcallF(M.SetParent, f, UIParent)
+	pcallF(M.SetParent, r, f)
+	pcallF(M.ClearAllPoints, f)
+	pcallF(M.SetPoint, f, "TOPLEFT", UIParent, "BOTTOMLEFT", f.l, f.t)
+	pcallF(M.ClearAllPoints, r)
+	pcallF(M.SetPoint, r, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 12)
+	pcallF(M.SetWidth, f, W)
+	pcallF(M.SetHeight, f, f.drawnH)
+	pcallF(M.SetSize, r, r.w0, r.h0)
+	for _, x in ipairs({ f, r }) do
+		pcallF(M.SetScale, x, 1)
+		pcallF(M.SetAlpha, x, 1)
+	end
+	pcallF(M.SetHitRectInsets, r, 0, 0, 0, 0)
+	f:SetFrameStrata("TOOLTIP")
 end
 
 local function Expiry(p)
@@ -213,12 +280,13 @@ function UI.DrawProposal()
 		if not Secret(on) and on then
 			tip:Raise()
 			for _, c in ipairs(type(tip.shoppingTooltips) == "table" and tip.shoppingTooltips or {}) do  -- the comparison
-				if c.Raise and c:IsShown() then c:Raise() end
+				local up = c.Raise and c:IsShown()
+				if not Secret(up) and up then c:Raise() end
 			end
 		end
 	end
 	if shown ~= drawn then                        -- another one, the window open or not: from its first line, and a wait
-		if drawn and not chosen then
+		if not chosen then                            -- (the first of the session too)
 			shownAt = GetTime()
 			C_Timer.After(SETTLE + 0.05, UI.TickProposal)   -- Run on when the wait ends, not at the next second's tick
 		end
@@ -288,9 +356,17 @@ function UI.DrawProposal()
 		status = L.IN_COMBAT
 	end
 	f.status = status and Line(status, why and C.bad or C.sky) or nil
+	local keys, untaken = UI.RunKeyText()          -- the key bound to Run (one a macro bound: not taken)
+	if keys then Line(L.RUN_KEY:format(keys), untaken and C.amber or C.muted) end
 	for i = f.used + 1, #f.pool do f.pool[i]:Hide() end
 	local h = f.y + 48
+	if f.l and f.drawnH and not Placed() then         -- a script changed it since the last draw: back, and the wait again
+		moved, shownAt = true, GetTime()
+		C_Timer.After(SETTLE + 0.05, UI.TickProposal)
+		Put()
+	end
 	f:SetHeight(h)
+	f.drawnH = h
 	local l, t = Where(h)
 	if not f.moving and (l ~= f.l or t ~= f.t) then
 		if f.l and f:IsShown() then                   -- moved under the cursor, or away from it: the wait again

@@ -370,7 +370,8 @@ kit:Facet("me", { title = W"PLAYER",
 		zone = "string?", subzone = "string?", combat = "boolean", dead = "boolean", resting = "boolean", xp = "number?" },
 	read = function() return Kit:Me() end })
 
-kit:Setting("extension", { title = L"SWITCH", doc = "whether an extension is on",
+kit:Setting("extension", { title = L"SWITCH",
+	doc = "whether an extension is on (from another player or a shared profile only off)",
 	key = { extension = "string" }, value = "boolean", scope = "extensions",
 	check = function(_, k)
 		if k.extension == "kit" then return "WuxianKit's core stays on" end
@@ -387,6 +388,12 @@ kit:Setting("extension", { title = L"SWITCH", doc = "whether an extension is on"
 			return ("%s is outdated and not loaded: %s"):format(k.extension, ns.UnmetReason(e.unmet))
 		elseif e and e.old then
 			return ns.TooOldReason(k.extension, e.built)
+		end
+	end,
+	foreign = function(_, _, on)                        -- another player's, a shared profile's: on, its code would run
+		if on then
+			return "an extension cannot be turned on from another player or a shared profile (its code would run): only "
+				.. "the player or the agent turns one on"
 		end
 	end,
 	get = function(_, k)

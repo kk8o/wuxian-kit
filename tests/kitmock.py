@@ -81,7 +81,7 @@ local function new(kind, parent)
 	return r
 end
 for _, m in ipairs({ "SetFrameStrata", "SetFrameLevel", "SetToplevel", "SetClampedToScreen", "EnableMouse", "SetMovable",
-	"RegisterForDrag", "RegisterForClicks", "ClearAllPoints", "SetAllPoints", "SetJustifyH", "SetJustifyV",
+	"RegisterForDrag", "RegisterForClicks", "SetAllPoints", "SetJustifyH", "SetJustifyV",
 	"SetTexture", "SetTexCoord", "SetPushedTextOffset", "SetHighlightTexture", "SetIgnoreParentScale", "SetClipsChildren",
 	"EnableMouseWheel", "SetAutoFocus", "SetFontObject", "SetTextInsets", "SetMaxLetters", "HighlightText" }) do
 	Region[m] = function() end
@@ -95,7 +95,33 @@ function Region:GetHeight() return self.h or 0 end
 function Region:GetLeft() return self.left or 100 end
 function Region:GetTop() return self.top or 700 end
 function Region:GetBottom() return self.bottom or 600 end
-function Region:SetPoint(...) self.point = { ... } end
+-- its anchors (GetNumPoints / GetPoint, in the order set; one of the same point again takes its place), the last one
+-- set also in .point; its scale, opacity and click insets (the window that runs proposals checks them before a run)
+function Region:SetPoint(...)
+	self.point = { ... }
+	self.points = self.points or {}
+	for i, p in ipairs(self.points) do
+		if p[1] == self.point[1] then self.points[i] = self.point return end
+	end
+	table.insert(self.points, self.point)
+end
+function Region:ClearAllPoints() self.points = {} end
+function Region:GetNumPoints() return #(self.points or {}) end
+function Region:GetPoint(i)
+	local p = (self.points or {})[i or 1]
+	if p then return unpack(p) end
+end
+function Region:SetScale(v) self.scale = v end
+function Region:GetScale() return self.scale or 1 end
+function Region:GetAlpha() return self.alpha or 1 end
+function Region:GetEffectiveAlpha()
+	local a, r = 1, self
+	while r do a, r = a * (r.alpha or 1), r.parent end
+	return a
+end
+function Region:SetHitRectInsets(l, r, t, b) self.insets = { l, r, t, b } end
+function Region:GetHitRectInsets() return unpack(self.insets or { 0, 0, 0, 0 }) end
+function Region:SetParent(p) self.parent = p end
 function Region:Show()
 	local was = self.shown
 	self.shown = true
@@ -123,7 +149,10 @@ function Region:CreateTexture() return new("Texture", self) end
 function Region:SetColorTexture(r, g, b, a) self.rgb = { r, g, b, a } end
 function Region:SetVertexColor() end
 function Region:CreateFontString() return new("FontString", self) end
-function Region:SetText(t) self.text = t end
+function Region:SetText(t)                    -- (an edit box's OnTextChanged: not the player's input)
+	self.text = t
+	if self.kind == "EditBox" and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, false) end
+end
 function Region:GetText() if type(self.text) ~= "table" then return self.text end end   -- (f.text: a child kept by the addon)
 function Region:SetTextColor(r, g, b, a) self.color = { r, g, b, a } end
 -- a text's height: one line of 14; with __wrap (set by a test) a text wider than its width wraps, as in the client, a
@@ -175,7 +204,11 @@ function Region:GetRect()
 	if self.__rect then return unpack(self.__rect) end
 	return self.left or 100, self.bottom or 600, self.w or 0, self.h or 0
 end
-function Region:GetEffectiveScale() return 1 end
+function Region:GetEffectiveScale()
+	local v, r = 1, self
+	while r do v, r = v * (r.scale or 1), r.parent end
+	return v
+end
 function Region:SetFrameStrata(strata) self.strata = strata end
 function Region:GetFrameStrata() return self.strata or (self.parent and self.parent:GetFrameStrata()) or "MEDIUM" end
 function Region:SetFrameLevel(level) self.level = level end
@@ -240,7 +273,7 @@ function IsControlKeyDown() return __keys.CTRL or false end
 function IsShiftKeyDown() return __keys.SHIFT or false end
 function IsMetaKeyDown() return __keys.META or false end
 function __press(key)
-	local base = key:sub(-2) == "--" and "-" or key:match("([^%-]+)$")
+	local base = (key == "-" or key:sub(-2) == "--") and "-" or key:match("([^%-]+)$")
 	for m in key:sub(1, #key - #base):gmatch("(%u+)%-") do __keys[m] = true end
 	__keys[base] = true
 	local run = ({ WUXIANKIT_YES = WuxianKit_Yes, WUXIANKIT_NO = WuxianKit_No })[__bindings[key]]
@@ -329,6 +362,7 @@ end
 function __type(line, box)
 	box = box or ChatFrame1EditBox
 	__keys.ENTER, box.text = true, line
+	if box.scripts.OnTextChanged then box.scripts.OnTextChanged(box, true) end   -- (typed: the player's input)
 	box.scripts.OnEnterPressed(box)
 	__keys.ENTER = nil
 end
@@ -1003,6 +1037,9 @@ SettingsPanel = {
 			name = "Addon's" }) } },
 	},
 }
+-- the settings panel is a frame, hidden (the player opens it: Session.bind_run binds a key there)
+setmetatable(SettingsPanel, getmetatable(UIParent))
+SettingsPanel.kind, SettingsPanel.shown, SettingsPanel.scripts, SettingsPanel.events = "Frame", false, {}, {}
 """
 
 
@@ -1271,6 +1308,12 @@ class Session:
         """the player types a line in the chat box and presses Enter (/wk yes ...)"""
         self.g("__type")(line.encode())
 
+    def bind_run(self, key, command="WUXIANKIT_YES"):
+        """the player binds a key in the game's key bindings (the settings panel open while it changes)"""
+        self.lua.execute(b"SettingsPanel:Show() __bindings[" + repr(key).encode() + b"] = " + repr(command).encode())
+        self.fire("UPDATE_BINDINGS")
+        self.lua.execute(b"SettingsPanel:Hide()")
+
     def press(self, key):
         """the player presses a key (as the client writes it: CTRL-SHIFT-F) and what it is bound to runs"""
         self.g("__press")(key.encode())
@@ -1291,17 +1334,25 @@ def texts(frame):
     return out
 
 
+def typed_text(box, text):
+    """the player types text into an edit box (its OnTextChanged with userInput true, as the client's)"""
+    box.SetText(box, text.encode())
+    changed = box[b"scripts"][b"OnTextChanged"]
+    if changed:
+        changed(box, True)
+
+
 def type_into(box, text):
     """the player types text into an edit box and leaves it"""
     box.SetFocus(box)
-    box.SetText(box, text.encode())
+    typed_text(box, text)
     box.ClearFocus(box)
 
 
 def enter_into(lua, box, text):
     """the player types text into an edit box and presses Enter (held while its OnEnterPressed runs)"""
     box.SetFocus(box)
-    box.SetText(box, text.encode())
+    typed_text(box, text)
     keys = lua.globals()[b"__keys"]
     keys[b"ENTER"] = True
     try:

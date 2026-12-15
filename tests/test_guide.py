@@ -91,6 +91,7 @@ class Guide(unittest.TestCase):
         self.assertIn("step 1: no frame Gone", self.fails(s, "WuxianKit:Call('guide.tour', { steps = { { text = 'x', frame = 'Gone' } } })"))
         self.call(s, "guide.highlight", "{ frame = 'TestButton' }")
         s.lua.execute(b"WuxianKit:Call('kit.extension.set', { extension = 'guide', value = false })")
+        s.run(1.1)                                                           # (the window's wait)
         click(s.g("WuxianKitProposal")[b"run"])                              # off: all of it put away
         self.assertEqual(self.marks(s), [])
 

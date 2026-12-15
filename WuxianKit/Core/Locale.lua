@@ -51,6 +51,10 @@ ns.WORDS = {
 		STEP_UNSEEN = "看完全部步骤后可执行",
 		STEP_TALL = "有一行过长，屏幕显示不全，无法执行，只能拒绝",
 		BY_HAND = "未执行：请在提案窗口点「执行」，或在聊天框手打 /wk yes，或按你在按键设置里绑的「执行」键（宏和脚本不能执行提案）",
+		RUN_MOVED = "未执行：提案窗口的位置或大小被改动过，已复原；稍等一秒再执行",
+		RUN_KEY_NEW = "未认可执行键 %s：它不是在按键设置里绑定的（可能是宏或脚本改的）；需要的话请在按键设置里重新绑定",
+		RUN_KEY = "执行键：%s",
+		RUN_KEY_NOT_TAKEN = "%s（未认可）",
 		BY_HAND_SET = "未更改：放宽免确认、调高限额、启用扩展或实验室模块、接收谁的提案，只认亲手操作（鼠标点选，文字框按回车保存；宏和脚本不能更改）",
 		YES_WAIT = { unseen = "提案 #%d：先在提案窗口看完全部步骤", settle = "提案 #%d：稍等一秒再执行",
 			hidden = "提案 #%d：界面已隐藏，先看过提案再执行", tall = "提案 #%d：有一行过长，屏幕显示不全，无法执行" },
@@ -185,6 +189,11 @@ ns.WORDS = {
 		STEP_TALL = "A line is too long for the screen: it cannot run, decline it",
 		BY_HAND = "Not run: click Run in the proposal window, type /wk yes in the chat box, or press the Run key you bound in "
 			.. "the key bindings (macros and scripts cannot run proposals)",
+		RUN_MOVED = "Not run: the proposal window was moved or resized; it is back in place, run it in a second",
+		RUN_KEY_NEW = "Run key %s not taken: it was not bound in the key bindings (a macro or a script may have set it); "
+			.. "bind it again in the key bindings if you want it",
+		RUN_KEY = "Run key: %s",
+		RUN_KEY_NOT_TAKEN = "%s (not taken)",
 		BY_HAND_SET = "Not changed: more pre-approval, a higher limit, an extension or a lab module turned on, whose proposals "
 			.. "you take count only from your own hand (click with the mouse, press Enter in a text box; macros and scripts "
 			.. "cannot change them)",

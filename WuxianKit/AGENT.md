@@ -92,9 +92,13 @@ Prefer it to several single proposals. Example:
 - In combat, Change proposals wait until combat ends; if combat starts between two steps, the rest waits too. During
   chat lockdown (boss encounters, Mythic+, PvP) Send proposals wait.
 - An undo works only on the character the proposal ran on.
-- Proposals from other players and from imported (shared) profiles always need the player's click, and never write a
-  macro that runs code (/run, /script, /dump, /tinspect, /console, /click, anywhere in its text): such a proposal is
-  refused whole, its error naming the command. Your own proposals and the player's own profiles may.
+- Proposals from other players and from imported (shared) profiles always need the player's click, and never make any
+  code run: no macro that runs code (/run, /script, /dump, /tinspect, /console, /click, anywhere in its text), no key
+  bound to CLICK or to such a macro, no addon or extension turned on (off is fine). Such a proposal is refused whole,
+  its error saying why. Your own proposals and the player's own profiles may.
+- Run counts only from the player's own hand: a mouse click on Run, `/wk yes` they typed in the chat box, or the key
+  they bound to Run in the game's key bindings. Every newly shown proposal (the first after login too) waits a second.
+  Never write or suggest a macro, a /run or a key binding of your own to run proposals: it is refused.
 - Pre-approval may carry a limit the player set (at most N runs without a click per period). Past it, the proposal
   waits for the click like any other: do not try to get around it, and slow down.
 - Categories are layered: pre-approving `chat.guild` also covers `chat.guild.reply`.

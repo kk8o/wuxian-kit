@@ -44,5 +44,7 @@ bindings, macros, Edit Mode layouts, talent loadouts, equipment sets, bag sortin
   `wk_tune_profile_import` share it as a `WK1:` string. An imported profile always waits for the player's click.
 - A macro from another player (gate) or an imported profile runs no code: one with /run, /script, /dump, /tinspect,
   /console or /click anywhere in its text is refused, the whole proposal with it (import lists it in `warnings`).
-  Yours and the player's own profiles may write one (a macro that runs proposals stays refused for all).
+  Yours and the player's own profiles may write one (a macro that runs proposals stays refused for all). From them
+  a key is not bound to CLICK, nor to a macro that runs code (binding commands, SPELL, ITEM are fine), and
+  `tune.addon.set` only turns an addon off.
 - Only what an addon may change can be changed. Protected settings and actions are out of reach.

@@ -132,7 +132,7 @@ class ProposalWindow(unittest.TestCase):
         self.assertTrue(w[b"run"][b"enabled"])
 
     def test_what_fits_needs_no_wheel(self):
-        """a proposal that fits: every line, no line about more, Run at once (the first proposal shown)"""
+        """a proposal that fits: every line, no line about more, Run after the wait (the first proposal shown waits too)"""
         s = self.start()
         s.lua.execute(b"WuxianKit:Propose({ { 'tune.cvar.set', { name = 'graphicsQuality', value = 1 } }, "
                       b"{ 'tune.cvar.set', { name = 'nameplateShowAll', value = 1 } } }, { source = 'agent' })")
@@ -141,7 +141,10 @@ class ProposalWindow(unittest.TestCase):
         self.assertIn("graphicsQuality: 3 → 1", t)
         self.assertIn("nameplateShowAll: 0 → 1", t)
         self.assertFalse(any(PAGE.match(x) for x in t))
+        self.assertFalse(w[b"run"][b"enabled"])                            # the first of the session waits too
+        s.run(1.1)
         self.assertTrue(w[b"run"][b"enabled"])
+        t = texts(w)
         self.wheel(s, -1)                                                  # nothing to scroll
         self.assertEqual(texts(w), t)
 
@@ -150,6 +153,7 @@ class ProposalWindow(unittest.TestCase):
         s.lua.execute(b"__a = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 1 }, "
                       b"{ source = 'agent', ttl = 10 })")
         w = self.window(s)
+        s.run(1.1)
         self.assertTrue(w[b"run"][b"enabled"])
         end_a()
         self.assertFalse(w[b"shown"])
@@ -207,6 +211,7 @@ class ProposalWindow(unittest.TestCase):
             s.lua.execute(f"WuxianKit:Call('tune.cvar.set', {{ name = 'graphicsQuality', value = {v} }}, "
                           f"{{ source = 'agent' }})".encode())
         w = self.window(s)
+        s.run(1.1)
         self.assertTrue(w[b"run"][b"enabled"])
         click(w[b"next"])
         self.assertIn("graphicsQuality: 3 → 2", texts(w))
@@ -242,7 +247,7 @@ class ProposalWindow(unittest.TestCase):
         s = self.start()
         w = self.gap(s, lambda: s.g("SlashCmdList")[b"WUXIANKIT"](b"no"))
         pid = s.lua.eval(b"__b.id")
-        s.lua.execute(b"__bindings['CTRL-F9'] = 'WUXIANKIT_YES'")
+        s.bind_run("CTRL-F9")
         for run in (lambda: self.slash(s, f"yes {pid}"), lambda: self.slash(s, "yes"), lambda: s.press("CTRL-F9")):
             n = len(s.chat())
             run()
@@ -370,7 +375,8 @@ class ProposalWindow(unittest.TestCase):
         self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("done", "1"))
         s.lua.execute(b"__b = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 1 }, { source = 'agent' })")
         s.run(1.1)
-        s.press("F9")                                                              # the key bound to Run, held
+        s.bind_run("F9")                                                           # bound by the player, in the game's
+        s.press("F9")                                                              # key bindings, held
         self.assertEqual(self.state(s, s.lua.eval(b"__b.id")), "done")
         s.lua.execute(b"__c = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 0 }, { source = 'agent' })")
         s.run(1.1)
@@ -555,6 +561,106 @@ class ProposalWindow(unittest.TestCase):
         self.slash(s, f"no {pid}")
         self.assertEqual(self.state(s, pid), "declined")
         self.assertIn("step too tall", py(s.lua.eval(f"WuxianKit:Proposal({pid}).error".encode())))  # the agent learns why
+
+
+    # what a script changes to pass for the player's hand (a macro a remote proposal wrote, an addon's /run): the core
+    # keeps what it asks of the client at load, and checks what it drew
+    def remote(self, s, name="graphicsQuality", value=1):
+        s.lua.execute(f"__p = WuxianKit:Call('tune.cvar.set', {{ name = '{name}', value = {value} }}, "
+                      f"{{ source = 'remote:Bob Smith' }})".encode())
+        s.run(1.1)
+        return s.lua.eval(b"__p.id")
+
+    def test_a_forged_hand_is_refused(self):
+        """the client's functions replaced after load (GetMouseFoci, IsKeyDown) or shadowed on Run (IsMouseOver), a line
+        put in the chat box by a script for the player's next Enter: refused, the proposal stays pending"""
+        s = self.start()
+        s.bind_run("F9")                                                   # the player's own key
+        pid = self.remote(s)
+        forged = [
+            b"local b = WuxianKitProposal.run b.IsMouseOver = function() return true end "
+            b"GetMouseFoci = function() return { b } end b:Click()",
+            b"IsKeyDown = function() return true end WuxianKit_Yes()",
+            b"IsKeyDown = function() return true end ChatFrame1EditBox:SetText('/wk yes') "
+            b"ChatFrame1EditBox:GetScript('OnEnterPressed')(ChatFrame1EditBox)",
+            b"ChatFrame1EditBox:SetText('/wk yes') __keys.ENTER = true "                    # the player's Enter on it
+            b"ChatFrame1EditBox:GetScript('OnEnterPressed')(ChatFrame1EditBox) __keys = {}",
+        ]
+        for code in forged:
+            n = len(s.chat())
+            s.lua.execute(code)
+            s.run(0.05)
+            self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("pending", "3"), code)
+            self.assertIn("Not run: click Run in the proposal window", s.chat()[n:], code)
+        s.lua.execute(b"__keys = {}")
+        s.press("F9")                                                      # the player's key, held: it runs
+        self.assertEqual(self.state(s, pid), "done")
+
+    def test_a_run_key_a_script_bound_is_not_taken(self):
+        """a key bound to Run outside the game's key bindings (a macro's SetBinding, even saved and reloaded) is not
+        taken: the chat box says so, pressing it says so again, the window marks it; one the player binds is"""
+        s = self.start()
+        s.bind_run("F9")
+        n = len(s.chat())
+        s.lua.execute(b"SetBinding('SPACE', 'WUXIANKIT_YES') SaveBindings(1)")
+        s.fire("UPDATE_BINDINGS")
+        self.assertIn("Run key SPACE not taken", s.chat()[n:])
+        pid = self.remote(s)
+        self.assertIn("Run key: F9, SPACE (not taken)", texts(self.window(s)))
+        n = len(s.chat())
+        s.press("SPACE")
+        self.assertEqual(self.state(s, pid), "pending")
+        self.assertIn("Run key SPACE not taken", s.chat()[n:])
+        s2 = s.reload()                                                    # saved and reloaded: still not taken
+        s2.lua.execute(b"__bindings.F9, __bindings.SPACE = 'WUXIANKIT_YES', 'WUXIANKIT_YES'")
+        s2.login()
+        s2.run(1)
+        pid = self.remote(s2)
+        s2.press("SPACE")
+        self.assertEqual(self.state(s2, pid), "pending")
+        s2.press("F9")
+        self.assertEqual(self.state(s2, pid), "done")
+        s2.bind_run("-")                                                   # the minus key alone, bound by the player
+        pid = self.remote(s2, "nameplateShowAll", 1)
+        s2.press("-")
+        self.assertEqual(self.state(s2, pid), "done")
+
+    def test_the_window_as_drawn_or_no_run(self):
+        """a script that moved the window or Run (under the cursor), made them see-through, scaled or resized them, or
+        widened Run's click area: the click with the mouse does not run; they are put back, with the wait again"""
+        s = self.start()
+        changes = [
+            b"local f = WuxianKitProposal f:ClearAllPoints() f:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)",
+            b"local r = WuxianKitProposal.run r:ClearAllPoints() r:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)",
+            b"WuxianKitProposal.run:SetParent(UIParent)",
+            b"WuxianKitProposal:SetAlpha(0)",
+            b"WuxianKitProposal.run:SetAlpha(0.1)",
+            b"WuxianKitProposal.run:SetScale(4)",
+            b"WuxianKitProposal:SetScale(0.5)",
+            b"WuxianKitProposal.run:SetSize(800, 600)",
+            b"WuxianKitProposal:SetHeight(2000)",
+            b"WuxianKitProposal.run:SetHitRectInsets(-500, -500, -500, -500)",
+            b"WuxianKitProposal:SetFrameStrata('BACKGROUND') "
+            b"WuxianKitProposal.GetFrameStrata = function() return 'TOOLTIP' end",
+        ]
+        for i, code in enumerate(changes):
+            pid = self.remote(s, "graphicsQuality", 1 + i % 2 * 4)
+            w = self.window(s)
+            before = self.cvar(s, "graphicsQuality")
+            s.lua.execute(code)
+            n = len(s.chat())
+            click(w[b"run"])
+            self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("pending", before), code)
+            self.assertIn("Not run: the proposal window was moved or resized", s.chat()[n:], code)
+            put = py(s.lua.eval(b"(function() local f, r = WuxianKitProposal, WuxianKitProposal.run "
+                                b"return { f:GetNumPoints(), (f:GetPoint(1)), r:GetNumPoints(), (r:GetPoint(1)), "
+                                b"r:GetParent() == f, f:GetAlpha(), r:GetAlpha(), f:GetScale(), r:GetScale(), "
+                                b"r:GetWidth(), f:GetWidth(), (r:GetHitRectInsets()) } end)()"))
+            self.assertEqual(put, [1, "TOPLEFT", 1, "BOTTOMRIGHT", True, 1, 1, 1, 1, 86, 400, 0], code)
+            self.assertFalse(w[b"run"][b"enabled"])                         # the wait again
+            s.run(1.1)
+            click(w[b"run"])
+            self.assertEqual(self.state(s, pid), "done", code)
 
 
 if __name__ == "__main__":

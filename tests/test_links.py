@@ -104,6 +104,7 @@ class Links(unittest.TestCase):
         window = s.g("WuxianKitProposal")
         self.assertIn(f"Guild: {LINEN} 交给 [毒蛇花]", texts(window))       # the window: the client's link
         s.lua.execute(b"__inLog[962] = true")                               # the quest is in the log by the click
+        s.run(1.1)                                                          # (the window's wait)
         click(window[b"run"])
         self.assertEqual(py(s.g("__sent"))[-1]["text"], f"{LINEN} 交给 {QUEST}")
         # 255 bytes: checked as the player reads it, and again with the links in when it is sent

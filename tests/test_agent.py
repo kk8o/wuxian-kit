@@ -26,6 +26,22 @@ except ImportError as e:                                               # pragma:
     MISSING = str(e)
 
 
+# the mouse, which the workshop's mock client has not: the frames under it (__foci), a frame's IsMouseOver
+MOUSE = r"""
+function GetMouseFoci() return __foci or {} end
+local R = getmetatable(CreateFrame("Button")).__index
+function R:IsMouseOver()
+	for _, r in ipairs(__foci or {}) do
+		while r do
+			if r == self then return true end
+			r = r.parent
+		end
+	end
+	return false
+end
+"""
+
+
 @unittest.skipIf(Session is None or lupa is None, "无限工坊's source is not there (WUXIAN_WORKSHOP)")
 class Agent(unittest.TestCase):
     def setUp(self):
@@ -35,6 +51,7 @@ class Agent(unittest.TestCase):
         lua = s.lua
         lua.execute(KIT.encode(), lua.table_from({b"load_addon": lambda name: None}))
         install(lua, [KIT_DIR], loaded=("WuxianKit",))
+        lua.execute(MOUSE.encode())                                        # before WuxianKit keeps what it asks
         self.ns = run_files(self, lua, KIT_DIR)                           # the core's private table: the player's switches
         s.loaded.append("WuxianKit")
         # the workshop's mock client draws no frames (no OnUpdate): the state layer's clock (Core/State/Clock.lua) runs
@@ -100,9 +117,7 @@ class Agent(unittest.TestCase):
         run.Click(run)                                                    # from Lua: refused, the mouse is not on Run
         s.run(4)
         self.assertEqual(self.events("kit.proposal")[-1]["data"]["state"], "pending")
-        s.lua.execute(b"local b = WuxianKitProposal.run function b:IsMouseOver() return true end "   # the mouse on it
-                      b"function GetMouseFoci() return { b } end")
-        run.Click(run)
+        s.lua.execute(b"__foci = { WuxianKitProposal.run } WuxianKitProposal.run:Click() __foci = nil")   # the mouse
         s.run(4)
         done = self.events("kit.proposal")[-1]["data"]
         self.assertEqual((done["id"], done["state"]), (res["id"], "done"))

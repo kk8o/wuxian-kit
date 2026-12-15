@@ -581,6 +581,7 @@ class Wakes(AppCase):
         p = self.call(s, "chat.send", "{ channel = 'whisper', target = 'Friend', text = 'hey' }")
         s.lua.execute(f"WuxianKit:Call('chat.send', {{ channel = 'whisper', target = 'Friend', text = 'hey' }}, "
                       f"{{ source = 'agent' }})".encode())
+        s.run(1.1)                                                          # (the window's wait)
         s.typed("/wk yes")                                                  # the player runs the first open one
         s.run(2)
         s.typed("/wk yes")

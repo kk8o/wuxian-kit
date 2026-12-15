@@ -116,7 +116,7 @@ class Core(unittest.TestCase):
         for want in ("Proposal #1", "From Agent", "expires in 5:00", "see all", "[Change] Client settings",
                      "nameplateShowAll: 0 → 1", "If true, nameplates are shown all the time."):
             self.assertIn(want, text)
-        click(self.run_button(s))
+        click(self.ready(s))
         self.assertEqual(self.cvar(s, "nameplateShowAll"), "1")
         done = self.proposals(s, "done")[0]
         self.assertEqual((done["steps"][0]["result"], done["undoable"]), ({"value": "1"}, True))
@@ -152,7 +152,7 @@ class Core(unittest.TestCase):
         s.g("__combat")(True)
         self.call(s, "tune.cvar.set", "{ name = 'nameplateShowAll', value = 1 }")
         self.assertIn("In combat: runs after combat", "\n".join(texts(s.g("WuxianKitProposal"))))
-        click(self.run_button(s))
+        click(self.ready(s))
         self.assertEqual((self.proposals(s)[-1]["state"], self.cvar(s, "nameplateShowAll")), ("queued", "0"))
         s.g("__combat")(False)
         self.assertEqual((self.proposals(s)[-1]["state"], self.cvar(s, "nameplateShowAll")), ("done", "1"))
@@ -187,7 +187,7 @@ class Core(unittest.TestCase):
         self.assertEqual(self.cvar(s, "nameplateShowAll"), "0")
         s.g("__combat")(True)
         q = self.call(s, "tune.cvar.set", "{ name = 'graphicsQuality', value = 1 }")    # graphics: asks
-        click(self.run_button(s))
+        click(self.ready(s))
         self.assertIn(f"Proposal #{q['id']} confirmed: runs after combat (/wk no {q['id']} to cancel)", s.chat())
         s.g("SlashCmdList")[b"WUXIANKIT"](b"no")                          # nothing shown: the oldest not run yet
         r = self.call(s, "tune.cvar.set", "{ name = 'nameplateShowAll', value = 1 }")   # game: without asking
@@ -366,7 +366,7 @@ class Core(unittest.TestCase):
         self.fails(s, "WuxianKit:Call('demo.volume.set', { value = 11 })")              # validate: 0-10
         p = self.call(s, "demo.volume.set", "{ value = 5 }")
         self.assertEqual((p["state"], p["steps"][0]["preview"]), ("pending", ["Volume: 3 → 5"]))
-        click(self.run_button(s))
+        click(self.ready(s))
         self.assertEqual(self.call(s, "demo.volume.get")["value"], 5)
         undo = self.call(s, "kit.undo", f"{{ id = {p['id']} }}")
         click(self.ready(s))
@@ -436,7 +436,7 @@ class Core(unittest.TestCase):
         s = self.start()
         s.lua.execute(b"WuxianKit:Propose({ { 'tune.cvar.set', { name = 'nameplateShowAll', value = 1 } }, "
                       b"{ 'tune.cvar.set', { name = 'stubborn', value = 'b' } } }, { title = 'two' })")
-        click(self.run_button(s))
+        click(self.ready(s))
         failed = self.proposals(s, "failed")[0]
         self.assertIn("step 2 (tune.cvar.set): the game kept stubborn at a", failed["error"])
         self.assertEqual(self.cvar(s, "nameplateShowAll"), "0")           # step 1 was put back
@@ -493,7 +493,7 @@ class Core(unittest.TestCase):
         self.assertFalse(s2.lua.eval(b"WuxianKit:Capability('chat.send')"))
         p = self.call(s2, "kit.extension.set", "{ extension = 'chat', value = true }", "{ source = 'agent' }")
         self.assertEqual(p["steps"][0]["preview"], ["Chat: Disabled → Enabled"])
-        click(self.run_button(s2))
+        click(self.ready(s2))
         self.assertTrue(s2.lua.eval(b"WuxianKit:Capability('chat.send')"))
         s2.lua.execute(SALON)
         self.assertFalse(self.call(s2, "kit.app.status", "{ app = 'salon' }")["on"])   # its app did not come back on
@@ -548,7 +548,7 @@ class Core(unittest.TestCase):
         s.g("__combat")(True)
         s.lua.execute(b"WuxianKit:Propose({ { 'tune.cvar.set', { name = 'graphicsQuality', value = 1 } }, "
                       b"{ 'chat.send', { channel = 'guild', text = 'hi' } } })")
-        click(self.run_button(s))
+        click(self.ready(s))
         self.assertEqual(self.proposals(s)[-1]["state"], "queued")
         s.lua.execute(b"__lockdown = true")
         s.g("__combat")(False)
@@ -601,7 +601,7 @@ class Core(unittest.TestCase):
         s = self.start()
         self.call(s, "tune.cvar.set", "{ name = 'nameplateShowAll', value = 1 }")
         self.call(s, "tune.cvar.set", "{ name = 'graphicsQuality', value = 5 }")
-        click(self.run_button(s))                                              # runs the first; the second takes its place
+        click(self.ready(s))                                                   # runs the first; the second takes its place
         self.assertEqual(self.cvar(s, "nameplateShowAll"), "1")
         click(self.run_button(s))                                              # too soon: nothing
         s.typed("/wk yes")
@@ -627,7 +627,7 @@ class Core(unittest.TestCase):
         """what ran is undone only on the character it ran on: another one neither lists it nor undoes it"""
         s = self.start()
         p = self.call(s, "tune.cvar.set", "{ name = 'nameplateShowAll', value = 1 }")
-        click(self.run_button(s))
+        click(self.ready(s))
         s2 = s.reload()
         s2.lua.execute(b"__guid = 'Player-1-00000002'")
         s2.login()
@@ -645,7 +645,7 @@ class Core(unittest.TestCase):
         put back too"""
         s = self.start()
         self.call(s, "tune.cvar.set", "{ name = 'nameplateClamped', value = 100 }")
-        click(self.run_button(s))
+        click(self.ready(s))
         self.assertIn("the game kept nameplateClamped at 60", self.proposals(s, "failed")[0]["error"])
         self.assertEqual(self.cvar(s, "nameplateClamped"), "41")
         self.sessions = [s]
@@ -668,7 +668,7 @@ class Core(unittest.TestCase):
         self.assertEqual(self.call(s, "demo.volume.get"), {"value": 3})
         p = self.call(s, "demo.volume.set", "{ value = 5 }")
         self.assertEqual(p["steps"][0]["preview"], ["Demo volume: 3 → 5"])
-        click(self.run_button(s))
+        click(self.ready(s))
         self.assertEqual(self.call(s, "demo.note", "{ text = 'hello' }"), 1)
         s.run(21)
         db = py(s.g("WuxianKitDB"))["ext"]["demo"]

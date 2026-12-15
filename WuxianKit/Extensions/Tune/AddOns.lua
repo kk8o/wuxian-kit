@@ -3,7 +3,8 @@
 -- WuxianKit keeps itself and WoWBridge (the agent's link) on, however the name is written: the client finds an addon
 -- by its name in any case, or by its number, so the name is turned into the addon's own first (Kept). The client knows
 -- a character by its GUID here (measured on 1.60.1.70245: with its name EnableAddOn / DisableAddOn do nothing and
--- GetAddOnEnableState always answers 2).
+-- GetAddOnEnableState always answers 2). From another player (Gate) or a shared profile (foreign) an addon only goes
+-- off: on, its code would run at the reload, and only the player turns one on.
 local addonName, ns = ...
 local Kit = WuxianKit
 
@@ -42,7 +43,7 @@ local function On(name) return (tonumber(C_AddOns.GetAddOnEnableState(name, Me()
 tune:Setting("addon", { title = L"ADDON", scope = "addons", reload = true,
 	doc = "whether an addon is on for this character, by its folder name (tune.addon.list); WuxianKit and WoWBridge "
 		.. "stay on",
-	change = "it takes effect after a reload",
+	change = "it takes effect after a reload; from another player or a shared profile only off",
 	key = { name = "string" }, value = "boolean",
 	check = function(_, k)
 		if not Exists(k.name) then return ("no addon %s (tune.addon.list lists them)"):format(k.name) end
@@ -51,6 +52,12 @@ tune:Setting("addon", { title = L"ADDON", scope = "addons", reload = true,
 		local keep = not v and Kept(k.name)
 		if keep == addonName then return "WuxianKit keeps itself on" end
 		if keep then return ("WuxianKit keeps %s on (off, the agent's link goes)"):format(keep) end
+	end,
+	foreign = function(_, _, v)                              -- another player's, a shared profile's: its code would run
+		if v then
+			return "an addon cannot be turned on from another player or a shared profile (its code would run): only the "
+				.. "player turns one on"
+		end
 	end,
 	get = function(_, k) return On(k.name) end,
 	set = function(_, k, v)

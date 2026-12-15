@@ -96,6 +96,7 @@ class Grants(unittest.TestCase):
         full = p["steps"][0]["preview"][-1]
         self.assertIn("Pre-approval limit reached (per ", full)
         self.assertIn(": at most 2)", full)
+        s.run(1.1)                                                          # (the window's wait)
         click(s.g("WuxianKitProposal")[b"run"])                             # the player's click: runs, not counted
         s.run(1.5)
         self.assertEqual(self.state(s, p["id"]), "done")
