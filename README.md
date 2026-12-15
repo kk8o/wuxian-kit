@@ -73,8 +73,12 @@ tools/codex_quests.py      从无限图鉴的 data/inst_quests.json 生成图鉴
 
 ```
 pip install lupa
-python -m unittest discover -s tests -t tests
+python -m unittest discover -s tests -t tests                      # 全套
+python -m unittest discover -s tests -t tests -p test_tune.py      # 单跑一个模块
+cd tests && python -m unittest test_tune                           # 同上，在 tests/ 里
 ```
+
+测试以 `tests/` 为顶层导入（`from kitmock import …`，`tests/` 不是包），所以不能在仓库根目录写成 `python -m unittest tests.test_tune`：会报找不到 `kitmock`。
 
 `tests/test_agent.py`、`tests/test_agent_local.py` 经无限工坊的开发组件做端到端测试，需要无限工坊的源码和它的 Python 环境：环境变量 `WUXIAN_WORKSHOP` 指向源码，并用无限工坊的 Python 运行测试；否则跳过。
 
