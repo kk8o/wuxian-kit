@@ -164,6 +164,15 @@ local function Touch(app, opts)
 	end
 end
 
+-- whether the player stopped app id, one its local extension's program drives, last (its card's 停止, /wk <app> stop):
+-- it stays stopped, through reloads and logins, until they start it again (the card's 开始: ns.AppStart)
+local function Held(app)
+	if not Driven(app) or Run(app) then return false end
+	local c = A.Char(app)
+	local last = c and c.last
+	return type(last) == "table" and last.why == "player"
+end
+
 local function Need(id)
 	CheckId(id)
 	local app = apps[id]
@@ -316,6 +325,11 @@ local function Open(_, a, opts)
 	end
 	minutes = minutes or app.decl.minutes
 	if lease == nil then lease = app.decl.lease end
+	if Held(app) then                                    -- the player's stop: theirs alone to end (开始)
+		local out = Status(app)
+		out.blocked = "player"
+		return out
+	end
 	if not Run(app) then
 		if Blocked(app) then
 			local out = Status(app)
@@ -340,7 +354,9 @@ kit:Keep("app.open", { title = "kit.app.open", args = { app = "string", minutes 
 		.. "listen for a while, as when debugging, or a program's plumbing; not remembered, not one of the %d kept, at "
 		.. "most %d at once, gone once it stops or the UI reloads (temp for a kept app of yours makes it temporary: "
 		.. "kit.app why \"replaced\"). Answers its status as kit.app.status; when it cannot start now (its check, an "
-		.. "extension off, a source missing) it does not start and the status says why: blocked (on false). Its wakes "
+		.. "extension off, a source missing) it does not start and the status says why: blocked (on false); one with "
+		.. "driver local the player stopped (why \"player\") stays so until they start it on its card: blocked "
+		.. "\"player\". Its wakes "
 		.. "are the event app.<app>: {app, seq (from 1 each run), reason (item, urgent, full, batch, idle), items "
 		.. "(oldest first; each {id, time, source (the source's name, or addon, control, player), ref? (the id the "
 		.. "source gave), ...}), after, next (item ids, the one cursor: the wake covers the run's items with after < id "

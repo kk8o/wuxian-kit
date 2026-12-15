@@ -271,8 +271,9 @@ The declaration's fields:
   no 交给 AI on its card; its run has no end (no `minutes`, no `ends`: its lease alone, which 无限工坊 keeps);
   `wk_kit_apps` and `wk_kit_app_status` show `driver: "local"` and `by: "local"`. Its card says whether that program
   runs (本机端运行中, 本机端未运行) and shows the newest report the program gave (`wk_kit_app_report` is
-  无限工坊's to call, not yours). Do not open, stop or wait for it yourself. Without `local`, `driver` other than
-  `"agent"` (the default) is an error.
+  无限工坊's to call, not yours). Do not open, stop or wait for it yourself. One the player stopped (`why` `player`)
+  stays stopped, through reloads and logins, until they click 开始 (Start) on its card: `wk_kit_app_open` answers
+  `on` false and `blocked` `"player"`. Without `local`, `driver` other than `"agent"` (the default) is an error.
 
 When it cannot start, `wk_kit_app_open` does not fail; it answers the status:
 
