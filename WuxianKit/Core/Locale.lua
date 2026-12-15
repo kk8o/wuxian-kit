@@ -50,6 +50,7 @@ ns.WORDS = {
 		STEP_PAGE = "第 %d～%d 行，共 %d 行（滚轮翻看）",
 		STEP_UNSEEN = "看完全部步骤后可执行",
 		STEP_TALL = "有一行过长，屏幕显示不全，无法执行，只能拒绝",
+		BY_HAND = "未执行：请在提案窗口点「执行」，或在聊天框手打 /wk yes，或按你在按键设置里绑的「执行」键（宏和脚本不能执行提案）",
 		YES_WAIT = { unseen = "提案 #%d：先在提案窗口看完全部步骤", settle = "提案 #%d：稍等一秒再执行",
 			hidden = "提案 #%d：界面已隐藏，先看过提案再执行", tall = "提案 #%d：有一行过长，屏幕显示不全，无法执行" },
 		HISTORY_MORE = "……另有 %d 条",
@@ -181,6 +182,8 @@ ns.WORDS = {
 		STEP_PAGE = "Lines %d-%d of %d (mouse wheel)",
 		STEP_UNSEEN = "Run after viewing every step",
 		STEP_TALL = "A line is too long for the screen: it cannot run, decline it",
+		BY_HAND = "Not run: click Run in the proposal window, type /wk yes in the chat box, or press the Run key you bound in "
+			.. "the key bindings (macros and scripts cannot run proposals)",
 		YES_WAIT = { unseen = "Proposal #%d: view every step in the proposal window first",
 			settle = "Proposal #%d: wait a second, then run it",
 			hidden = "Proposal #%d: the interface is hidden; view the proposal first",

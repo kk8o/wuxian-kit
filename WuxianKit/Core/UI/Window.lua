@@ -1243,7 +1243,57 @@ local function Answer(yes, rest)
 	ns.Act(yes and "run" or "decline", id)
 end
 
-function SLASH.yes(rest) Answer(true, rest) end
+-- Run stays the player's own hand: /wk yes counts only typed in a chat box and sent with Enter, not from a macro (its
+-- lines go by a hidden edit box of the client's), nor from Lua (SlashCmdList.WUXIANKIT('yes'), ChatEdit_SendText). It
+-- is taken when the line comes (the box it came from is a chat frame's, one hooked before, Enter held down), and runs
+-- once that box's OnEnterPressed is over (its hook, after the client's own): a line sent another way never gets there,
+-- and is refused on the next frame. The key binding (WuxianKit_Yes) runs only while its key is held down.
+local typed = {}                                   -- [edit box] = true: a chat frame's, OnEnterPressed hooked
+local asked                                        -- { rest, box }: /wk yes taken, waiting for its box's Enter
+
+local function Entered(box)
+	local a = asked
+	if a and a.box == box then
+		asked = nil
+		Answer(true, a.rest)
+	end
+end
+
+-- the chat frames' edit boxes hooked (the client makes one for each chat tab and whisper window)
+local function HookBoxes()
+	local function Hook(box)
+		if type(box) == "table" and box.HookScript and not typed[box] then
+			typed[box] = true
+			box:HookScript("OnEnterPressed", Entered)
+		end
+	end
+	for i = 1, NUM_CHAT_WINDOWS or 10 do Hook(_G["ChatFrame" .. i .. "EditBox"]) end
+	for _, name in ipairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do Hook(_G[name .. "EditBox"]) end
+end
+HookBoxes()
+ns.When("load", HookBoxes)
+if type(FCF_OpenTemporaryWindow) == "function" then hooksecurefunc("FCF_OpenTemporaryWindow", HookBoxes) end
+
+local function Down(key)
+	if not IsKeyDown then return false end
+	local d = IsKeyDown(key)
+	return not (issecretvalue and issecretvalue(d)) and d and true or false
+end
+
+function SLASH.yes(rest, box)
+	if not (box and typed[box] and (Down("ENTER") or Down("NUMPADENTER"))) then
+		HookBoxes()
+		return ns.Say(L.BY_HAND)
+	end
+	local a = { rest = rest, box = box }
+	asked = a
+	C_Timer.After(0, function()
+		if asked == a then
+			asked = nil
+			ns.Say(L.BY_HAND)
+		end
+	end)
+end
 function SLASH.no(rest) Answer(false, rest) end
 
 function SLASH.lang(rest)
@@ -1272,12 +1322,12 @@ ns.SLASH_WORDS = {}
 for word in pairs(SLASH) do ns.SLASH_WORDS[word] = true end
 
 SLASH_WUXIANKIT1 = "/wk"
-SlashCmdList.WUXIANKIT = function(msg)
+SlashCmdList.WUXIANKIT = function(msg, box)
 	local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
 	cmd = cmd:lower()
 	local command = ns.Commands()[cmd]
 	if SLASH[cmd] then                                      -- /wk's own, before any other's
-		SLASH[cmd](rest)
+		SLASH[cmd](rest, box)
 	elseif command and command.ext.active then             -- an extension's own: /wk <word> ...
 		ns.Safe(command.fn, command.ext, rest)
 	elseif cmd ~= "" and ns.App(cmd) then                  -- an app's: /wk <app> [word or words]
@@ -1305,7 +1355,39 @@ ns.OnChange(function(what)
 	UI.Refresh()
 end)
 
-function WuxianKit_Yes() SlashCmdList.WUXIANKIT("yes") end
+-- whether a key bound to Run (WUXIANKIT_YES, in the game's key bindings) is held down now, with its modifiers, and the
+-- keys held are not another binding's (SHIFT-F bound to a macro while F is Run's)
+local MODS = { { "ALT", "IsAltKeyDown" }, { "CTRL", "IsControlKeyDown" }, { "SHIFT", "IsShiftKeyDown" },
+	{ "META", "IsMetaKeyDown" } }
+local function Held(name)
+	local fn = _G[name]
+	if type(fn) ~= "function" then return false end
+	local d = fn()
+	return not (issecretvalue and issecretvalue(d)) and d and true or false
+end
+local function RunKeyHeld()
+	if not (GetBindingKey and GetBindingAction) then return false end
+	for _, key in ipairs({ GetBindingKey("WUXIANKIT_YES") }) do
+		local base = key:sub(-2) == "--" and "-" or key:match("([^%-]+)$")
+		if base and Down(base) then
+			local want, combo = "-" .. key:sub(1, #key - #base), ""
+			local ok = true
+			for _, m in ipairs(MODS) do
+				local held, wanted = Held(m[2]), want:find("-" .. m[1] .. "-", 1, true) ~= nil
+				if wanted and not held then ok = false end
+				if held then combo = combo .. m[1] .. "-" end
+			end
+			local action = ok and GetBindingAction(combo .. base, true)
+			if ok and (action == "WUXIANKIT_YES" or action == "" or action == nil) then return true end
+		end
+	end
+	return false
+end
+
+function WuxianKit_Yes()
+	if not RunKeyHeld() then return ns.Say(L.BY_HAND) end
+	Answer(true, "")
+end
 function WuxianKit_No() SlashCmdList.WUXIANKIT("no") end
 
 -- whether text a key or a macro runs (a macro's text, a key's command) runs a proposal: /wk yes (any of /wk's names, in

@@ -28,7 +28,7 @@ class ProposalWindow(unittest.TestCase):
         return s.g("WuxianKitProposal")
 
     def yes(self, s):
-        s.g("SlashCmdList")[b"WUXIANKIT"](b"yes")
+        s.typed("/wk yes")
 
     def wheel(self, s, delta):
         w = self.window(s)
@@ -217,7 +217,8 @@ class ProposalWindow(unittest.TestCase):
         return py(s.lua.eval(f"WuxianKit:Proposal({pid}).state".encode()))
 
     def slash(self, s, line):
-        s.g("SlashCmdList")[b"WUXIANKIT"](line.encode())
+        """/wk <line>: typed in the chat box (as only /wk yes counts)"""
+        s.typed("/wk " + line)
 
     def test_yes_with_a_number_reads_through_first(self):
         """/wk yes <n> of the one in front: not before every line was in the window, and it says why"""
@@ -241,7 +242,8 @@ class ProposalWindow(unittest.TestCase):
         s = self.start()
         w = self.gap(s, lambda: s.g("SlashCmdList")[b"WUXIANKIT"](b"no"))
         pid = s.lua.eval(b"__b.id")
-        for run in (lambda: self.slash(s, f"yes {pid}"), lambda: self.slash(s, "yes"), s.g("WuxianKit_Yes")):
+        s.lua.execute(b"__bindings['CTRL-F9'] = 'WUXIANKIT_YES'")
+        for run in (lambda: self.slash(s, f"yes {pid}"), lambda: self.slash(s, "yes"), lambda: s.press("CTRL-F9")):
             n = len(s.chat())
             run()
             self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("pending", "3"))
@@ -333,6 +335,50 @@ class ProposalWindow(unittest.TestCase):
         self.assertEqual(self.over(s), ["Cover TOOLTIP %d" % s.lua.eval(b"__x:GetFrameLevel()")])
         s.run(1.1)                                                        # its next draw: in front again
         self.assertEqual(self.over(s), [])
+
+    def test_run_by_the_players_hand_only(self):
+        """Run counts only from the player's own hand: a mouse click on the button, /wk yes typed in a chat box and sent
+        with Enter, the key bound to Run held down. A click from Lua (/click, :Click()), /wk's function called from Lua
+        or a macro (its hidden edit box), a chat box's line sent from Lua, WuxianKit_Yes called or bound to another key
+        (another binding's modifiers held) are refused with a line in the chat box; the proposal stays pending"""
+        s = self.start()
+        s.lua.execute(b"__a = WuxianKit:Call('tune.cvar.set', { name = 'graphicsQuality', value = 1 }, { source = 'remote:Bob Smith' })")
+        pid = s.lua.eval(b"__a.id")
+        s.run(1.1)
+        w = self.window(s)
+        self.assertTrue(w[b"run"][b"enabled"])
+        tries = [
+            b"WuxianKitProposal.run:Click()",                                      # /click, :Click() from a macro
+            b"WuxianKitProposal.run:GetScript('OnClick')(WuxianKitProposal.run)",
+            b"SlashCmdList.WUXIANKIT('yes')",                                      # /run, no edit box
+            b"__keys.ENTER = true SlashCmdList.WUXIANKIT('yes', CreateFrame('EditBox')) __keys = {}",   # a macro's box
+            b"__keys.ENTER = true SlashCmdList.WUXIANKIT('yes', ChatFrame1EditBox) __keys = {}",  # ChatEdit_SendText
+            b"ChatFrame1EditBox:SetText('/wk yes') ChatFrame1EditBox:GetScript('OnEnterPressed')(ChatFrame1EditBox)",
+            b"WuxianKit_Yes()",                                                    # not by its key
+            b"__bindings.F9 = 'WUXIANKIT_YES' __bindings['SHIFT-F9'] = 'MACRO x' "  # another key's macro, F9 held
+            b"__keys.F9, __keys.SHIFT = true, true WuxianKit_Yes() __keys = {}",
+            b"__bindings['CTRL-F8'] = 'WUXIANKIT_YES' __keys.F8 = true WuxianKit_Yes() __keys = {}",  # without CTRL
+        ]
+        for code in tries:
+            n = len(s.chat())
+            s.lua.execute(code)
+            s.run(0.05)
+            self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("pending", "3"), code)
+            self.assertIn("Not run: click Run in the proposal window, type /wk yes in the chat box", s.chat()[n:], code)
+        s.run(1.1)                                                                 # (nothing moved: no wait left)
+        s.typed("/wk yes")                                                         # typed: it runs
+        self.assertEqual((self.state(s, pid), self.cvar(s, "graphicsQuality")), ("done", "1"))
+        s.lua.execute(b"__b = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 1 }, { source = 'agent' })")
+        s.run(1.1)
+        s.press("F9")                                                              # the key bound to Run, held
+        self.assertEqual(self.state(s, s.lua.eval(b"__b.id")), "done")
+        s.lua.execute(b"__c = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 0 }, { source = 'agent' })")
+        s.run(1.1)
+        click(w[b"run"])                                                           # the mouse on Run
+        self.assertEqual(self.state(s, s.lua.eval(b"__c.id")), "done")
+        s.lua.execute(b"__d = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 1 }, { source = 'agent' })")
+        s.lua.execute(b"SlashCmdList.WUXIANKIT('no')")                             # no needs no hand: it runs nothing
+        self.assertEqual(self.state(s, s.lua.eval(b"__d.id")), "declined")
 
     def test_the_guide_shows_over_the_games_menus(self):
         """the guide's highlights and notes point at a menu's items too: they show over the game's menus (the fullscreen

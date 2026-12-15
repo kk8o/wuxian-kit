@@ -6,10 +6,12 @@
 -- Next skips the wait. No step is left out: steps that need more room than the window has (about half the screen)
 -- scroll with the wheel, never past a line not drawn yet, and Run (and /wk yes) stays off until the last line has been
 -- in the window; a line too long for the screen (the window would go past its edge) is never seen whole: Run stays off,
--- the player can only decline it. Every way to run one goes by UI.Ready: the button, /wk yes, /wk yes <n> (another than the one in front
--- comes to the front, with the wait) and the key binding; while the game's interface is hidden (Alt+Z) nothing counts
--- as seen, and the wait starts again when it shows. A step whose preview has tokens (its spec's links = true: the
--- lines it escaped, step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
+-- the player can only decline it. Every way to run one goes by UI.Ready: the button, /wk yes, /wk yes <n> (another
+-- than the one in front comes to the front, with the wait) and the key binding; while the game's interface is hidden
+-- (Alt+Z) nothing counts as seen, and the wait starts again when it shows. Each counts only from the player's hand:
+-- Run's click with the mouse on it (Pointed), /wk yes typed in a chat box, the key bound to Run held (Window.lua); a
+-- click from Lua or a macro is refused. A step whose preview has tokens (its spec's links = true: the lines it escaped,
+-- step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
 -- meanwhile becomes its link), and the player can hover them for their tooltip. Nothing shows over it: it is in the
 -- tooltip strata, raised above everything else there at each draw, solid; what shows the agent's words at once (the
 -- guide's highlights and notes) is in that strata too, at a low level it never raises, and /wk's window is in the dialog
@@ -136,6 +138,21 @@ local function Line(text, color, indent)
 	return fs
 end
 
+-- whether the mouse is on button b now (the client's own say: it is over it, and b or a part of it is what the mouse is
+-- on): Run's click counts only so. A click from Lua (b:Click(), /click in a macro) leaves the mouse where it is
+local function Pointed(b)
+	if not (b.IsMouseOver and (GetMouseFoci or GetMouseFocus)) then return false end
+	local over = b:IsMouseOver()
+	if Secret(over) or not over then return false end
+	for _, r in ipairs(GetMouseFoci and GetMouseFoci() or { GetMouseFocus() }) do
+		while type(r) == "table" do
+			if r == b then return true end
+			r = r.GetParent and r:GetParent()
+		end
+	end
+	return false
+end
+
 local function Frame()
 	if f then return f end
 	f = S.Panel("WuxianKitProposal", W, 120, "proposal", true)
@@ -151,7 +168,11 @@ local function Frame()
 	end
 	f.pool, f.used = {}, 0
 	S.Hyperlinks(f)
-	f.run = S.Button(f, L.RUN, true, function() if shown and not UI.Ready(shown) then ns.Act("run", shown) end end)
+	f.run = S.Button(f, L.RUN, true, function(b)
+		if not shown then return end
+		if not Pointed(b) then return ns.Say(L.BY_HAND) end
+		if not UI.Ready(shown) then ns.Act("run", shown) end
+	end)
 	f.decline = S.Button(f, L.DECLINE, false, function() if shown then ns.Act("decline", shown) end end)
 	f.next = S.Button(f, L.NEXT, false, function()
 		local list = ns.Waiting()

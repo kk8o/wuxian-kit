@@ -36,7 +36,9 @@ Each tool's description starts with its kind.
 - **Store**: saves or deletes records kept on this computer, at once.
 - **Guide**: shows the player a highlight, a note, a tour or a map pin, at once. A map pin replaces the player's own.
 - **Send** and **Change**: return a proposal `{id, state, steps}`. The player sees a preview in the game and clicks
-  执行 (Run) or 拒绝 (Decline). Nothing happens before that, unless every step's category is pre-approved.
+  执行 (Run) or 拒绝 (Decline). Nothing happens before that, unless every step's category is pre-approved. Only the
+  player's own hand runs one (a click on Run, /wk yes typed in the chat box, their own key for it): a macro, `/click`
+  or a script cannot, so never suggest one for it.
 - **Proposal** (such as `wk_tune_profile_apply`): makes a proposal from saved steps; it then works like a Change.
 
 ## Proposals step by step

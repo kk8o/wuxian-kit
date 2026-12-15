@@ -214,6 +214,39 @@ function Region:Click(which)
 	if self.kind == "CheckButton" then self.checked = not self.checked end
 	if self.scripts.OnClick then self.scripts.OnClick(self, which or "LeftButton") end
 end
+-- the mouse: the frames under it (__foci, also GetMouseFoci); IsMouseOver: the frame or a part of it is one of them.
+-- __MouseClick: a click with the mouse (on the frame, then its OnClick); Click alone is one from Lua (/click, :Click())
+function Region:IsMouseOver()
+	for _, r in ipairs(__foci or {}) do
+		while r do
+			if r == self then return true end
+			r = r.parent
+		end
+	end
+	return false
+end
+function Region:__MouseClick(which)
+	local was = __foci
+	__foci = { self }
+	self:Click(which)
+	__foci = was
+end
+-- the keyboard: the keys held (__keys[name] = true; ALT, CTRL, SHIFT, META too). __press(key): the key as the client
+-- writes it (CTRL-SHIFT-F) pressed, what it is bound to run (WuxianKit's two bindings) while it is down
+__keys = {}
+function IsKeyDown(key) return __keys[key] or false end
+function IsAltKeyDown() return __keys.ALT or false end
+function IsControlKeyDown() return __keys.CTRL or false end
+function IsShiftKeyDown() return __keys.SHIFT or false end
+function IsMetaKeyDown() return __keys.META or false end
+function __press(key)
+	local base = key:sub(-2) == "--" and "-" or key:match("([^%-]+)$")
+	for m in key:sub(1, #key - #base):gmatch("(%u+)%-") do __keys[m] = true end
+	__keys[base] = true
+	local run = ({ WUXIANKIT_YES = WuxianKit_Yes, WUXIANKIT_NO = WuxianKit_No })[__bindings[key]]
+	if run then run() end
+	__keys = {}
+end
 
 UIParent = new("Frame")
 WorldFrame = new("Frame")
@@ -274,6 +307,31 @@ NUM_CHAT_WINDOWS = 2
 ChatFrame1, ChatFrame2 = new("Frame"), new("Frame")
 ChatFrame1.AddMessage = function(self, text) end
 ChatFrame2.AddMessage = function(self, text) end
+-- their edit boxes: Enter sends the line typed; a slash command's function gets the rest of it and the box (as the
+-- client's ParseText). __type(line[, box]): the player types a line in a chat box (ChatFrame1's) and presses Enter
+local function ChatEnter(self)
+	local cmd, msg = (self.text or ""):match("^(/%S+)%s*(.-)%s*$")
+	self.text = ""
+	if not cmd then return end
+	cmd = cmd:upper()
+	for key, fn in pairs(SlashCmdList) do
+		for i = 1, 9 do
+			local name = rawget(_G, "SLASH_" .. key .. i)
+			if type(name) == "string" and name:upper() == cmd then return fn(msg, self) end
+		end
+	end
+end
+for i, cf in ipairs({ ChatFrame1, ChatFrame2 }) do
+	local box = new("EditBox", cf)
+	box.chatFrame, cf.editBox, _G["ChatFrame" .. i .. "EditBox"] = cf, box, box
+	box:SetScript("OnEnterPressed", ChatEnter)
+end
+function __type(line, box)
+	box = box or ChatFrame1EditBox
+	__keys.ENTER, box.text = true, line
+	box.scripts.OnEnterPressed(box)
+	__keys.ENTER = nil
+end
 ERR_AUCTION_STARTED = "已开始拍卖。"
 ERR_AUCTION_COMMODITY_WON_S = "你赢得了对%s的竞标（%d）"
 ERR_AUCTION_DATABASE_ERROR = "内部拍卖错误"
@@ -1209,6 +1267,14 @@ class Session:
         ok, note = self.ns[b"Act"](b"lab", module.encode(), on)
         return ok, py(note)
 
+    def typed(self, line):
+        """the player types a line in the chat box and presses Enter (/wk yes ...)"""
+        self.g("__type")(line.encode())
+
+    def press(self, key):
+        """the player presses a key (as the client writes it: CTRL-SHIFT-F) and what it is bound to runs"""
+        self.g("__press")(key.encode())
+
     def chat(self):
         return"\n".join(self.lines)
 
@@ -1233,8 +1299,11 @@ def type_into(box, text):
 
 
 def click(frame):
-    """a click on a frame (its OnClick with the frame as self)"""
-    frame.Click(frame)
+    """a click with the mouse on a frame (the mouse on it, then its OnClick with the frame as self)"""
+    if frame[b"__MouseClick"]:
+        frame[b"__MouseClick"](frame)
+    else:
+        frame.Click(frame)
 
 
 def py(v):

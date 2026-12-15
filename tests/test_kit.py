@@ -160,11 +160,11 @@ class Core(unittest.TestCase):
         self.call(s, "tune.cvar.set", "{ name = 'graphicsQuality', value = 1 }", f"{{ after = {now + 5} }}")
         self.assertFalse(self.run_button(s)[b"enabled"])                   # Run stays off before its time
         self.assertIn("Available in 5 s", "\n".join(texts(s.g("WuxianKitProposal"))))
-        s.g("SlashCmdList")[b"WUXIANKIT"](b"yes")
+        s.typed("/wk yes")
         self.assertEqual(self.cvar(s, "graphicsQuality"), "3")
         s.run(6)
         self.assertTrue(self.run_button(s)[b"enabled"])
-        s.g("SlashCmdList")[b"WUXIANKIT"](b"yes")
+        s.typed("/wk yes")
         self.assertEqual(self.cvar(s, "graphicsQuality"), "1")
         self.sessions = [s]
 
@@ -604,7 +604,7 @@ class Core(unittest.TestCase):
         click(self.run_button(s))                                              # runs the first; the second takes its place
         self.assertEqual(self.cvar(s, "nameplateShowAll"), "1")
         click(self.run_button(s))                                              # too soon: nothing
-        s.g("SlashCmdList")[b"WUXIANKIT"](b"yes")
+        s.typed("/wk yes")
         self.assertEqual(self.cvar(s, "graphicsQuality"), "3")
         self.assertFalse(self.run_button(s)[b"enabled"])
         s.run(2.1)

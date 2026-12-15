@@ -581,9 +581,9 @@ class Wakes(AppCase):
         p = self.call(s, "chat.send", "{ channel = 'whisper', target = 'Friend', text = 'hey' }")
         s.lua.execute(f"WuxianKit:Call('chat.send', {{ channel = 'whisper', target = 'Friend', text = 'hey' }}, "
                       f"{{ source = 'agent' }})".encode())
-        s.lua.execute(b"SlashCmdList.WUXIANKIT('yes')")                    # the player runs the first open one
+        s.typed("/wk yes")                                                  # the player runs the first open one
         s.run(2)
-        s.lua.execute(b"SlashCmdList.WUXIANKIT('yes')")
+        s.typed("/wk yes")
         s.run(2)
         self.assertEqual(self.lua(s, f"WuxianKit:Proposal({p['id']}).state"), "done")
         self.assertEqual(said("g"), 2)                                     # the agent's ran; the addon's does not count

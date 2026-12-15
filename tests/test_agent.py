@@ -97,6 +97,11 @@ class Agent(unittest.TestCase):
         s.run(4)
         self.assertEqual([e["data"]["state"] for e in self.events("kit.proposal")], ["pending"])
         run = s.lua.globals()[b"WuxianKitProposal"][b"run"]
+        run.Click(run)                                                    # from Lua: refused, the mouse is not on Run
+        s.run(4)
+        self.assertEqual(self.events("kit.proposal")[-1]["data"]["state"], "pending")
+        s.lua.execute(b"local b = WuxianKitProposal.run function b:IsMouseOver() return true end "   # the mouse on it
+                      b"function GetMouseFoci() return { b } end")
         run.Click(run)
         s.run(4)
         done = self.events("kit.proposal")[-1]["data"]
