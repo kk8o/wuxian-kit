@@ -1268,11 +1268,12 @@ end)
 
 -- /wk <app> <rest>: the page its card is on when nothing follows; a word that names one of its controls (UI.AppControl: a word of
 -- ns.CONTROL_WORDS, or the cmd or the label of one of its own) the command, given by its cmd; else the player's words,
--- when it takes them; else what it takes
+-- when it takes them; else what it takes. Only a rest of one word is a command: words that begin with one ("stop
+-- greeting new members") are what the player says
 local function AppCommand(id, rest)
 	if rest == "" then return Kit:Window("app:" .. id) end
 	local name = A.NAME:format(UI.AppTitle(id))
-	local c = UI.AppControl(id, rest:match("^(%S+)"))
+	local c = not rest:find("%s") and UI.AppControl(id, rest) or nil
 	if c then
 		local ok, told = Kit:AppControl(id, c.cmd)
 		if not ok then return ns.Say(A.NOT_RUNNING:format(name)) end

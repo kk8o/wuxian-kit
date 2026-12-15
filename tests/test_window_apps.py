@@ -188,6 +188,13 @@ class WindowApps(unittest.TestCase):
         s.lua.execute(b"__apps.voice.say = true __apps.voice.status.on = true")
         self.assertIn("Passed on to Voice", self.slash(s, "voice how are you"))
         self.assertEqual(log(s)[-1], "say voice how are you")
+        # words that begin with one of its controls are words, not that control (the rest of them not dropped)
+        self.assertIn("Passed on to Voice", self.slash(s, "voice stop greeting new members, keep the rest"))
+        self.assertEqual(log(s)[-1], "say voice stop greeting new members, keep the rest")
+        self.assertIn("Passed on to Voice", self.slash(s, "voice mute  please"))
+        self.assertEqual(log(s)[-1], "say voice mute  please")
+        self.assertIn("Told Voice: Mute", self.slash(s, "voice  mute "))       # one word, the spaces round it trimmed
+        self.assertEqual(log(s)[-1], "control voice mute")
         self.assertIn("Bot takes no commands", self.slash(s, "bot hello"))
         s.lua.execute(b"__add('helper', { decl = { title = 'Helper' }, controls = { 'mute', 'brief' }, "
                       b"status = { app = 'helper', on = true } })")
@@ -195,6 +202,8 @@ class WindowApps(unittest.TestCase):
         self.assertEqual(log(s)[-1], "control helper brief")
         self.assertIn("Told Helper: xbrief", self.slash(s, "helper brief"))       # or its cmd
         self.assertIn("Helper takes: mute, brief", self.slash(s, "helper dance"))
+        self.assertIn("Helper takes: mute, brief", self.slash(s, "helper mute the bard"))   # no say: what it takes
+        self.assertEqual(log(s)[-1], "say helper mute the bard")
         w = s.g("WuxianKitWindow")
         self.assertIsNone(w)
         self.slash(s, "bot")
