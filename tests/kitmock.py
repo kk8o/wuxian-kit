@@ -70,6 +70,30 @@ function __run(dt)
 	end
 end
 function __load(src, name) local f, err = loadstring(src, name) return f, err end
+-- debugstack([thread,] [start [, count1 [, count2]]]): the call stack as the client gives it, a line a level from start
+-- (1: the function that calls it), count1 lines from the top and count2 from the bottom (12 and 10), "..." between
+function debugstack(a, b, c, d)
+	local co
+	if type(a) == "thread" then co, a, b, c = a, b, c, d end
+	local start, top, bottom = a or 1, b or 12, c or 10
+	local tb
+	if co then tb = debug.traceback(co, "", start - 1) else tb = debug.traceback("", start + 1) end
+	local lines = {}
+	for line in tb:gmatch("[^\n]+") do
+		line = line:gsub("^%s+", "")
+		if line ~= "" and line ~= "stack traceback:" then lines[#lines + 1] = line end
+	end
+	if #lines > top + bottom then
+		local cut = {}
+		for i = 1, top do cut[#cut + 1] = lines[i] end
+		if bottom > 0 then
+			cut[#cut + 1] = "..."
+			for i = #lines - bottom + 1, #lines do cut[#cut + 1] = lines[i] end
+		end
+		lines = cut
+	end
+	return #lines > 0 and table.concat(lines, "\n") .. "\n" or ""
+end
 function __dump(v)
 	if type(v) == "table" then
 		local parts = {}
@@ -1307,12 +1331,17 @@ def install(lua, folders, loaded=(), disabled=()):
             b"loaded": folder.name in loaded, b"disabled": folder.name in disabled})
 
 
+def chunk(folder, path):
+    """the name the client gives a file of an addon's: what its errors and the call stack (debugstack) show"""
+    return f"@Interface/AddOns/{folder}/{path}".encode()
+
+
 def run_files(test, lua, folder, ns=None):
     """an addon's files run as the client runs them, with (its name, its private table) as \"...\""""
     load = lua.globals()[b"__load"]
     ns = ns if ns is not None else lua.table()
     for path in toc(folder)[1]:
-        fn, err = load(path.read_bytes(), f"@{folder.name}/{path.relative_to(folder).as_posix()}".encode())
+        fn, err = load(path.read_bytes(), chunk(folder.name, path.relative_to(folder).as_posix()))
         test.assertIsNone(err, f"{folder.name}: {err}")
         fn(folder.name.encode(), ns)
     return ns

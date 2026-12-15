@@ -245,27 +245,23 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- defining one
 
--- the addon whose file called WuxianKit:Extension: its folder, as the client names the file in the call stack
--- ("Interface/AddOns/<folder>/..."): the first frame that is not WuxianKit's own; nil when the stack does not say
--- (code run from the chat line, a client without debugstack)
-local function Caller()
-	if type(debugstack) ~= "function" then return nil end
-	local ok, stack = pcall(debugstack, 2, 8, 0)
-	if not ok or type(stack) ~= "string" then return nil end
-	for folder in stack:gmatch("[Aa]dd[Oo]ns[\\/]([^\\/]+)[\\/]") do
-		if folder ~= addonName then return folder end
-	end
-end
-
--- the addon of the file that calls WuxianKit:Extension (the frame above it; its own folder for a file of WuxianKit's),
--- else the first that is not WuxianKit's (Caller); nil when the stack does not say
+-- the addon of the file that calls WuxianKit:Extension: the first frame of the call stack past the core's own files
+-- (WuxianKit/Core/) and the C functions between (pcall), its folder as the client names the file
+-- ("Interface/AddOns/<folder>/..."; WuxianKit's own for a built-in extension's file). nil when that frame is in no
+-- addon's folder (code run from the chat line, a file loaded from elsewhere, a tail call), or there is no debugstack:
+-- no guess from the frames below it (they are the loader's: WoWBridge's for 无限工坊's load)
 local function Definer()
-	if type(debugstack) == "function" then
-		local ok, stack = pcall(debugstack, 3, 1, 0)
-		local folder = ok and type(stack) == "string" and stack:match("[Aa]dd[Oo]ns[\\/]([^\\/]+)[\\/]")
-		if folder == addonName then return folder end
+	if type(debugstack) ~= "function" then return nil end
+	local ok, stack = pcall(debugstack, 1, 12, 0)        -- (level 1: the function that calls debugstack, here pcall)
+	if not ok or type(stack) ~= "string" then return nil end
+	for line in stack:gmatch("[^\n]+") do
+		local folder, path = line:match("[Aa]dd[Oo]ns[\\/]([^\\/]+)[\\/]([^:\"%]]*)")
+		if folder then
+			if folder ~= addonName or not path:match("^Core[\\/]") then return folder end
+		elseif not line:match("^%s*%[C%]") then
+			return nil
+		end
 	end
-	return Caller()
 end
 
 -- the extensions whose window is open (their files run this frame): closed when the frame ends
@@ -323,7 +319,7 @@ function Kit:Extension(id, info)
 	Open(ext)
 	info = info or {}
 	ext.title, ext.version, ext.notes = info.title or id, info.version, info.notes
-	ext.addon = info.addon or (ext.builtin and addonName) or ext.addon or Caller()
+	ext.addon = info.addon or (ext.builtin and addonName) or ext.addon or Definer()
 	ext.defaults, ext.setup, ext.teardown, ext.docs = info.defaults, info.setup, info.teardown, info.docs
 	ext.prompt = type(info.prompt) == "string" and info.prompt ~= "" and info.prompt or nil
 	ns.Changed("extension", ext)

@@ -6,7 +6,10 @@ ext:On does; an extension's id is its addon's; and what the mock client itself r
 event it does not have, a protected function in combat, a secret value used)."""
 import unittest
 
-from kitmock import KIT_DIR, Session, lupa, py
+from kitmock import KIT_DIR, REPO, Session, chunk, lupa, py
+
+# 无限工坊's load: WoWBridge runs the chunk inside a function of its own file (its loader)
+LOADER = b"__wb = loadstring('return function(f) return f() end', '@Interface/AddOns/WoWBridge/Agent.lua')()"
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
@@ -191,6 +194,69 @@ class Review(unittest.TestCase):
         self.assertIn("mine is the id of AddonA's extension", err)
         self.assertEqual(self.get(s, "WuxianKit:Extension('mine').title"), "Mine again")
 
+    def file(self, s, code, folder, path="x.lua", loader=False, ns=None):
+        """code run as a file of addon folder's (the client's chunk name; loader: by 无限工坊's load, inside
+        WoWBridge's loader; ns: its addon's private table, for a file of WuxianKit's): (ok, error)"""
+        fn, err = s.g("__load")(code.encode(), chunk(folder, path) if folder else path.encode())
+        self.assertIsNone(err)
+        s.lua.execute(LOADER)
+        ok, err = s.lua.eval(b"function(f, wb, a, b) local g = function() return f(a, b) end local ok, err "
+                             b"if wb then ok, err = pcall(__wb, g) else ok, err = pcall(g) end return ok, err end")(
+            fn, loader, (folder or "").encode(), ns)
+        return ok, (err.decode() if isinstance(err, bytes) else err)
+
+    def test_a_builtin_id_by_the_call_stack(self):
+        """no info.addon: the client's call stack says whose file defines it"""
+        s = self.start()
+        for loader in (False, True):
+            ok, err = self.file(s, "WuxianKit:Extension('chat', { title = 'My chat helper' })", "OtherAddon",
+                                loader=loader)
+            self.assertFalse(ok)
+            self.assertIn("chat is the id of WuxianKit's extension", err)
+        self.assertNotEqual(self.get(s, "WuxianKit:Extension('chat').title"), "My chat helper")
+        path = KIT_DIR / "Extensions" / "Chat" / "Chat.lua"         # its own file, loaded again: a hot reload
+        ok, err = self.file(s, path.read_text(encoding="utf-8"), "WuxianKit", "Extensions/Chat/Chat.lua", loader=True,
+                            ns=s.ns)
+        self.assertTrue(ok, err)
+
+    def test_another_addons_id_by_the_call_stack(self):
+        s = self.start()
+        code = "WuxianKit:Extension('mine', { title = %r })"
+        self.assertEqual(self.file(s, code % "Mine", "MyAddon", "Mine.lua"), (True, None))
+        self.assertEqual(self.get(s, "WuxianKit:Extension('mine').addon"), "MyAddon")
+        for title in ("Mine 2", "Mine 3"):                           # its hot reloads, by 无限工坊's load
+            self.assertEqual(self.file(s, code % title, "MyAddon", "Mine.lua", loader=True), (True, None))
+        self.assertEqual(self.get(s, "WuxianKit:Extension('mine').title"), "Mine 3")
+        ok, err = self.file(s, code % "B", "AddonB", loader=True)
+        self.assertFalse(ok)
+        self.assertIn("mine is the id of MyAddon's extension", err)
+        # a file outside AddOns (C:/dev/...), or code from the chat line: the stack does not say whose (not WoWBridge's)
+        self.assertEqual(self.file(s, code % "Dev", None, "@C:/dev/MyAddon/Mine.lua", loader=True), (True, None))
+        self.assertEqual(self.file(s, code % "Dev 2", None, "=run", loader=True), (True, None))
+        self.assertEqual(self.get(s, "WuxianKit:Extension('mine').addon"), "MyAddon")
+        self.assertEqual(self.file(s, "WuxianKit:Extension('dev', {})", None, "@C:/dev/Dev/Dev.lua", loader=True),
+                         (True, None))
+        self.assertIsNone(self.get(s, "WuxianKit:Extension('dev').addon"))
+
+    def test_the_guides_hot_reload(self):
+        """the official extension guides is WuxianKit_Guides': its files load it again, another addon's do not"""
+        s = Session(self, fixtures=("WuxianKit_Guides",))
+        s.login()
+        s.load_addon("WuxianKit_Guides")
+        s.run(1)
+        self.addCleanup(lambda: self.assertEqual(s.errors(), []))
+        self.assertEqual(self.get(s, "WuxianKit:Extension('guides').addon"), "WuxianKit_Guides")
+        ok, err = self.file(s, "WuxianKit:Extension('guides', { title = 'Guides 2' })", "WuxianKit_Guides",
+                            "Guides.lua", loader=True)
+        self.assertTrue(ok, err)
+        path = REPO / "WuxianKit_Guides" / "Guides.lua"
+        fn, err = s.g("__load")(path.read_bytes(), chunk("WuxianKit_Guides", "Guides.lua"))
+        self.assertIsNone(err)
+        fn(b"WuxianKit_Guides", s.lua.table())
+        ok, err = self.file(s, "WuxianKit:Extension('guides', { title = 'Mine' })", "OtherAddon", loader=True)
+        self.assertFalse(ok)
+        self.assertIn("guides is the id of WuxianKit_Guides's extension", err)
+
 
     # the buttons of a page through hot reloads
 
@@ -221,7 +287,7 @@ class Review(unittest.TestCase):
         before = self.get(s, "#WuxianKit:Extension('codex').buttons")
         path = KIT_DIR / "Extensions" / "Codex" / "Codex.lua"
         for _ in range(2):
-            fn, err = s.g("__load")(path.read_bytes(), b"@WuxianKit/Extensions/Codex/Codex.lua")
+            fn, err = s.g("__load")(path.read_bytes(), chunk("WuxianKit", "Extensions/Codex/Codex.lua"))
             self.assertIsNone(err)
             fn(b"WuxianKit", s.ns)
             s.run(0.1)
