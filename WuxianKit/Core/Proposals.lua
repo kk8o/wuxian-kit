@@ -456,12 +456,27 @@ end
 local settling, settleTicker = {}, nil  -- { p, i, ends }: a proposal waiting for its step i to show in the game
 local Continue
 
+-- a step that waits to show: failed(self, args, result) -> why (a text, or true) once the game said it will not (the
+-- client's failure event, heard by the extension) ends it at once, as a step that did not show in time does
+local function Refused(s)
+	local failed = s.cap.spec.failed
+	if type(failed) ~= "function" then return nil end
+	local ok, why = pcall(failed, s.cap.ext, s.args, s.result)
+	if not ok or not why then return nil end         -- (one that raises: no word from the game, it waits on)
+	return type(why) == "string" and why or "the game refused it"
+end
+
 local function Settle()
 	for n = #settling, 1, -1 do
 		local w = settling[n]
 		local s = w.p.steps[w.i]
-		local ok, yes, why = pcall(s.cap.spec.settled, s.cap.ext, s.args, s.result)
-		if ok and yes then
+		local refused = Refused(s)
+		local ok, yes, why = true, false, nil
+		if not refused then ok, yes, why = pcall(s.cap.spec.settled, s.cap.ext, s.args, s.result) end
+		if refused then
+			table.remove(settling, n)
+			Fail(w.p, w.i, refused)
+		elseif ok and yes then
 			table.remove(settling, n)
 			Continue(w.p, w.i + 1)
 		elseif GetTime() >= w.ends then

@@ -229,6 +229,63 @@ class Review(unittest.TestCase):
         self.assertGreaterEqual(before, 1)
 
 
+    # a step that waits to show, told by the game that it will not
+
+    SLOW = """
+        local x = WuxianKit:Extension('sl', { title = 'SL' })
+        x:Do('slow', { title = 'slow', args = {}, snapshot = function() return 1 end,
+            restore = function() __back = (__back or 0) + 1 end, apply = function() end,
+            settled = function() return __shows end, settleTime = 10,
+            failed = function() if __raise then error('no word') end return __refused end })
+        x:Do('plain', { title = 'plain', args = {}, snapshot = function() return 1 end,
+            restore = function() end, apply = function() end, settled = function() return __shows end, settleTime = 10 })
+        __v = 'a'
+        x:Setting('val', { title = 'Val', settle = true, settleTime = 10,
+            get = function() return __v end, set = function(_, _, v) __want = v end,
+            failed = function(_, _, v) return __refused and ('refused ' .. v) end })
+    """
+
+    def run_one(self, s, cap, args="{}"):
+        pid = self.get(s, f"WuxianKit:Propose({{ {{ '{cap}', {args} }} }}, {{ source = 'agent' }}).id")
+        s.ns[b"Act"](b"run", pid)
+        return pid
+
+    def test_a_step_the_game_refuses_fails_at_once(self):
+        s = self.start()
+        self.do(s, self.SLOW)
+        s.run(0.1)
+        pid = self.run_one(s, "sl.slow")
+        s.run(0.5)
+        self.assertEqual(self.get(s, f"WuxianKit:Proposal({pid}).state"), "running")
+        self.do(s, "__refused = 'the client failed to commit'")
+        s.run(0.2)                                            # not the 10 s: at the next ask
+        p = self.get(s, f"WuxianKit:Proposal({pid})")
+        self.assertEqual((p["state"], s.g("__back")), ("failed", 1))
+        self.assertIn("the client failed to commit", p["error"])
+        self.do(s, "__refused, __raise = nil, true")          # a failed that raises: no word, it waits on
+        pid = self.run_one(s, "sl.slow")
+        s.run(1)
+        self.assertEqual(self.get(s, f"WuxianKit:Proposal({pid}).state"), "running")
+        self.do(s, "__shows = true")
+        s.run(0.2)
+        self.assertEqual(self.get(s, f"WuxianKit:Proposal({pid}).state"), "done")
+        self.do(s, "__shows, __refused = nil, true")          # none given: the time only, as before
+        pid = self.run_one(s, "sl.plain")
+        s.run(1)
+        self.assertEqual(self.get(s, f"WuxianKit:Proposal({pid}).state"), "running")
+
+    def test_a_setting_the_game_refuses_fails_at_once(self):
+        s = self.start()
+        self.do(s, self.SLOW)
+        s.run(0.1)
+        self.do(s, "__refused = true")
+        pid = self.run_one(s, "sl.val.set", "{ value = 'b' }")
+        s.run(0.2)
+        p = self.get(s, f"WuxianKit:Proposal({pid})")
+        self.assertEqual(p["state"], "failed")
+        self.assertIn("refused b", p["error"])
+
+
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
 class MockClient(unittest.TestCase):
     """the mock client refuses what the client does"""

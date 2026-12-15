@@ -12,7 +12,8 @@
 -- preview(self, args) -> a line or lines, ready(self, args) -> why it cannot run now (Run stays off), combat = true for
 -- a Do that may run in combat, settled(self, args, result) -> true once the game shows what apply asked for (the
 -- client does some things a moment later: a macro, a talent loadout, gear; asked every 0.1 s for settleTime, 5 s, or
--- the step fails), reload = true for a change that takes effect after a reload, notes = false for a Do whose preview
+-- the step fails), failed(self, args, result) -> why (a text, or true) once the game said it will not show it (asked
+-- before settled each time: the step fails at once, what ran put back as for any failure), reload = true for a change that takes effect after a reload, notes = false for a Do whose preview
 -- needs no word from the core (it cannot be undone, a reload), links = true for a preview whose lines hold
 -- {kind:id:name} tokens (the window shows the client's links for them, see Proposals.lua), foreign(self, args) -> why it
 -- cannot be in a proposal from another player or a profile someone shared (remote:, import:). run(self, args, opts) gets
@@ -96,7 +97,8 @@ end
 -- value) -> why another player's proposal or a shared profile cannot set that value, normalize(self, value,
 -- key) -> the value as the game keeps it, label(self, key), format(self, value, key) -> how a value reads (none reads as
 -- such), info(self, key) -> more fields for .get, same(a, b) -> whether two match; settle = true when the game shows a
--- change a moment later (read back until it does, settleTime); keep(self, key) -> what else undo needs, and
+-- change a moment later (read back until it does, settleTime; failed(self, key, value) -> why, once the game said it
+-- will not: the step fails at once); keep(self, key) -> what else undo needs, and
 -- restore(self, key, value, kept) puts it all back (else set does); reload = true (or reload(self, key) -> true) when it
 -- takes effect after a reload. A value it already has previews as unchanged and its step leaves the game alone, unless
 -- always = true (talents: loading the loadout in use again drops its unsaved edits). A step's result is {value}, or
@@ -208,6 +210,10 @@ function Extension:Setting(name, spec)
 			local now = spec.get(self, k)
 			if Matches(now, v) then return true end
 			return false, ("the game shows %s at %s"):format(Label(self, k), Shown(self, now, k))
+		end or nil,
+		failed = spec.settle and spec.failed and function(self, a)
+			local k = Key(a)
+			return spec.failed(self, k, Value(self, a.value, k))
 		end or nil,
 		restore = function(self, snap)
 			local k = Key(snap)

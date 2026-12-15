@@ -222,6 +222,7 @@ Agent 交来、给玩家看的文字（`chat.send`、`guide.note`、`guide.tour`
 | `snapshot(self, args)` / `restore(self, snapshot)` | 执行前存快照，撤销时还原（不写 `restore` 就用快照再执行一次 `apply`） |
 | `ready(self, args)` | 返回暂时不能执行的原因，「执行」按钮暂不可用 |
 | `settled(self, args, result)` | 客户端过一会儿才生效时（建宏、换天赋、存装备方案），返回是否已生效；每 0.1 秒问一次，`settleTime` 秒（默认 5）内没生效就算失败 |
+| `failed(self, args, result)` | 等生效期间，客户端已经表明不会生效（扩展听到的失败事件，如天赋的 `CONFIG_COMMIT_FAILED`）时返回原因（文字，或 `true`）：每次先于 `settled` 问，返回了就立即以失败结束、照常回滚，不等满 `settleTime`。不给的照旧只等时限 |
 | `combat = true` | 战斗中也可以执行的更改 |
 | `reload = true` | 重载界面后才生效，预览会自动注明 |
 | `notes = false` | 不要核心自动加注（「不可撤销」「重载后生效」） |
@@ -244,7 +245,7 @@ demo:Setting("volume", {
 
 生成 `demo.volume.get`（读取）和 `demo.volume.set`（更改）。核心负责预览「旧 → 新」、执行前存旧值、执行后读回核对（游戏没有保留新值就算失败，这一步也还原旧值）、撤销还原旧值。
 
-可选字段：`key`（指明是哪一个值的参数，如 `{ name = "string" }`）、`change`（只在更改时成立的说明，只写进 `.set` 的说明：不填值的结果、长度限制、游戏过一会儿才显示）、`validate`、`foreign(self, key, value)`（别的玩家、别人分享的配置档不能设的值，见第 4 节）、`normalize`、`format`、`label`、`explain`、`info`、`same`、`check`、`settle = true`（过一会儿才生效）、`keep` / `restore`（撤销需要多存的内容）、`reload = true`。
+可选字段：`key`（指明是哪一个值的参数，如 `{ name = "string" }`）、`change`（只在更改时成立的说明，只写进 `.set` 的说明：不填值的结果、长度限制、游戏过一会儿才显示）、`validate`、`foreign(self, key, value)`（别的玩家、别人分享的配置档不能设的值，见第 4 节）、`normalize`、`format`、`label`、`explain`、`info`、`same`、`check`、`settle = true`（过一会儿才生效）、`failed(self, key, value)`（带 `settle` 时：客户端已表明不会生效时返回原因，立即失败）、`keep` / `restore`（撤销需要多存的内容）、`reload = true`。
 
 ### 来源：应用能听的条目
 

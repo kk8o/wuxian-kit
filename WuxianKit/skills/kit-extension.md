@@ -46,7 +46,8 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
    - `snapshot(self, args)`: every Change capability returns what an undo needs (without it the change cannot be
      undone);
    - `settled(self, args, result)`: only for a change the client makes a moment later; it returns true once the game
-     shows the change (the step fails after 5 s);
+     shows the change (the step fails after 5 s, or `settleTime`). With it `failed(self, args, result)` may return
+     why once the game said it will not (a failure event the extension heard): the step fails at once, rolled back;
    - `alone = true`: a message to a public channel; it must be a proposal of its own;
    - whatever a preview, label or format shows of the args goes through `WuxianKit:Escape`;
    - `doc`: one English sentence starting with a verb (Returns... / Proposes to...), naming other capabilities by
