@@ -99,8 +99,9 @@ function S.Hyperlinks(f, hover)
 	f:SetScript("OnHyperlinkLeave", LinkLeave)
 end
 
--- a dark panel with a hairline round it, movable by dragging; its place kept in WuxianKitDB.pos[key]. solid: its fill
--- lets nothing behind it through (a window with pages of text over the chat frame)
+-- a dark panel with a hairline round it, movable by dragging (f.moving meanwhile, then f:Moved(pos) if it has one); its
+-- place kept in WuxianKitDB.pos[key]. solid: its fill lets nothing behind it through (a window with pages of text over
+-- the chat frame)
 function S.Panel(name, w, h, key, solid)
 	local f = CreateFrame("Frame", name, UIParent)
 	f:SetSize(w, h)
@@ -110,12 +111,17 @@ function S.Panel(name, w, h, key, solid)
 	f:EnableMouse(true)
 	f:SetMovable(true)
 	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStart", function(self)
+		self.moving = true
+		self:StartMoving()
+	end)
 	f:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
+		self.moving = nil
 		if ns.db then
 			ns.db.pos = type(ns.db.pos) == "table" and ns.db.pos or {}
 			ns.db.pos[key] = { self:GetLeft(), self:GetTop() }
+			if self.Moved then self:Moved(ns.db.pos[key]) end
 		end
 	end)
 	local bg = f:CreateTexture(nil, "BACKGROUND")

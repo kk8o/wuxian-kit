@@ -4,19 +4,34 @@
 -- steps in front of the player as one proposal: one click runs them all, one undo takes them all back. A profile's share
 -- string is "WK1:" and the base64 of its CBOR, compressed (the client's C_EncodingUtil). A profile someone shared
 -- (imported) is applied as such (source "import:<name>"): pre-approval never counts for it, the player always clicks.
+-- A key or a macro that runs proposals (ns.BindsRun, ns.RunsProposals) is the player's own to set: capture leaves it
+-- out, and applying one of the player's own profiles kept before leaves it out (the player is told); an imported
+-- profile with one is refused whole.
+local _, ns = ...
 local Kit = WuxianKit
 
 local L = Kit:Words {
 	zhCN = { SAVE = "保存配置档", CAPTURE = "从当前状态创建配置档", IMPORT = "导入配置档", DELETE = "删除配置档",
-		LIST = "配置档列表", GET = "配置档内容", EXPORT = "导出配置档", APPLY = "应用配置档", APPLY_TITLE = "应用配置档「%s」" },
+		LIST = "配置档列表", GET = "配置档内容", EXPORT = "导出配置档", APPLY = "应用配置档", APPLY_TITLE = "应用配置档「%s」",
+		SKIPPED = "配置档「%s」已略过 %d 项：执行提案的按键、宏请在游戏里自己设" },
 	enUS = { SAVE = "Save profile", CAPTURE = "Create profile from current state", IMPORT = "Import profile",
 		DELETE = "Delete profile", LIST = "Profile list", GET = "Profile details", EXPORT = "Export profile",
-		APPLY = "Apply profile", APPLY_TITLE = "Apply profile \"%s\"" },
+		APPLY = "Apply profile", APPLY_TITLE = "Apply profile \"%s\"",
+		SKIPPED = "Profile \"%s\": %d left out: set keys and macros that run proposals yourself, in the game" },
 }
 
 local tune = Kit:Extension("tune")
 
 local MAX_STEPS, PREFIX = 40, "WK1:"
+local LEFT_OUT = "left out: %s (a key or a macro that runs proposals is the player's own to set, in the game)"
+
+-- whether a step sets up a key or a macro that runs proposals
+local function Runs(s)
+	local v = s.args and s.args.value
+	if s.cap == "tune.binding.set" then return ns.BindsRun and ns.BindsRun(v) end
+	if s.cap == "tune.macro.set" then return ns.RunsProposals(v) end
+	return false
+end
 
 -- steps as a profile keeps them ({ cap, args }), each a live Do capability with the args it takes; or an error
 local function Checked(steps)
@@ -49,11 +64,12 @@ end
 
 -- keeps a profile; answers {name, steps, imported, warnings}: the steps that would be refused now (a name this client
 -- lacks, a value out of range ...), kept all the same (a profile may suit another time, or another computer)
-local function Keep(self, name, steps, imported)
+local function Keep(self, name, steps, imported, left)
 	if type(name) ~= "string" or name == "" then error("name: the profile's name", 0) end
 	local kept = Checked(steps)
 	self.db.profiles[name] = { steps = kept, saved = time(), imported = imported or nil }
 	local warnings = {}
+	if left and #left > 0 then warnings[1] = LEFT_OUT:format(table.concat(left, ", ")) end
 	for i, s in ipairs(kept) do
 		local why = Kit:Check(s.cap, s.args)
 		if why then warnings[#warnings + 1] = ("step %d (%s): %s"):format(i, s.cap, why) end
@@ -89,18 +105,22 @@ tune:Keep("profile.capture", { title = L"CAPTURE",
 		for _, name in ipairs(a.options or {}) do
 			steps[#steps + 1] = { cap = "tune.option.set", args = { name = name, value = Now("tune.option.get", { name = name }) } }
 		end
+		local left = {}
 		for _, key in ipairs(a.keys or {}) do
-			steps[#steps + 1] = { cap = "tune.binding.set", args = { key = key, value = Now("tune.binding.get", { key = key }) } }
+			local s = { cap = "tune.binding.set", args = { key = key, value = Now("tune.binding.get", { key = key }) } }
+			if Runs(s) then left[#left + 1] = "key " .. tostring(key) else steps[#steps + 1] = s end
 		end
 		for _, name in ipairs(a.macros or {}) do
-			steps[#steps + 1] = { cap = "tune.macro.set", args = { name = name, value = Now("tune.macro.get", { name = name }) } }
+			local s = { cap = "tune.macro.set", args = { name = name, value = Now("tune.macro.get", { name = name }) } }
+			if Runs(s) then left[#left + 1] = "macro " .. tostring(name) else steps[#steps + 1] = s end
 		end
 		if a.layout then steps[#steps + 1] = { cap = "tune.layout.set", args = { value = Now("tune.layout.get", {}) } } end
 		if a.talent then
 			local loadout = Now("tune.talent.get", {})
 			if loadout then steps[#steps + 1] = { cap = "tune.talent.set", args = { value = loadout } } end
 		end
-		return Keep(self, a.name, steps)
+		if #steps == 0 and #left > 0 then error(LEFT_OUT:format(table.concat(left, ", ")) .. "; nothing else to keep", 0) end
+		return Keep(self, a.name, steps, nil, left)
 	end })
 
 tune:Keep("profile.delete", { title = L"DELETE", args = { name = "string" },
@@ -131,12 +151,21 @@ tune:See("profile.get", { title = L"GET", args = { name = "string" },
 
 tune:Point("profile.apply", { title = L"APPLY", args = { name = "string" }, proposes = true,
 	doc = "makes one proposal of a profile's steps (one click runs them all, one undo takes them all back). An imported "
-		.. "profile always waits for the player's click (pre-approval does not count for it)",
+		.. "profile always waits for the player's click (pre-approval does not count for it), and one with a key or a "
+		.. "macro that runs proposals is refused; the player's own leaves such steps out (left_out: how many)",
 	run = function(self, a, opts)
-		local p, steps = Profile(self, a.name), {}
-		for i, s in ipairs(p.steps) do steps[i] = { s.cap, s.args } end
-		return Kit:Propose(steps, { source = p.imported and ("import:" .. a.name) or opts.source,
+		local p, steps, left = Profile(self, a.name), {}, 0
+		for _, s in ipairs(p.steps) do
+			if not p.imported and Runs(s) then left = left + 1 else steps[#steps + 1] = { s.cap, s.args } end
+		end
+		if #steps == 0 then error(LEFT_OUT:format(("%d step(s)"):format(left)) .. "; nothing else to apply", 0) end
+		local out = Kit:Propose(steps, { source = p.imported and ("import:" .. a.name) or opts.source,
 			title = opts.title or L.APPLY_TITLE:format(a.name), ttl = opts.ttl, after = opts.after })
+		if left > 0 then
+			self:Tell(L.SKIPPED:format(a.name, left))
+			if type(out) == "table" then out.left_out = left end
+		end
+		return out
 	end })
 
 tune:See("profile.export", { title = L"EXPORT", args = { name = "string" },

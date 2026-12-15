@@ -12,13 +12,20 @@
 -- lines it escaped, step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
 -- meanwhile becomes its link), and the player can hover them for their tooltip. Nothing shows over it: it is in the
 -- tooltip strata, raised above everything else there at each draw, solid; what shows the agent's words at once (the
--- guide's highlights and notes) is a strata below, and /wk's window below that. Only the tooltip of a link the player
--- hovers in it goes over it.
+-- guide's highlights and notes) is in that strata too, at a low level it never raises, and /wk's window is in the dialog
+-- strata. Only the tooltip of a link the player hovers in it (and the item comparison beside it) goes over it. That is
+-- against what the agent controls through capabilities, not against an addon's code: loaded code can do all the core
+-- can (the gate there is the player's approval of what loads). Over the game's own dialogs (StaticPopup: resurrect,
+-- summon, invites, a blocked action...: a column in the top middle of the screen) it never stays: its place is right of
+-- that column, under the minimap (or where the player dragged it), and while one of them shows where it is, it moves
+-- aside (right of them, left, or under them: where it covers least), back when they go; each move is a wait again.
 local _, ns = ...
 local Kit, L, UI = ns.Kit, ns.L, ns.UI
 local S, C = UI.Skin, UI.Skin.C
 
 local W, SETTLE, WHEEL = 400, 1, 3
+local LEVEL = 10                        -- its level at first: above the guide's frames (the same strata, level 1)
+local COLUMN, GAP, TOPS = 210, 16, 240  -- half the game's widest dialog (420, centred), the gap to them, room for the minimap
 local TAIL = 84                         -- the window under the steps' lines: the line about pages, a status line, the buttons
 local f                                 -- the frame, made the first time it shows
 local shown                             -- the id it shows
@@ -38,6 +45,78 @@ end
 
 local function Room()
 	return math.floor(Screen() * 0.55)
+end
+
+local function ScreenWidth()
+	local w = UIParent and UIParent:GetWidth() or 0
+	return w >= 640 and w or 1024
+end
+
+-- the game's dialogs that show (StaticPopup1-4, and the special ones in their column: ready check, role check...):
+-- their rects { left, bottom, right, top } in UIParent's units, in `popups` (kept, not made again each draw)
+local popups, npop = {}, 0
+local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+local function AddPopup(d)
+	if type(d) ~= "table" or d == f or not d.GetRect or not d:IsVisible() then return end
+	local l, b, w, h = d:GetRect()
+	if not (l and b and w and h) or Secret(l) or Secret(b) or Secret(w) or Secret(h) then return end
+	local k = d.GetEffectiveScale and d:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1
+	npop = npop + 1
+	local r = popups[npop] or {}
+	popups[npop] = r
+	r[1], r[2], r[3], r[4] = l * k, b * k, (l + w) * k, (b + h) * k
+end
+local function Popups()
+	npop = 0
+	if StaticPopup_ForEachShownDialog then pcall(StaticPopup_ForEachShownDialog, AddPopup) end
+	for i = 1, STATICPOPUP_NUMDIALOGS or 4 do AddPopup(_G["StaticPopup" .. i]) end   -- (twice: no harm)
+	return npop
+end
+
+-- the window at left, top (UIParent's bottom left), h high, kept on the screen
+local function Clamp(l, t, h)
+	return math.max(0, math.min(l, ScreenWidth() - W)), math.min(Screen(), math.max(t, h))
+end
+
+-- how much of the game's dialogs the window would cover there
+local function Covers(l, t, h)
+	local area = 0
+	for i = 1, npop do
+		local r = popups[i]
+		local x = math.min(l + W, r[3]) - math.max(l, r[1])
+		local y = math.min(t, r[4]) - math.max(t - h, r[2])
+		if x > 0 and y > 0 then area = area + x * y end
+	end
+	return area
+end
+
+-- where the window goes, h high: its own place (where the player dragged it, else right of the dialogs' column, under
+-- the minimap); while a game's dialog shows there, aside: right of them, left of them or under them, where it covers
+-- least
+local function Where(h)
+	local pos = ns.db and type(ns.db.pos) == "table" and ns.db.pos.proposal
+	local l, t
+	if type(pos) == "table" and tonumber(pos[1]) and tonumber(pos[2]) then
+		l, t = Clamp(pos[1], pos[2], h)
+	else
+		l, t = Clamp(ScreenWidth() / 2 + COLUMN + GAP, Screen() - TOPS, h)
+	end
+	if Popups() == 0 then return l, t end
+	local best = Covers(l, t, h)
+	if best == 0 then return l, t end
+	local left, bottom, right = math.huge, math.huge, -math.huge
+	for i = 1, npop do
+		local r = popups[i]
+		left, bottom, right = math.min(left, r[1]), math.min(bottom, r[2]), math.max(right, r[3])
+	end
+	local tries = { right + GAP, t, left - GAP - W, t, l, bottom - GAP }
+	local bl, bt = l, t
+	for i = 1, #tries, 2 do
+		local x, y = Clamp(tries[i], tries[i + 1], h)
+		local c = Covers(x, y, h)
+		if c < best then best, bl, bt = c, x, y end
+	end
+	return bl, bt
 end
 
 local function Line(text, color, indent)
@@ -61,6 +140,15 @@ local function Frame()
 	if f then return f end
 	f = S.Panel("WuxianKitProposal", W, 120, "proposal", true)
 	f:SetFrameStrata("TOOLTIP")
+	f:SetFrameLevel(LEVEL)
+	function f:Moved(pos)                         -- the player dragged it: its place now (S.Panel kept it)
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+		f.l, f.t = pos[1], pos[2]
+	end
+	if type(StaticPopup_SetUpPosition) == "function" then   -- a game's dialog shows: aside at once, not at the next tick
+		hooksecurefunc("StaticPopup_SetUpPosition", function() C_Timer.After(0, UI.TickProposal) end)
+	end
 	f.pool, f.used = {}, 0
 	S.Hyperlinks(f)
 	f.run = S.Button(f, L.RUN, true, function() if shown and not UI.Ready(shown) then ns.Act("run", shown) end end)
@@ -112,8 +200,17 @@ function UI.DrawProposal()
 	shown = list[index]
 	Frame()
 	f:Raise()                                     -- above whatever came in its strata meanwhile, its link's tooltip aside
-	local tip = GameTooltip
-	if tip and tip.GetOwner and tip.Raise and tip:IsShown() and tip:GetOwner() == f then tip:Raise() end
+	local tip = GameTooltip                       -- (the owner first: IsShown may be secret in combat)
+	local owner = tip and tip.GetOwner and tip.Raise and tip:GetOwner()
+	if owner and not Secret(owner) and owner == f then
+		local on = tip:IsShown()
+		if not Secret(on) and on then
+			tip:Raise()
+			for _, c in ipairs(type(tip.shoppingTooltips) == "table" and tip.shoppingTooltips or {}) do  -- the comparison
+				if c.Raise and c:IsShown() then c:Raise() end
+			end
+		end
+	end
 	if shown ~= drawn then                        -- another one, the window open or not: from its first line, and a wait
 		if drawn and not chosen then
 			shownAt = GetTime()
@@ -161,7 +258,7 @@ function UI.DrawProposal()
 					f.used, f.y = used, y
 					break
 				end
-				if f.y + TAIL > Screen() then tall[shown] = true end   -- (alone on its page, and still past the edge)
+				if f.y + TAIL > Screen() then tall[shown], p.tall = true, true end   -- (alone on its page, and still past the edge)
 				last = n
 			end
 		end
@@ -171,7 +268,8 @@ function UI.DrawProposal()
 	if last >= total and inView and not tall[shown] then seen[shown] = true end
 	if top > 1 or last < total then                   -- more than the room: the same height on every page
 		f.y = math.max(f.y, y0 + room)
-		Line(L.STEP_PAGE:format(top, last, total) .. (seen[shown] and "" or (" · " .. L.STEP_UNSEEN)), C.muted, 12)
+		Line(L.STEP_PAGE:format(top, last, total) .. ((seen[shown] or tall[shown]) and "" or (" · " .. L.STEP_UNSEEN)),
+			C.muted, 12)
 	end
 	local why, status = ns.Blocked(p), nil
 	if tall[shown] then
@@ -185,13 +283,21 @@ function UI.DrawProposal()
 	end
 	f.status = status and Line(status, why and C.bad or C.sky) or nil
 	for i = f.used + 1, #f.pool do f.pool[i]:Hide() end
+	local h = f.y + 48
+	f:SetHeight(h)
+	local l, t = Where(h)
+	if not f.moving and (l ~= f.l or t ~= f.t) then
+		if f.l and f:IsShown() then                   -- moved under the cursor, or away from it: the wait again
+			shownAt = GetTime()
+			C_Timer.After(SETTLE + 0.05, UI.TickProposal)
+		end
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+		f.l, f.t = l, t
+	end
 	S.Enable(f.run, not why and GetTime() - shownAt >= SETTLE and seen[shown])   -- (UI.Settling, the frame shown)
 	f.next:SetShown(#list > 1)
-	f:SetHeight(f.y + 48)
-	if not f:IsShown() then
-		S.Place(f, "proposal", "TOP", 0, -140)
-		f:Show()
-	end
+	if not f:IsShown() then f:Show() end
 end
 
 -- a new proposal waits: shown when nothing else is (the oldest stays in front)

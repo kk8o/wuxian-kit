@@ -1,8 +1,9 @@
 """The proposal window (Core/UI/Proposal.lua) under Lua 5.1 in the mock client: every line of every step can be seen
 before Run (steps that need more room than the window has scroll with the wheel, never past a line not drawn yet, and Run
 and /wk yes stay off until the last one has been in the window), for an agent's proposal and another player's (gate, 20
-steps at most); the wait after another proposal shows (Run, /wk yes) holds also when the window hid in between; and
-nothing the agent writes (the guide's highlights, notes, tours) nor /wk's window shows over it."""
+steps at most); the wait after another proposal shows (Run, /wk yes) holds also when the window hid in between;
+nothing the agent writes (the guide's highlights, notes, tours) nor /wk's window shows over it, while the guide shows
+over the game's menus; and it never stays over the game's own dialogs (StaticPopup)."""
 import re
 import unittest
 
@@ -333,6 +334,119 @@ class ProposalWindow(unittest.TestCase):
         s.run(1.1)                                                        # its next draw: in front again
         self.assertEqual(self.over(s), [])
 
+    def test_the_guide_shows_over_the_games_menus(self):
+        """the guide's highlights and notes point at a menu's items too: they show over the game's menus (the fullscreen
+        dialog strata, at levels from 9500), and the proposal window over them"""
+        s = self.start()
+        s.lua.execute(b"__menu = CreateFrame('Frame', 'Menu', UIParent) __menu:SetFrameStrata('FULLSCREEN_DIALOG') "
+                      b"__menu:SetFrameLevel(9500)")
+        s.lua.execute(b"WuxianKit:Call('guide.highlight', { rect = { 300, 200, 120, 20 }, text = 'This one' }) "
+                      b"WuxianKit:Call('guide.note', { text = 'Pick it' })")
+        under = py(s.lua.eval(b"""(function()
+            local out, n = {}, 0
+            local function Walk(f, mine)
+                for _, k in ipairs(f.__kids or {}) do
+                    local m = mine or k.edges ~= nil or k:GetName() == 'WuxianKitGuideNote'
+                    if m and k:IsVisible() then
+                        n = n + 1
+                        if not __above(k, __menu) then out[#out + 1] = k:GetFrameStrata() .. ' ' .. k:GetFrameLevel() end
+                    end
+                    Walk(k, m)
+                end
+            end
+            Walk(UIParent)
+            return { n = n, out = out }
+        end)()"""))
+        self.assertGreater(under["n"], 2)
+        self.assertEqual(under.get("out") or [], [])
+        s.lua.execute(b"__a = WuxianKit:Call('tune.cvar.set', { name = 'graphicsQuality', value = 1 }, { source = 'agent' })")
+        self.assertEqual(self.over(s), [])
+
+    def test_the_comparison_tooltips_over_it(self):
+        """a link hovered in the window with Shift: the item comparison beside the tooltip (ShoppingTooltip1/2) shows
+        over the window too, as the tooltip does, after each draw"""
+        s = self.start()
+        s.lua.execute(b"GameTooltip:SetFrameStrata('TOOLTIP') "
+                      b"for i = 1, 2 do local t = CreateFrame('Frame', 'ShoppingTooltip' .. i, UIParent) "
+                      b"t:SetFrameStrata('TOOLTIP') end "
+                      b"GameTooltip.shoppingTooltips = { ShoppingTooltip1, ShoppingTooltip2 } ShoppingTooltip2:Hide()")
+        s.lua.execute(b"WuxianKit:Call('tune.cvar.set', { name = 'graphicsQuality', value = 1 }, { source = 'agent' })")
+        s.lua.execute(b"GameTooltip:SetOwner(WuxianKitProposal) GameTooltip:Show()")
+        s.run(1.1)
+        self.assertEqual([s.lua.eval(f"__above({t}, WuxianKitProposal)".encode())
+                          for t in ("GameTooltip", "ShoppingTooltip1")], [True, True])
+        s.lua.execute(b"GameTooltip:SetOwner(UIParent)")                   # another's tooltip: the window over it
+        s.run(1.1)
+        self.assertFalse(s.lua.eval(b"__above(ShoppingTooltip1, WuxianKitProposal)"))
+
+    def place(self, s):
+        """(left, top) of the window: its TOPLEFT on UIParent's BOTTOMLEFT"""
+        point = py(s.lua.eval(b"{ WuxianKitProposal.point[1], WuxianKitProposal.point[3], WuxianKitProposal.point[4], "
+                              b"WuxianKitProposal.point[5] }"))
+        self.assertEqual(point[:2], ["TOPLEFT", "BOTTOMLEFT"])
+        return point[2], point[3]
+
+    def popup(self, s, left, top, w=320, h=110, name="StaticPopup1"):
+        s.lua.execute(f"local d = _G[{name!r}] or CreateFrame('Frame', {name!r}, UIParent) d:SetFrameStrata('DIALOG') "
+                      f"d.__rect = {{ {left}, {top - h}, {w}, {h} }} d:Show()".encode())
+
+    def covers(self, s, rect):
+        l, t = self.place(s)
+        h = self.window(s)[b"h"]
+        x = min(l + 400, rect[0] + rect[2]) - max(l, rect[0])
+        y = min(t, rect[1] + rect[3]) - max(t - h, rect[1])
+        return x > 0 and y > 0
+
+    def test_clear_of_the_games_dialogs(self):
+        """the game's dialogs (StaticPopup: resurrect, summon, invites, a blocked action) are a column in the top middle of
+        the screen, up to 420 wide: the window's place is right of it; dragged over it by the player, it stays where the
+        player put it until a dialog shows there, then it moves aside at once (the dialogs' hook) and comes back when
+        they go; each move is the wait again, so a click meant for the dialog never runs it"""
+        s = self.start()
+        s.lua.execute(b"UIParent:SetWidth(1365) UIParent:SetHeight(768) "
+                      b"function StaticPopup_SetUpPosition() end")
+        s.lua.execute(b"__a = WuxianKit:Call('tune.cvar.set', { name = 'graphicsQuality', value = 1 }, { source = 'agent' })")
+        l, t = self.place(s)
+        self.assertGreaterEqual(l, 1365 / 2 + 210)                         # right of the column
+        self.assertLessEqual(l + 400, 1365)
+        self.assertLessEqual(t, 768 - 230)                                 # under the minimap
+        w = self.window(s)
+        w[b"left"], w[b"top"] = 482, 633                                    # the player drags it over the column
+        w[b"scripts"][b"OnDragStart"](w)
+        w[b"scripts"][b"OnDragStop"](w)
+        s.run(1.1)
+        self.assertEqual(self.place(s), (482, 633))
+        self.assertTrue(w[b"run"][b"enabled"])
+        self.popup(s, 522.5, 633)                                          # a dialog shows: aside at once
+        s.lua.execute(b"StaticPopup_SetUpPosition(StaticPopup1)")
+        s.run(0.05)
+        self.assertNotEqual(self.place(s), (482, 633))
+        self.assertFalse(self.covers(s, (522.5, 523, 320, 110)))
+        self.assertFalse(w[b"run"][b"enabled"])                            # moved: the wait again
+        self.slash(s, "yes")
+        self.assertEqual(self.state(s, s.lua.eval(b"__a.id")), "pending")
+        self.popup(s, 522.5, 523, name="StaticPopup2")                     # a second one under it
+        s.run(1.1)
+        self.assertFalse(self.covers(s, (522.5, 413, 320, 110)))
+        self.assertTrue(w[b"run"][b"enabled"])
+        s.lua.execute(b"StaticPopup1:Hide() StaticPopup2:Hide()")
+        s.run(1.1)
+        self.assertEqual(self.place(s), (482, 633))                         # back where the player put it
+        self.assertFalse(w[b"run"][b"enabled"])
+        s.run(1.1)
+        click(w[b"run"])
+        self.assertEqual(self.cvar(s, "graphicsQuality"), "1")
+
+    def test_clear_of_the_games_dialogs_on_a_narrow_screen(self):
+        """4:3 (1024 wide): no room beside the column for the window: under the dialog, where it covers nothing"""
+        s = self.start()
+        s.lua.execute(b"UIParent:SetWidth(1024) UIParent:SetHeight(768)")
+        s.lua.execute(b"WuxianKit:Call('tune.cvar.set', { name = 'graphicsQuality', value = 1 }, { source = 'agent' })")
+        self.popup(s, 352, 633)
+        s.run(1.1)
+        self.assertFalse(self.covers(s, (352, 523, 320, 110)))
+        self.assertLessEqual(self.place(s)[1], 523)
+
     LONG = b"""
     local x = WuxianKit:Extension('lt', { title = 'LT' })
     x:Do('long', { title = 'long', args = { n = 'number', size = 'number' }, apply = function() __long = true end,
@@ -388,11 +502,13 @@ class ProposalWindow(unittest.TestCase):
         s.run(1.1)
         self.assertFalse(self.window(s)[b"run"][b"enabled"])
         self.assertIn("A line is too long for the screen", "\n".join(texts(self.window(s))))
+        self.assertNotIn("Run after viewing every step", self.page(s)[4])   # (it never can)
         self.yes(s)
         self.assertIn(f"Proposal #{pid}: a line is too long for the screen", s.chat())
         self.assertEqual((self.state(s, pid), s.g("__long")), ("pending", None))
         self.slash(s, f"no {pid}")
         self.assertEqual(self.state(s, pid), "declined")
+        self.assertIn("step too tall", py(s.lua.eval(f"WuxianKit:Proposal({pid}).error".encode())))  # the agent learns why
 
 
 if __name__ == "__main__":

@@ -618,8 +618,12 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 -- what the player does
 
+-- why a proposal the window could never show whole ended (a line of it too long for the screen: p.tall)
+local TALL = "step too tall: a line of its preview is too long for the screen; split it into shorter steps"
+
 -- no to a proposal not run yet: declined while it waits for the click, cancelled while it waits for its time or for the
--- end of combat (its state is "declined" either way)
+-- end of combat (its state is "declined" either way). One with a line too long for the screen (p.tall: the window could
+-- never show it whole) says so in its error (expired too): the agent learns to make its lines shorter
 local function Decline(id)
 	local p = proposals[id]
 	if not p or not OPEN[p.state] or p.stopping then return false end
@@ -627,6 +631,7 @@ local function Decline(id)
 		Stop(p, L.CANCELLED:format(p.id))
 		return true
 	end
+	if p.tall then p.error = TALL end
 	ns.Say((p.state == "pending" and L.DECLINED or L.CANCELLED):format(p.id))
 	SetState(p, "declined")
 	return true
@@ -798,6 +803,7 @@ local function Tick()
 		local p = proposals[id]
 		if p and (p.state == "pending" or p.state == "waiting") and now >= p.expires then
 			ns.Say(L.EXPIRED:format(p.id))
+			if p.tall then p.error = TALL end
 			SetState(p, "expired")
 		elseif p and p.state == "waiting" then
 			Go(p)                                              -- a granted one whose time has come, or that is ready now

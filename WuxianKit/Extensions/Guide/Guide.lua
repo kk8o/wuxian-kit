@@ -58,9 +58,10 @@ local guide = Kit:Extension("guide", { title = L"TITLE", version = Kit.VERSION, 
 -- the bar's own gold art (seen in the game), so the edge is thicker, brighter, lined dark inside, and glows outside
 local SECONDS, MOST, PAD, EDGE, GLOW, GAP, NOTE_GAP = 30, 600, 5, 4, 6, 6, 32
 local BRIGHT, DARK = { 1, 0.86, 0.25, 1 }, { 0, 0, 0, 0.85 }
--- above the game's windows and dialogs, under the tooltips and WuxianKit's proposal window (the tooltip strata): the
--- agent's words never cover what the player reads there before Run
-local STRATA = "FULLSCREEN_DIALOG"
+-- above the game's windows, dialogs and menus (a menu is in the fullscreen dialog strata, at levels from 9500): the
+-- tooltip strata, at a low level they never raise; WuxianKit's proposal window, in that strata too, raises itself above
+-- them at each draw: the agent's words never cover what the player reads there before Run
+local STRATA, LEVEL = "TOOLTIP", 1
 local marks, note, tour = {}, nil, nil     -- the highlight frames (a pool), the note frame, the tour going on
 local pinned                              -- the map pin the guide put: { map, x, y } (0-1)
 local floor, min, max = math.floor, math.min, math.max
@@ -203,6 +204,7 @@ local function Mark()
 	end
 	local m = CreateFrame("Frame", nil, UIParent)
 	m:SetFrameStrata(STRATA)
+	m:SetFrameLevel(LEVEL)
 	m.edges, m.glows, m.lines = {}, {}, {}
 	Ring(m, GLOW * 2, GLOW, BRIGHT, 0.25, m.glows)        -- soft outside: seen against the dark of the world
 	Ring(m, GLOW, GLOW, BRIGHT, 0.5, m.glows)
@@ -287,6 +289,7 @@ local function Note()
 	note = CreateFrame("Frame", "WuxianKitGuideNote", UIParent)
 	if Kit.UITree then Kit.UITree:Skip(note) end
 	note:SetFrameStrata(STRATA)
+	note:SetFrameLevel(LEVEL)
 	note:SetClampedToScreen(true)
 	note:SetSize(320, 90)
 	local bg = note:CreateTexture(nil, "BACKGROUND")

@@ -92,15 +92,31 @@ class Tune(unittest.TestCase):
             self.assertEqual(self.call(s, "tune.macro.set", f"{{ name = 'm', value = '{body}' }}")["state"], "pending")
         kept = self.call(s, "tune.profile.save", "{ name = 'keys', steps = { { cap = 'tune.binding.set', args = { "
                                                  "key = 'W', value = 'WUXIANKIT_YES' } }, { cap = 'tune.macro.set', "
-                                                 "args = { name = 'm', value = '/run WuxianKit_Yes()' } } } }")
+                                                 "args = { name = 'm', value = '/run WuxianKit_Yes()' } }, { cap = "
+                                                 "'tune.binding.set', args = { key = 'F8', value = 'TOGGLEWORLDMAP' } } } }")
         self.assertEqual(len(kept["warnings"]), 2)
-        self.assertIn("only the player binds", self.fails(s, "WuxianKit:Call('tune.profile.apply', { name = 'keys' })"))
         s.lua.execute(b"__text = WuxianKit:Call('tune.profile.export', { name = 'keys' }).text")
+        # the player's own profile kept before: those two left out (the player is told), the rest applied as ever
+        applied = self.call(s, "tune.profile.apply", "{ name = 'keys' }")
+        self.assertEqual((applied["state"], [x["cap"] for x in applied["steps"]], applied["left_out"]),
+                         ("pending", ["tune.binding.set"], 2))
+        self.assertEqual(applied["steps"][0]["args"]["key"], "F8")
+        self.assertIn("2 left out: set keys and macros that run proposals yourself", s.chat())
+        self.call(s, "tune.profile.save", "{ name = 'only', steps = { { cap = 'tune.binding.set', args = { "
+                                          "key = 'W', value = 'WUXIANKIT_YES' } } } }")
+        self.assertIn("nothing else to apply", self.fails(s, "WuxianKit:Call('tune.profile.apply', { name = 'only' })"))
+        # someone else's: refused whole
         self.assertEqual(len(self.call(s, "tune.profile.import", "{ text = __text, name = 'shared' }")["warnings"]), 2)
         self.assertIn("only the player binds", self.fails(s, "WuxianKit:Call('tune.profile.apply', { name = 'shared' })"))
-        s.lua.execute(b"__bindings.W = 'WUXIANKIT_YES'")                    # the player's own, kept in a profile
-        self.assertEqual(len(self.call(s, "tune.profile.capture", "{ name = 'mine', keys = { 'W' }, macros = { 'go' } }")
-                             ["warnings"]), 2)
+        # the player's own key and macro for Run: capture leaves them out, a line says which; the profile applies
+        s.lua.execute(b"__bindings.W = 'WUXIANKIT_YES'")
+        mine = self.call(s, "tune.profile.capture", "{ name = 'mine', keys = { 'W', 'M' }, macros = { 'go' } }")
+        self.assertEqual(len(mine["warnings"]), 1)
+        self.assertIn("left out: key W, macro go", mine["warnings"][0])
+        steps = self.call(s, "tune.profile.get", "{ name = 'mine' }")["steps"]
+        self.assertEqual([(x["cap"], x["args"]["key"]) for x in steps], [("tune.binding.set", "M")])
+        self.assertIn("nothing else to keep", self.fails(s, "WuxianKit:Call('tune.profile.capture', { name = 'x', "
+                                                            "keys = { 'W' } })"))
         self.assertEqual(py(s.g("__bindings"))["W"], "WUXIANKIT_YES")
 
     def test_macros_wait_for_the_client(self):

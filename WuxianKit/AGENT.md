@@ -58,7 +58,8 @@ Each tool's description starts with its kind.
    - `done`: tell the player what changed. They can undo it in the /wk window (执行记录, History). When they ask you
      to, propose `wk_kit_undo` with `{"id": <id>}`; an undo is a proposal too.
    - `declined`: the player said no, or the extension was turned off. Do not propose it again; ask what they want
-     instead.
+     instead. With `error` "step too tall" (declined or expired), a line of the preview was too long for the screen
+     and could not run: propose it again in shorter steps.
    - `expired`: it was not confirmed, or could not run, within `_ttl`. Ask before you propose it again.
    - `failed`: `error` names the step and the reason. The steps that ran were put back, except those in `left`.
      `rollback: "combat"`: they are put back when combat ends (the proposal comes again then, without it). `left`:

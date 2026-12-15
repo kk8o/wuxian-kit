@@ -59,6 +59,20 @@ local function Command(v)
 	return v:upper()
 end
 
+-- whether a key bound to command v would run proposals: Run (WUXIANKIT_YES), a click on a frame of WuxianKit's, a macro
+-- that runs them (ns.RunsProposals); a profile leaves such a key out (Profiles.lua)
+function ns.BindsRun(v)
+	local c = type(v) == "string" and Command(v)
+	if not c then return false end
+	if c == RUN then return true end
+	local prefix, rest = c:match("^(%u+) (.+)$")
+	if prefix == "MACRO" then
+		local i = GetMacroIndexByName(rest)
+		return i ~= 0 and ns.RunsProposals(GetMacroBody(i)) or false
+	end
+	return prefix == "CLICK" and rest:lower():find("^%s*wuxiankit") ~= nil
+end
+
 local function Action(k)
 	local c = GetBindingAction(KeyName(k.key))
 	return c ~= "" and c or nil
@@ -78,15 +92,10 @@ tune:Setting("binding", { title = L"BINDING", scope = "bindings",
 	validate = function(_, _, v)
 		if v == nil then return nil end
 		if v:find("[|\r\n]") then return "a command has no | and no line break" end
-		if v == RUN then return RUNS end
+		if ns.BindsRun(v) then return RUNS end
 		local prefix, rest = v:match("^(%u+) (.+)$")
 		if prefix and PREFIXES[prefix] then
-			if prefix == "MACRO" then
-				local i = GetMacroIndexByName(rest)
-				if i == 0 then return ("no macro %s"):format(rest) end
-				if ns.RunsProposals(GetMacroBody(i)) then return RUNS end
-			end
-			if prefix == "CLICK" and rest:lower():find("^%s*wuxiankit") then return RUNS end
+			if prefix == "MACRO" and GetMacroIndexByName(rest) == 0 then return ("no macro %s"):format(rest) end
 			return nil
 		end
 		if not Commands()[v] then return ("no binding command %s (tune.binding.find lists them)"):format(v) end
