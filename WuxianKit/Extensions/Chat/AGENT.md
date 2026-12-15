@@ -50,7 +50,8 @@ temporary app: `wk_kit_app_open` with `{"app": "peek", "temp": {"title": "Peek",
   it: both parts where the client gives a name two ("Name Surname"), `Name-Realm` for a player of another realm. A name
   the server does not find is answered in the player's chat, not here.
 - `text`: one line, no `|`, at most 255 bytes once the links are in (refused when proposed; an item the client is still
-  loading counts about 64 bytes besides its name). Tokens `{kind:<id>:<name>}` become the game's links
+  loading counts about 64 bytes besides its name, and the refusal says how many: an item id that is wrong never
+  loads). Tokens `{kind:<id>:<name>}` become the game's links
   when it is sent (item, spell, recipe, achievement, currency, quest; a quest only when it is in the player's log, an
   achievement with the player's progress; else `[name]`): see Links in texts in WuxianKit's guide (`wk_docs` with `{}`).
   The player sees them as links in the proposal, too.

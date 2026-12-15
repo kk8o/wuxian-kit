@@ -286,7 +286,9 @@ class Chat05(unittest.TestCase):
         self.assertEqual(py(s.g("__sent"))[-1]["text"], "x" * 120 + (" " + link.decode()) * 2)
         self.assertIn("more than 255", s.lua.eval(check.format("x" * 256).encode()).decode())   # as read, as before
         gone = check.format("x" * 200 + " {item:999999:Gone}")             # an item the client never loads: counted so
-        self.assertIn("text is 271 bytes once its links are in", s.lua.eval(gone.encode()).decode())
+        why = s.lua.eval(gone.encode()).decode()
+        self.assertIn("text is 271 bytes once its links are in", why)
+        self.assertIn("1 item the client has not loaded (yet) counted at about 64 bytes", why)   # (a wrong id never loads)
         self.assertIsNone(s.lua.eval(check.format("x" * 180 + " {item:999999:Gone}").encode()))
 
 

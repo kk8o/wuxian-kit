@@ -529,7 +529,13 @@ chat:Say("send", { title = L"SEND",
 		local shown = #Kit:Unlink(a.text)
 		if shown > MAX_BYTES then return ("text is %d bytes, more than %d"):format(shown, MAX_BYTES) end
 		-- as it would go: the links the client gives now in, an item it is still loading counted with LINK_MARKUP
-		local sent = #Kit:Linkify(a.text) + Kit:Preload(a.text) * LINK_MARKUP
+		local loading = Kit:Preload(a.text)
+		local sent = #Kit:Linkify(a.text) + loading * LINK_MARKUP
+		if sent > MAX_BYTES and loading > 0 then             -- (an item id that is wrong never loads: say it is counted)
+			return ("text is %d bytes once its links are in, more than %d: %d item%s the client has not loaded (yet) "
+				.. "counted at about %d bytes besides the name (an item id that does not exist never loads)"):format(sent,
+				MAX_BYTES, loading, loading == 1 and "" or "s", LINK_MARKUP)
+		end
 		if sent > MAX_BYTES then
 			return ("text is %d bytes once its links are in (a link takes about %d bytes besides its name), more "
 				.. "than %d"):format(sent, LINK_MARKUP, MAX_BYTES)
