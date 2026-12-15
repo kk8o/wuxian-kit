@@ -34,6 +34,7 @@ What the player wants: {{goal}}
    - failed: say why; the steps before the failing one were rolled back;
    - declined or expired: stop, and ask what to change instead.
 7. Turning addons on or off takes effect after a UI reload: ask the player, then use the workshop's `reload`.
+   WuxianKit and WoWBridge stay on.
 8. To share the setup: `wk_tune_profile_save` with the same steps (or `wk_tune_profile_capture` after it ran), then
    `wk_tune_profile_export` gives a `WK1:` string; `wk_tune_profile_import` takes one.
 

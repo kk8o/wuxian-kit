@@ -1,7 +1,9 @@
 -- 调校 · 插件开关 (Tune: addons). tune.addon.get / tune.addon.set: a Setting, whether an addon is on for this character
 -- (by its folder name); it takes effect after a reload, which the preview says and the player does. tune.addon.list.
--- WuxianKit keeps itself on. The client knows a character by its GUID here (measured on 1.60.1.70245: with its name
--- EnableAddOn / DisableAddOn do nothing and GetAddOnEnableState always answers 2).
+-- WuxianKit keeps itself and WoWBridge (the agent's link) on, however the name is written: the client finds an addon
+-- by its name in any case, or by its number, so the name is turned into the addon's own first (Kept). The client knows
+-- a character by its GUID here (measured on 1.60.1.70245: with its name EnableAddOn / DisableAddOn do nothing and
+-- GetAddOnEnableState always answers 2).
 local addonName, ns = ...
 local Kit = WuxianKit
 
@@ -20,15 +22,35 @@ local function Exists(name)
 	return C_AddOns.GetAddOnInfo(name) ~= nil
 end
 
+-- the addons that stay on: WuxianKit itself, and WoWBridge (off, the agent's link goes at the reload)
+local KEEP = { [addonName:lower()] = addonName, wowbridge = "WoWBridge" }
+
+-- the addon a name means, as the client finds it (any case; a number is its place in the list), when it is one of
+-- KEEP: that one's name
+local function Kept(name)
+	local _, real = pcall(C_AddOns.GetAddOnInfo, name)
+	local n = tonumber(name)
+	local byNumber = n and select(2, pcall(C_AddOns.GetAddOnInfo, n))
+	for _, which in ipairs({ name, real or false, byNumber or false }) do
+		local keep = type(which) == "string" and KEEP[which:lower()]
+		if keep then return keep end
+	end
+end
+
 local function On(name) return (tonumber(C_AddOns.GetAddOnEnableState(name, Me())) or 0) > 0 end
 
 tune:Setting("addon", { title = L"ADDON", scope = "addons", reload = true,
-	doc = "whether an addon is on for this character, by its folder name (tune.addon.list)",
+	doc = "whether an addon is on for this character, by its folder name (tune.addon.list); WuxianKit and WoWBridge "
+		.. "stay on",
 	change = "it takes effect after a reload",
 	key = { name = "string" }, value = "boolean",
-	check = function(_, k, reading)
+	check = function(_, k)
 		if not Exists(k.name) then return ("no addon %s (tune.addon.list lists them)"):format(k.name) end
-		if not reading and k.name == addonName then return "WuxianKit keeps itself on" end
+	end,
+	validate = function(_, k, v)                       -- (on is no harm: only off is refused)
+		local keep = not v and Kept(k.name)
+		if keep == addonName then return "WuxianKit keeps itself on" end
+		if keep then return ("WuxianKit keeps %s on (off, the agent's link goes)"):format(keep) end
 	end,
 	get = function(_, k) return On(k.name) end,
 	set = function(_, k, v)
