@@ -18,6 +18,7 @@ except ImportError:      # pragma: no cover
 REPO = Path(__file__).resolve().parents[1]
 KIT_DIR = REPO / "WuxianKit"
 FIXTURES = REPO / "tests" / "fixtures"
+EVENTS = REPO / "tests" / "fixtures" / "client_events.txt"  # WuxianKit's own: a test elsewhere may point FIXTURES at its addons
 _events = None
 
 
@@ -26,11 +27,12 @@ def client_events():
     one only Blizzard's code may register followed by "restricted")"""
     global _events
     if _events is None:
-        _events = {}
-        for line in (FIXTURES / "client_events.txt").read_text(encoding="utf-8").splitlines():
+        known = {}
+        for line in EVENTS.read_text(encoding="utf-8").splitlines():
             name, _, mark = line.strip().partition(" ")
             if name and not name.startswith("#"):
-                _events[name] = mark or True
+                known[name] = mark or True
+        _events = known
     return _events
 
 BASE = r"""
