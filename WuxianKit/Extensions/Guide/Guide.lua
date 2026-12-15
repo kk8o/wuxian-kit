@@ -11,7 +11,7 @@
 -- to be moved to stay on the screen (clamped): the agent cannot see the screen, so it is told.
 -- The agent's texts (a highlight's, a note's text and title, a tour's steps and title) are escaped first, then their
 -- {kind:id:name} tokens become the client's links (WuxianKit:Linkify), which the player can hover for the tooltip; an
--- item the client loads meanwhile becomes its link where it shows.
+-- item the client loads meanwhile becomes its link where it shows. All of it shows under WuxianKit's proposal window.
 local Kit = WuxianKit
 local S, C = Kit.Skin, Kit.Skin.C
 
@@ -58,6 +58,9 @@ local guide = Kit:Extension("guide", { title = L"TITLE", version = Kit.VERSION, 
 -- the bar's own gold art (seen in the game), so the edge is thicker, brighter, lined dark inside, and glows outside
 local SECONDS, MOST, PAD, EDGE, GLOW, GAP, NOTE_GAP = 30, 600, 5, 4, 6, 6, 32
 local BRIGHT, DARK = { 1, 0.86, 0.25, 1 }, { 0, 0, 0, 0.85 }
+-- above the game's windows and dialogs, under the tooltips and WuxianKit's proposal window (the tooltip strata): the
+-- agent's words never cover what the player reads there before Run
+local STRATA = "FULLSCREEN_DIALOG"
 local marks, note, tour = {}, nil, nil     -- the highlight frames (a pool), the note frame, the tour going on
 local pinned                              -- the map pin the guide put: { map, x, y } (0-1)
 local floor, min, max = math.floor, math.min, math.max
@@ -199,7 +202,7 @@ local function Mark()
 		if not m:IsShown() then return m end
 	end
 	local m = CreateFrame("Frame", nil, UIParent)
-	m:SetFrameStrata("TOOLTIP")
+	m:SetFrameStrata(STRATA)
 	m.edges, m.glows, m.lines = {}, {}, {}
 	Ring(m, GLOW * 2, GLOW, BRIGHT, 0.25, m.glows)        -- soft outside: seen against the dark of the world
 	Ring(m, GLOW, GLOW, BRIGHT, 0.5, m.glows)
@@ -283,7 +286,7 @@ local function Note()
 	if note then return note end
 	note = CreateFrame("Frame", "WuxianKitGuideNote", UIParent)
 	if Kit.UITree then Kit.UITree:Skip(note) end
-	note:SetFrameStrata("TOOLTIP")
+	note:SetFrameStrata(STRATA)
 	note:SetClampedToScreen(true)
 	note:SetSize(320, 90)
 	local bg = note:CreateTexture(nil, "BACKGROUND")

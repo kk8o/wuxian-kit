@@ -83,7 +83,7 @@ end
 for _, m in ipairs({ "SetFrameStrata", "SetFrameLevel", "SetToplevel", "SetClampedToScreen", "EnableMouse", "SetMovable",
 	"RegisterForDrag", "RegisterForClicks", "ClearAllPoints", "SetAllPoints", "SetJustifyH", "SetJustifyV", "SetWordWrap",
 	"SetTexture", "SetTexCoord", "SetPushedTextOffset", "SetHighlightTexture", "SetIgnoreParentScale", "SetClipsChildren",
-	"EnableMouseWheel", "SetAutoFocus", "SetFontObject", "SetTextInsets", "SetMaxLetters", "Raise", "HighlightText" }) do
+	"EnableMouseWheel", "SetAutoFocus", "SetFontObject", "SetTextInsets", "SetMaxLetters", "HighlightText" }) do
 	Region[m] = function() end
 end
 function Region:SetMultiLine(on) self.multiline = on and true or false end
@@ -176,6 +176,23 @@ function Region:SetFrameLevel(level) self.level = level end
 function Region:GetFrameLevel()
 	if self.level then return self.level end              -- as in the client: one above its parent's
 	return self.parent and self.parent:GetFrameLevel() + 1 or 0
+end
+-- the strata in the order the client draws them; __above(a, b): whether a is drawn above b (and takes the mouse first
+-- where both are): a later strata, or the same and a greater level. Raise: above every other frame in its strata
+local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
+function __above(a, b)
+	local sa, sb = STRATA[a:GetFrameStrata()] or 3, STRATA[b:GetFrameStrata()] or 3
+	if sa ~= sb then return sa > sb end
+	return a:GetFrameLevel() > b:GetFrameLevel()
+end
+function Region:Raise()
+	local strata, top = self:GetFrameStrata(), 0
+	for _, f in ipairs(frames) do
+		local under = f
+		while under and under ~= self do under = under.parent end      -- (its own children go up with it)
+		if not under and f:GetFrameStrata() == strata then top = math.max(top, f:GetFrameLevel()) end
+	end
+	if top >= self:GetFrameLevel() then self.level = top + 1 end
 end
 function Region:EnableMouse(on) self.mouse = on and true or false end
 function Region:IsMouseEnabled() return self.mouse or false end

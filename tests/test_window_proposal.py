@@ -1,7 +1,8 @@
 """The proposal window (Core/UI/Proposal.lua) under Lua 5.1 in the mock client: every line of every step can be seen
 before Run (steps that need more room than the window has scroll with the wheel, never past a line not drawn yet, and Run
 and /wk yes stay off until the last one has been in the window), for an agent's proposal and another player's (gate, 20
-steps at most); and the wait after another proposal shows (Run, /wk yes) holds also when the window hid in between."""
+steps at most); the wait after another proposal shows (Run, /wk yes) holds also when the window hid in between; and
+nothing the agent writes (the guide's highlights, notes, tours) nor /wk's window shows over it."""
 import re
 import unittest
 
@@ -289,6 +290,48 @@ class ProposalWindow(unittest.TestCase):
         self.assertTrue(self.window(s)[b"run"][b"enabled"])
         self.slash(s, "yes")
         self.assertEqual(self.cvar(s, "graphicsQuality"), "1")
+
+    def over(self, s):
+        """what shows and is not under the proposal window (its own parts aside): each 'name strata level'"""
+        return py(s.lua.eval(b"""(function()
+            local p, out = WuxianKitProposal, {}
+            local function Walk(f)
+                for _, k in ipairs(f.__kids or {}) do
+                    if k ~= p and k:IsVisible() then
+                        if not __above(p, k) then
+                            out[#out + 1] = ('%s %s %d'):format(k:GetName() or k.kind, k:GetFrameStrata(), k:GetFrameLevel())
+                        end
+                        Walk(k)
+                    end
+                end
+            end
+            Walk(UIParent)
+            return out
+        end)()""")) or []
+
+    def test_nothing_the_agent_writes_covers_it(self):
+        """the guide's highlights, notes and tours (they show at once, with the agent's text), /wk's window and another
+        frame raised in the tooltip strata are all under the proposal window: nothing shows over what the player reads
+        in it, whenever it draws a proposal"""
+        s = self.start()
+        s.lua.execute(b"__a = WuxianKit:Call('tune.cvar.set', { name = 'graphicsQuality', value = 1 }, { source = 'agent' })")
+        self.assertTrue(self.window(s)[b"shown"])
+        s.lua.execute(b"WuxianKit:Call('guide.highlight', { frame = 'WuxianKitProposal', text = 'Master volume 100% -> 80%' }) "
+                      b"WuxianKit:Call('guide.highlight', { rect = { 300, 200, 300, 10 }, text = 'Sound: on' }) "
+                      b"WuxianKit:Call('guide.note', { frame = 'WuxianKitProposal', text = 'Nothing else changes' })")
+        self.assertEqual(self.over(s), [])
+        s.lua.execute(b"WuxianKit:Call('guide.tour', { steps = { { text = 'Safe', frame = 'WuxianKitProposal' } } })")
+        self.assertEqual(self.over(s), [])
+        self.slash(s, "")                                                 # /wk's window, in front of the others
+        self.assertTrue(s.g("WuxianKitWindow")[b"shown"])
+        s.lua.execute(b"__b = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 1 }, { source = 'agent' })")
+        self.slash(s, f"no {s.lua.eval(b'__a.id')}")                     # the next one comes in front
+        self.assertEqual(texts(self.window(s))[0].split(" \u00b7 ")[-1].split()[0:2], ["Proposal", f"#{s.lua.eval(b'__b.id')}"])
+        self.assertEqual(self.over(s), [])
+        s.lua.execute(b"__x = CreateFrame('Frame', 'Cover', UIParent) __x:SetFrameStrata('TOOLTIP') __x:Raise()")
+        self.assertEqual(self.over(s), ["Cover TOOLTIP %d" % s.lua.eval(b"__x:GetFrameLevel()")])
+        s.run(1.1)                                                        # its next draw: in front again
+        self.assertEqual(self.over(s), [])
 
 
 if __name__ == "__main__":

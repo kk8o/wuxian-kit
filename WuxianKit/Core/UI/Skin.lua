@@ -82,7 +82,7 @@ local function LinkEnter(self, link)
 	GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
 	if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
 		GameTooltip:Show()
-		if GameTooltip.Raise then GameTooltip:Raise() end   -- above a frame in the tooltip strata (the guide's note)
+		if GameTooltip.Raise then GameTooltip:Raise() end   -- above a frame in the tooltip strata (the proposal window)
 	else
 		GameTooltip:Hide()
 	end

@@ -9,7 +9,10 @@
 -- comes to the front, with the wait) and the key binding; while the game's interface is hidden (Alt+Z) nothing counts
 -- as seen, and the wait starts again when it shows. A step whose preview has tokens (its spec's links = true: the
 -- lines it escaped, step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
--- meanwhile becomes its link), and the player can hover them for their tooltip.
+-- meanwhile becomes its link), and the player can hover them for their tooltip. Nothing shows over it: it is in the
+-- tooltip strata, raised above everything else there at each draw, solid; what shows the agent's words at once (the
+-- guide's highlights and notes) is a strata below, and /wk's window below that. Only the tooltip of a link the player
+-- hovers in it goes over it.
 local _, ns = ...
 local Kit, L, UI = ns.Kit, ns.L, ns.UI
 local S, C = UI.Skin, UI.Skin.C
@@ -49,7 +52,8 @@ end
 
 local function Frame()
 	if f then return f end
-	f = S.Panel("WuxianKitProposal", W, 120, "proposal")
+	f = S.Panel("WuxianKitProposal", W, 120, "proposal", true)
+	f:SetFrameStrata("TOOLTIP")
 	f.pool, f.used = {}, 0
 	S.Hyperlinks(f)
 	f.run = S.Button(f, L.RUN, true, function() if shown and not UI.Ready(shown) then ns.Act("run", shown) end end)
@@ -100,6 +104,8 @@ function UI.DrawProposal()
 	end
 	shown = list[index]
 	Frame()
+	f:Raise()                                     -- above whatever came in its strata meanwhile, its link's tooltip aside
+	if GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner() == f then GameTooltip:Raise() end
 	if shown ~= drawn then                        -- another one, the window open or not: from its first line, and a wait
 		if drawn and not chosen then
 			shownAt = GetTime()
