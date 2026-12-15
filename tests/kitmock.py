@@ -1298,6 +1298,18 @@ def type_into(box, text):
     box.ClearFocus(box)
 
 
+def enter_into(lua, box, text):
+    """the player types text into an edit box and presses Enter (held while its OnEnterPressed runs)"""
+    box.SetFocus(box)
+    box.SetText(box, text.encode())
+    keys = lua.globals()[b"__keys"]
+    keys[b"ENTER"] = True
+    try:
+        box[b"scripts"][b"OnEnterPressed"](box)
+    finally:
+        keys[b"ENTER"] = None
+
+
 def click(frame):
     """a click with the mouse on a frame (the mouse on it, then its OnClick with the frame as self)"""
     if frame[b"__MouseClick"]:

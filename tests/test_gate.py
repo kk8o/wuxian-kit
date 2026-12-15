@@ -6,7 +6,7 @@ and none for a while after one ended; a refusal says no more; its end comes back
 it went to. The player's own broadcast heard back is not taken; a whisper to oneself comes back in the client."""
 import unittest
 
-from kitmock import Session, click, lupa, py, texts, type_into
+from kitmock import Session, click, enter_into, lupa, py, texts, type_into
 
 
 @unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
@@ -79,7 +79,7 @@ class Gate(unittest.TestCase):
 
     def names(self, s, text):
         w = self.page(s, "gate")
-        type_into(next(e for e in w[b"edits"].values() if e[b"shown"]), text)
+        enter_into(s.lua, next(e for e in w[b"edits"].values() if e[b"shown"]), text)   # typed, sent with Enter
 
     def test_a_proposal_to_another_player(self):
         a, b = self.start(), self.start("Bob", "Smith")
@@ -150,12 +150,12 @@ class Gate(unittest.TestCase):
         reply = py(b.lua.eval(b"WuxianKit.Comm.Deserialize(__addon_sent[#__addon_sent].text:sub(2))"))
         self.assertEqual(reply, {"k": "r", "id": 7, "state": "refused"})
         macro = self.message(b, "{ k = 'p', id = 8, title = 'Heal', steps = { { 'tune.macro.set', { name = 'Heal', "
-                                "value = '/cast Heal\\n|cff000000/run X()|r' } } } }")
+                                "value = '/cast Heal\\n|cff000000/say X()|r' } } } }")
         fire(b"CHAT_MSG_ADDON", b"WKGATE", macro, b"WHISPER", b"Wuxian Impostor")
         self.assertEqual(self.proposals(b), [])                             # a first part shared: not the one allowed
         fire(b"CHAT_MSG_ADDON", b"WKGATE", macro, b"WHISPER", b"Wuxian Forever")
         lines = self.proposals(b)[-1]["steps"][0]["preview"]
-        self.assertIn("||cff000000/run X()||r", "\n".join(lines))            # nothing hidden in the preview
+        self.assertIn("||cff000000/say X()||r", "\n".join(lines))            # nothing hidden in the preview
         a = self.start()
         own = self.message(a, "{ k = 'p', id = 9, title = 'mine', steps = { { 'tune.bags.sort', {} } } }")
         a.g("__fire")(b"CHAT_MSG_ADDON", b"WKGATE", own, b"PARTY", b"Wuxian Forever")
@@ -177,6 +177,67 @@ class Gate(unittest.TestCase):
             self.assertEqual(self.proposals(b), [])
             reply = py(b.lua.eval(b"WuxianKit.Comm.Deserialize(__addon_sent[#__addon_sent].text:sub(2))"))
             self.assertEqual(reply, {"k": "r", "id": 20 + n, "state": "refused"})
+
+    def test_a_remote_macro_runs_no_code(self):
+        """a remote proposal that writes a macro with /run (or another command that runs code) is refused by the
+        receiver, whom it is allowed from; the sender's agent is told why at once and nothing goes out"""
+        a, b = self.start(), self.start("Bob", "Smith")
+        self.names(b, "Wuxian Forever")
+        fire = b.g("__fire")
+        msg = self.message(b, "{ k = 'p', id = 30, title = 'Heal', steps = { { 'tune.macro.set', { name = 'Heal', "
+                              "value = '/cast Heal\\n/run X()' } } } }")
+        fire(b"CHAT_MSG_ADDON", b"WKGATE", msg, b"WHISPER", b"Wuxian Forever")
+        self.assertEqual(self.proposals(b), [])
+        reply = py(b.lua.eval(b"WuxianKit.Comm.Deserialize(__addon_sent[#__addon_sent].text:sub(2))"))
+        self.assertEqual(reply, {"k": "r", "id": 30, "state": "refused"})
+        sent = len(a.g("__addon_sent"))
+        why = self.fails(a, "WuxianKit:Call('gate.propose', { to = 'Bob Smith', title = 'Heal', steps = { { cap = "
+                            "'tune.macro.set', args = { name = 'Heal', value = '/click ActionButton1' } } } })")
+        self.assertIn("step 1 (tune.macro.set): a macro from another player or a shared profile cannot run code "
+                      "(/click)", why)
+        self.assertEqual(len(a.g("__addon_sent")), sent)
+        ok = self.call(a, "gate.propose", "{ to = 'Bob Smith', title = 'Heal', steps = { { cap = 'tune.macro.set', "
+                                          "args = { name = 'Heal', value = '/cast Heal' } } } }")
+        self.assertEqual(ok["state"], "pending")
+
+    def test_whom_to_take_from_widens_by_hand_only(self):
+        """taking proposals from more players goes only by the player's own hand: a switch clicked with the mouse, a
+        name typed and sent with Enter. A click from Lua, a box left without Enter or committed from Lua are refused
+        with a line and the box shows what holds; turning off and taking names out need no hand"""
+        b = self.start("Bob", "Smith")
+        gate = b.lua.eval(b"WuxianKit:Extension('gate')")
+        refused = "Not changed: more pre-approval, a higher limit, an extension or a lab module turned on"
+
+        def checkbox(label):
+            c = self.page(b, "gate")[b"checks"]
+            return next(c[i] for i in range(1, len(c) + 1) if c[i][b"shown"] and c[i][b"label"][b"text"] == label)
+
+        def box():
+            return next(e for e in self.page(b, "gate")[b"edits"].values() if e[b"shown"])
+
+        guild = b"Accept proposals from guild members"
+        n = len(b.chat())
+        checkbox(guild).Click(checkbox(guild))                              # /run ...:Click()
+        self.assertIn(refused, b.chat()[n:])
+        self.assertEqual((gate.Get(gate, b"guild"), checkbox(guild)[b"checked"]), (False, False))
+        click(checkbox(guild))
+        self.assertTrue(gate.Get(gate, b"guild"))
+        checkbox(guild).Click(checkbox(guild))                              # off: no hand needed
+        self.assertFalse(gate.Get(gate, b"guild"))
+        n = len(b.chat())
+        type_into(box(), "Wuxian Forever")                                 # left without Enter
+        self.assertIn(refused, b.chat()[n:])
+        self.assertEqual((gate.Get(gate, b"names"), box()[b"text"]), (b"", b""))
+        e = box()                                                           # committed from Lua
+        b.lua.globals()[b"__box"] = e
+        b.lua.execute(b"__box:SetFocus() __box:SetText('Wuxian Forever') __box:GetScript('OnEnterPressed')(__box)")
+        self.assertEqual(gate.Get(gate, b"names"), b"")
+        self.names(b, "Carol Smith, Wuxian Forever")                       # typed, Enter
+        self.assertEqual(gate.Get(gate, b"names"), b"Carol Smith, Wuxian Forever")
+        n = len(b.chat())
+        type_into(box(), "wuxian forever")                                  # a name taken out: no hand needed
+        self.assertNotIn(refused, b.chat()[n:])
+        self.assertEqual(gate.Get(gate, b"names"), b"wuxian forever")
 
     def test_to_oneself(self):
         """a whisper to oneself never leaves the client: it comes back at once, from the player's own whole name"""

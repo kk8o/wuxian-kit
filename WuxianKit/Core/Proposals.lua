@@ -28,10 +28,13 @@
 -- asked again right before it runs, with the grants, and the steps are counted when it runs (kept in memory only: a
 -- reload starts the count again). Only the window sets grants (ns.Act, private to the core's files; nothing in the public
 -- WuxianKit table does), and the grants that count live in this file, written to the saved variables at logout over
--- whatever else wrote there. Code running in the game could still click the window's buttons (measured on
--- 1.60.1.70245: a click handler cannot tell a :Click() from code from the player's), as it could change the game
--- directly: the hard boundary is hot loading off, when the agent reaches the game only through the capabilities
--- addons expose. Every change of state is the bus event "kit.proposal" (and so an agent event).
+-- whatever else wrote there. A grant ticked or its budget raised counts only from the player's hand (Window.lua: the
+-- mouse on the control, as for Run; measured on 1.60.1.70245, a click handler alone cannot tell a :Click() from code
+-- from the player's); untick and lower need none. Code that keeps running in the game could still wait for the
+-- player's own click, as it could change the game directly: the hard boundary is hot loading off, when the agent reaches
+-- the game only through the capabilities addons expose. A step of a proposal from another player or a shared profile
+-- also answers to its spec's foreign (ns.ForeignWhy: a macro that runs code), the whole proposal refused. Every change
+-- of state is the bus event "kit.proposal" (and so an agent event).
 local _, ns = ...
 local Kit, L, KINDS = ns.Kit, ns.L, ns.KINDS
 
@@ -566,6 +569,19 @@ local function Alone(s)
 	return a == true
 end
 
+-- why step s ({ cap, args }) cannot be in a proposal from another player or a profile someone shared (its spec's
+-- foreign(self, args): a macro that runs code, say), or nil. Such a proposal is refused whole
+function ns.ForeignWhy(s)
+	local foreign = s.cap.spec.foreign
+	if type(foreign) ~= "function" then return nil end
+	local ok, why = pcall(foreign, s.cap.ext, s.args)
+	if not ok then return ns.Text(why) end
+	return why
+end
+
+-- whether a proposal's source is another player's or a shared profile's
+local function Foreign(source) return source:match("^remote:") ~= nil or source:match("^import:") ~= nil end
+
 -- a proposal of checked steps ({ cap, args }); its summary
 function ns.Propose(list, opts)
 	opts = type(opts) == "table" and opts or {}
@@ -580,13 +596,15 @@ function ns.Propose(list, opts)
 		if after >= p.expires then error("after: later than the proposal's end (its ttl)", 0) end
 		p.after = math.floor(after)
 	end
-	local plain = source:match("^remote:") ~= nil
+	local plain, foreign = source:match("^remote:") ~= nil, Foreign(source)
 	for i, s in ipairs(list) do
 		local check = s.cap.spec.check
 		if type(check) == "function" then
 			local ok, why = pcall(check, s.cap.ext, s.args)
 			if not ok or why then error(("%s: %s"):format(s.cap.id, ns.Text(why)), 0) end
 		end
+		local why = foreign and ns.ForeignWhy(s)
+		if why then error(("%s: %s"):format(s.cap.id, ns.Text(why)), 0) end
 		if #list > 1 and Alone(s) then error(("%s: it goes in a proposal of its own"):format(s.cap.id), 0) end
 		local preview, linked = Lines(s.cap, s.args, plain)
 		p.steps[i] = { cap = s.cap, args = s.args, preview = preview, linked = linked,

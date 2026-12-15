@@ -14,7 +14,8 @@
 -- client does some things a moment later: a macro, a talent loadout, gear; asked every 0.1 s for settleTime, 5 s, or
 -- the step fails), reload = true for a change that takes effect after a reload, notes = false for a Do whose preview
 -- needs no word from the core (it cannot be undone, a reload), links = true for a preview whose lines hold
--- {kind:id:name} tokens (the window shows the client's links for them, see Proposals.lua). run(self, args, opts) gets
+-- {kind:id:name} tokens (the window shows the client's links for them, see Proposals.lua), foreign(self, args) -> why it
+-- cannot be in a proposal from another player or a profile someone shared (remote:, import:). run(self, args, opts) gets
 -- the call's options too (source, title, ttl, after).
 --   ext:Setting(name, spec)  a value the game keeps: <name>.get (See) and <name>.set (Do) from get / set
 -- What happens in the game is heard through apps (Core/Apps), from the sources extensions register (ext:Source,
@@ -91,7 +92,8 @@ end
 --                      snapshot, the value read back after set (a value the game did not keep fails the step), undo = the old one
 -- More of the spec: title / titleGet, doc (what the setting is: both docs have it), change (what only changing it
 -- involves, for .set's doc: what no value does, limits, that the game shows it later), scope, check(self, key, reading) -> why it cannot be
--- changed (or read, when reading), validate(self, key, value) -> why it cannot take that value, normalize(self, value,
+-- changed (or read, when reading), validate(self, key, value) -> why it cannot take that value, foreign(self, key,
+-- value) -> why another player's proposal or a shared profile cannot set that value, normalize(self, value,
 -- key) -> the value as the game keeps it, label(self, key), format(self, value, key) -> how a value reads (none reads as
 -- such), info(self, key) -> more fields for .get, same(a, b) -> whether two match; settle = true when the game shows a
 -- change a moment later (read back until it does, settleTime); keep(self, key) -> what else undo needs, and
@@ -166,6 +168,10 @@ function Extension:Setting(name, spec)
 			if why then return why end
 			return spec.validate and spec.validate(self, k, Value(self, a.value, k))
 		end,
+		foreign = spec.foreign and function(self, a)
+			local k = Key(a)
+			return spec.foreign(self, k, Value(self, a.value, k))
+		end or nil,
 		preview = function(self, a)
 			local k = Key(a)
 			local v = Value(self, a.value, k)

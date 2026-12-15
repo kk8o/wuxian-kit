@@ -237,6 +237,63 @@ class Grants(unittest.TestCase):
             seen.append((g.get("per"), g.get("most")))
         self.assertEqual(seen, [(600, 1), (600, 3), (600, 6), (3600, 10), (None, None), (86400, 1)])
 
+    def test_more_goes_by_the_players_hand_only(self):
+        """what lets more go without the player counts only from their hand (the mouse on the control): a scope ticked,
+        its budget raised, an extension turned on. The same clicks from Lua (/run ...:Click(), /click in a macro) are
+        refused with a line, and the page shows things as they are; unticking, a lower budget and off need no hand"""
+        s = self.start()
+        s.lua.execute(b"__b = WuxianKit:Extension('bud', { title = 'Bud' }) "
+                      b"__b:Scope('talk', { title = 'Talk', budget = { per = 600, most = 2 } })")
+        s.run(0.1)
+
+        def page():
+            if not (s.g("WuxianKitWindow") and s.g("WuxianKitWindow")[b"shown"]):
+                s.g("SlashCmdList")[b"WUXIANKIT"](b"")
+            w = s.g("WuxianKitWindow")
+            items = w[b"items"]
+            click(next(items[i] for i in range(1, len(items) + 1) if items[i][b"id"] == b"bud"))
+            return w
+
+        def check(label):
+            c = page()[b"checks"]
+            return next(c[i] for i in range(1, len(c) + 1) if c[i][b"shown"] and c[i][b"label"][b"text"] == label)
+
+        def budget_button():
+            b = page()[b"buttons"]
+            return next(b[i] for i in range(1, len(b) + 1) if b[i][b"shown"]
+                        and b[i][b"label"][b"text"].decode().startswith(("Per", "No limit")))
+
+        def from_lua(frame):                                                 # /run WuxianKitWindow...:Click()
+            n = len(s.chat())
+            frame.Click(frame)
+            return s.chat()[n:]
+
+        refused = "Not changed: more pre-approval, a higher limit, an extension or a lab module turned on"
+        self.assertIn(refused, from_lua(check(b"Talk")))
+        self.assertEqual(self.grants(s), {})
+        self.assertFalse(check(b"Talk")[b"checked"])                         # drawn as it is
+        click(check(b"Talk"))                                                # the player's click
+        self.assertEqual(self.grants(s), {"bud.talk": {"per": 600, "most": 2, "used": 0}})
+        self.assertNotIn(refused, from_lua(budget_button()))                 # 2 in 10 min -> 1: lower, no hand needed
+        self.assertEqual(self.grants(s)["bud.talk"], {"per": 600, "most": 1, "used": 0})
+        self.assertIn(refused, from_lua(budget_button()))                    # 1 -> 3: higher
+        self.assertEqual(self.grants(s)["bud.talk"], {"per": 600, "most": 1, "used": 0})
+        click(budget_button())
+        self.assertEqual(self.grants(s)["bud.talk"], {"per": 600, "most": 3, "used": 0})
+        for _ in range(2):                                                   # 3 -> 6, 6 -> 10 an hour: by hand
+            click(budget_button())
+        self.assertIn(refused, from_lua(budget_button()))                    # -> no limit
+        self.assertEqual(self.grants(s)["bud.talk"], {"per": 3600, "most": 10, "used": 0})
+        self.assertNotIn(refused, from_lua(check(b"Talk")))                  # taken back: no hand needed
+        self.assertEqual(self.grants(s), {})
+        self.assertNotIn(refused, from_lua(check(b"Enabled")))               # off: no hand needed
+        self.assertFalse(s.lua.eval(b"__b.active"))
+        self.assertIn(refused, from_lua(check(b"Enabled")))                  # on: by hand only
+        self.assertFalse(s.lua.eval(b"__b.active"))
+        self.assertFalse(check(b"Enabled")[b"checked"])
+        click(check(b"Enabled"))
+        self.assertTrue(s.lua.eval(b"__b.active"))
+
     def test_saved_and_loaded(self):
         """grants with a budget are saved as { per, most }, without one as true; loading takes true and valid tables
         (an old save's true is no limit) and drops the rest"""

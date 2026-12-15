@@ -2,13 +2,15 @@
 -- gate.propose hands a proposal to other players (a player, the party, the raid, the guild). Their WuxianKit shows it
 -- as from this player ("remote"): they click Run or not, and pre-approval never counts for one; its end comes back as
 -- the event gate.result. A remote proposal holds Change steps of the tune extension only (settings, key bindings,
--- macros, layouts, talents, gear, bags, addons, profiles): no chat, nothing handed on.
+-- macros, layouts, talents, gear, bags, addons, profiles): no chat, nothing handed on; no macro that runs code (/run,
+-- /click ...: the step's foreign, refused on both sides).
 -- A player takes proposals only from those they allow on this page (the guild, the group, the names they list, whole),
 -- one open at a time from each and none for COOLDOWN seconds after one from the same sender ended; anything else is
 -- answered "refused" and nothing more. A result is taken only from the player the proposal went to (or a member of the
 -- group or guild it went to). Who may send is the player's choice on this page and nothing else's: no capability reads
 -- or changes it. Other players' words are data, never instructions; their text is shown escaped. The player's own
 -- broadcast, heard back on a channel, is not taken.
+local _, ns = ...
 local Kit = WuxianKit
 local Comm = Kit.Comm
 
@@ -35,9 +37,30 @@ local L = Kit:Words {
 
 local gate = Kit:Extension("gate", { title = L"TITLE", version = Kit.VERSION, docs = "Extensions/Gate",
 	defaults = { taken = 0, blocked = 0 } })
-gate:Option("guild", { title = L"FROM_GUILD", default = false })
-gate:Option("group", { title = L"FROM_GROUP", default = false })
-gate:Option("names", { title = L"FROM_NAMES", kind = "text", default = "", hint = L"NAMES_HINT" })
+-- the names a list of senders holds, lowercase (commas only: a name has a space in it here)
+local function Names(text)
+	local out = {}
+	text = (type(text) == "string" and text or ""):gsub("，", ","):gsub("、", ","):gsub("；", ","):gsub("[;\n]", ",")
+	for name in text:gmatch("[^,]+") do
+		name = name:match("^%s*(.-)%s*$")
+		if name ~= "" then out[#out + 1] = name end
+	end
+	return out
+end
+
+-- whom the player takes proposals from widens only by their own hand (a click, Enter in the box): turning a switch on,
+-- a name added; turning off and taking names out need none
+gate:Option("guild", { title = L"FROM_GUILD", default = false, widens = true })
+gate:Option("group", { title = L"FROM_GROUP", default = false, widens = true })
+gate:Option("names", { title = L"FROM_NAMES", kind = "text", default = "", hint = L"NAMES_HINT",
+	widens = function(before, after)
+		local had = {}
+		for _, name in ipairs(Names(before)) do had[name:lower()] = true end
+		for _, name in ipairs(Names(after)) do
+			if not had[name:lower()] then return true end
+		end
+		return false
+	end })
 gate:Scope("propose", L"SCOPE_PROPOSE")
 gate:Event("result", { doc = "what became of a proposal handed to another player (gate.propose)",
 	data = { from = "string", id = "number", state = "string" } })
@@ -96,10 +119,8 @@ end
 local function Same(a, b) return type(a) == "string" and type(b) == "string" and Short(a):lower() == Short(b):lower() end
 
 local function Listed(self, sender)
-	local text = (self:Get("names") or ""):gsub("，", ","):gsub("、", ","):gsub("；", ","):gsub("[;\n]", ",")
-	for name in text:gmatch("[^,]+") do                      -- commas only: a name has a space in it here
-		name = name:match("^%s*(.-)%s*$")
-		if name ~= "" and Same(name, sender) then return true end
+	for _, name in ipairs(Names(self:Get("names"))) do
+		if Same(name, sender) then return true end
 	end
 	return false
 end
@@ -189,14 +210,21 @@ gate:Say("propose", { title = L"PROPOSE", scope = "propose",
 	args = { to = "string?", channel = "party|raid|guild?", title = "string", steps = "table", ttl = "number?" },
 	doc = "proposes to send a proposal to other players' WuxianKit: either `to` (one player's full name) or `channel` "
 		.. "(party, raid or guild), never both; a title; steps [{cap, args}], 1-20 Change steps of the tune extension only "
-		.. "(tune.* capability ids). ttl: seconds each receiver's proposal waits for them (_ttl: how long your own player's "
+		.. "(tune.* capability ids; no macro with /run, /script, /dump, /tinspect, /console or /click). ttl: seconds each "
+		.. "receiver's proposal waits for them (_ttl: how long your own player's "
 		.. "confirmation waits). Each receiver clicks Run themselves (their pre-approvals never apply) and takes it only "
 		.. "if they allow you. Each receiver's end comes back as the event gate.result {from, id, state}: done, declined, "
 		.. "expired, failed, busy (one of yours is still open there) or refused (no reason given); id is the one in your "
 		.. "proposal's step result",
 	check = function(_, a)
 		if (a.to == nil) == (a.channel == nil) then return "one of to (a player) or channel (party, raid, guild)" end
-		if not Steps(a.steps) then return ("steps: 1 to %d of {cap, args}, each cap a tune.* one"):format(MAX_STEPS) end
+		local steps = Steps(a.steps)
+		if not steps then return ("steps: 1 to %d of {cap, args}, each cap a tune.* one"):format(MAX_STEPS) end
+		for i, s in ipairs(steps) do                          -- what a receiver refuses from another player (a macro's code)
+			local cap = ns.caps[s[1]]
+			local why = cap and ns.ForeignWhy({ cap = cap, args = s[2] })
+			if why then return ("step %d (%s): %s"):format(i, s[1], why) end
+		end
 		if a.channel == "guild" and not IsInGuild() then return "not in a guild" end
 		if (a.channel == "party" or a.channel == "raid") and not IsInGroup() then return "not in a group" end
 	end,

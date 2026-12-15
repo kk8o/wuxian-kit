@@ -6,7 +6,8 @@
 -- (imported) is applied as such (source "import:<name>"): pre-approval never counts for it, the player always clicks.
 -- A key or a macro that runs proposals (ns.BindsRun, ns.RunsProposals) is the player's own to set: capture leaves it
 -- out, and applying one of the player's own profiles kept before leaves it out (the player is told); an imported
--- profile with one is refused whole.
+-- profile with one is refused whole, and so is one with a macro that runs code (/run, /click ...: the macro's foreign,
+-- Macros.lua), which import warns of.
 local _, ns = ...
 local Kit = WuxianKit
 
@@ -72,6 +73,9 @@ local function Keep(self, name, steps, imported, left)
 	if left and #left > 0 then warnings[1] = LEFT_OUT:format(table.concat(left, ", ")) end
 	for i, s in ipairs(kept) do
 		local why = Kit:Check(s.cap, s.args)
+		if not why and imported and ns.caps[s.cap] then           -- (what one someone shared cannot hold: a macro's code)
+			why = ns.ForeignWhy({ cap = ns.caps[s.cap], args = s.args })
+		end
 		if why then warnings[#warnings + 1] = ("step %d (%s): %s"):format(i, s.cap, why) end
 	end
 	return { name = name, steps = #kept, imported = imported or nil, warnings = #warnings > 0 and warnings or nil }
@@ -152,7 +156,8 @@ tune:See("profile.get", { title = L"GET", args = { name = "string" },
 tune:Point("profile.apply", { title = L"APPLY", args = { name = "string" }, proposes = true,
 	doc = "makes one proposal of a profile's steps (one click runs them all, one undo takes them all back). An imported "
 		.. "profile always waits for the player's click (pre-approval does not count for it), and one with a key or a "
-		.. "macro that runs proposals is refused; the player's own leaves such steps out (left_out: how many)",
+		.. "macro that runs proposals, or a macro that runs code (/run, /script, /dump, /tinspect, /console, /click), is "
+		.. "refused; the player's own leaves keys and macros that run proposals out (left_out: how many)",
 	run = function(self, a, opts)
 		local p, steps, left = Profile(self, a.name), {}, 0
 		for _, s in ipairs(p.steps) do

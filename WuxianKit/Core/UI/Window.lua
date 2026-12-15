@@ -126,7 +126,7 @@ local function PutCheck(x, label, on, onClick, labelWidth)
 	cv.nCheck = cv.nCheck + 1
 	local c = cv.checks[cv.nCheck]
 	if not c then
-		c = S.Check(cv.body, function(self, checked) if self.onClick then self.onClick(checked) end end)
+		c = S.Check(cv.body, function(self, checked) if self.onClick then self.onClick(checked, self) end end)
 		cv.checks[cv.nCheck] = c
 	end
 	c:ClearAllPoints()
@@ -152,7 +152,7 @@ local function EndEdit(c, e)
 	e:ClearFocus()
 	if changed and commit then
 		c.late = c.late or {}
-		c.late[#c.late + 1] = function() commit(typed) end
+		c.late[#c.late + 1] = function() commit(typed, e) end
 	end
 end
 
@@ -163,7 +163,7 @@ local function PutEdit(x, text, onCommit, width, key)
 	cv.nEdit = cv.nEdit + 1
 	local e = cv.edits[cv.nEdit]
 	if not e then
-		e = S.Edit(cv.body, function(self, value) if self.onCommit then self.onCommit(value) end end)
+		e = S.Edit(cv.body, function(self, value) if self.onCommit then self.onCommit(value, self) end end)
 		cv.edits[cv.nEdit] = e
 	end
 	e:ClearAllPoints()
@@ -185,7 +185,7 @@ local function PutButton(x, y, label, primary, onClick, w)
 	cv.nButton = cv.nButton + 1
 	local b = cv.buttons[cv.nButton]
 	if not b then
-		b = S.Button(cv.body, label, primary, function(self) if self.onClick then self.onClick() end end)
+		b = S.Button(cv.body, label, primary, function(self) if self.onClick then self.onClick(self) end end)
 		b:HookScript("OnEnter", function(self)              -- its hint, when it has one (an extension's button)
 			if not (self.hint and GameTooltip) then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -241,11 +241,42 @@ local function Finish(c)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
+-- the player's own hand: what lets more go without them (a scope ticked for pre-approval, its budget raised, an extension
+-- or a lab module turned on, an option that widens: whose proposals Gate takes) counts only from their hand, as Run
+-- does: a click with the mouse on the control (S.Pointed), text in a box sent with Enter (typed). From Lua (:Click(),
+-- /click in a macro, a script's commit) it is refused, said in the chat box, and the page drawn again as it was. Taking
+-- one back (a scope unticked, a budget lowered, off) needs no hand: it only lets less go
+
+local function ByHand(control, typed)
+	if typed then
+		if S.KeyDown("ENTER") or S.KeyDown("NUMPADENTER") then return true end
+	elseif S.Pointed(control) then
+		return true
+	end
+	ns.Say(L.BY_HAND_SET)
+	UI.Refresh()
+	return false
+end
+
+------------------------------------------------------------------------------------------------------------------------
 -- options, on the window's page and in an OptionsPanel
 
 local function ValueText(o, v)
 	if o.kind == "list" then return table.concat(type(v) == "table" and v or {}, L.SEP) end
 	return v == nil and "" or tostring(v)
+end
+
+-- whether option o going from before to after lets more go without the player (ext:Option's widens: true, a boolean
+-- turned on or any other change of another kind; widens(before, after) decides by itself, an error counts as widening)
+local function Widens(o, before, after)
+	local w = o.widens
+	if type(w) == "function" then
+		local ok, v = pcall(w, before, after)
+		return not ok or (v and true or false)
+	end
+	if not w then return false end
+	if o.kind == "boolean" or o.kind == nil then return after == true and before ~= true end
+	return ValueText(o, before) ~= ValueText(o, after)
 end
 
 -- a row of buttons ({ label, primary, fn, least, off }) from x0 (0), each as wide as its label (at least least), wrapped
@@ -279,7 +310,11 @@ local function Options(order, entry, set, indent, scope, off)
 	for _, name in ipairs(order) do
 		local o, value = entry(name)
 		local key = scope and (scope .. ":" .. name) or nil
-		local function Set(v) set(name, v) end
+		local function Set(v, control)                         -- (a change that widens: from the player's hand only)
+			local typed = not (o.kind == "boolean" or o.kind == nil or o.kind == "choice")
+			if Widens(o, select(2, entry(name)), v) and not ByHand(control, typed) then return end
+			set(name, v)
+		end
 		if type(o) ~= "table" then                             -- (gone meanwhile)
 		elseif o.kind == "boolean" or o.kind == nil then
 			S.Usable(PutCheck(0, ns.T(o.title), value, Set), not off)
@@ -306,7 +341,7 @@ local function Options(order, entry, set, indent, scope, off)
 				for _, c in ipairs(type(o.choices) == "table" and o.choices or {}) do
 					local v = c.value
 					if v == nil then v = c[1] end
-					row[#row + 1] = { ns.T(c.label or c[2] or v), v == value, function() Set(v) end, nil, off }
+					row[#row + 1] = { ns.T(c.label or c[2] or v), v == value, function(b) Set(v, b) end, nil, off }
 				end
 				ButtonRow(row, x)
 			else                                                   -- text, list
@@ -444,6 +479,14 @@ local function NextBudget(scope, g)
 	return list[1]
 end
 
+-- whether budget b (false: no limit) lets no more go than grant g does now (ns.Grants' entry: {} for no limit): a limit
+-- where it had none, or no more steps in no shorter a time. Going to it needs no hand
+local function Tighter(g, b)
+	if BudgetKey(g) == "any" then return true end
+	if not b then return false end
+	return b.most <= g.most and b.per >= g.per
+end
+
 local function BudgetText(g)
 	if BudgetKey(g) == "any" then return L.BUDGET_ANY end
 	local text = L.BUDGET:format(S.Duration(g.per), g.most)
@@ -473,7 +516,10 @@ local function LabSwitches()
 		local id = m.id
 		local ticked, note = Lab.Look(id)                   -- (what it does: not the saved switch alone)
 		PutCheck(0, LW.MODULE:format(ns.Escape(m.title), LW.STATUS[m.status] or m.status, m.version), ticked,
-			function(on) ns.Act("lab", id, on) end)
+			function(on, c)
+				if on and not ByHand(c) then return end
+				ns.Act("lab", id, on)
+			end)
 		if note then Put(22, C.amber, note) end
 		if m.why ~= "" then Put(22, C.muted, ns.Escape(m.why)) end
 		if type(m.decide_by) == "string" and m.decide_by ~= "" then
@@ -707,7 +753,10 @@ local function Page(e)
 	-- and its switch)
 	local held = e.state == "outdated" or e.state == "too_old"
 	if e.ext and not e.core and not ns.FIXED[e.id] and e.state ~= "disabled" and e.state ~= "missing" and not held then
-		PutCheck(0, L.ENABLED, ext ~= nil and ext.active == true, function(on) ns.Act("switch", e.id, on) end)
+		PutCheck(0, L.ENABLED, ext ~= nil and ext.active == true, function(on, c)
+			if on and not ByHand(c) then return end
+			ns.Act("switch", e.id, on)
+		end)
 	end
 	if ext and ns.Lab and ext == ns.Lab.ext then LabSwitches() end   -- the lab: its modules' switches, then the rest
 	if e.core then                                          -- the core: the language, the chosen one marked
@@ -777,16 +826,23 @@ local function Page(e)
 		for _, scope in ipairs(ext.scopeOrder) do
 			local g = grants[scope]
 			local y = cv.y
+			local function Grant(on, c)
+				if on and not ByHand(c) then return end
+				ns.Act("grant", scope, on)
+			end
 			if g then
-				local b = PutButton(0, y - 3, BudgetText(g), false,
-					function() ns.Act("grant", scope, true, NextBudget(scope, g)) end)
+				local b = PutButton(0, y - 3, BudgetText(g), false, function(b)
+					local next = NextBudget(scope, g)
+					if not Tighter(g, next) and not ByHand(b) then return end
+					ns.Act("grant", scope, true, next)
+				end)
 				local w = Fit(b, 90)
 				b:SetWidth(w)
 				b:ClearAllPoints()
 				b:SetPoint("TOPLEFT", cv.body, "TOPLEFT", cv.width - 12 - w, -(y - 3))
-				PutCheck(0, ns.T(ext.scopes[scope]), true, function(on) ns.Act("grant", scope, on) end, cv.width - 62 - w)
+				PutCheck(0, ns.T(ext.scopes[scope]), true, Grant, cv.width - 62 - w)
 			else
-				PutCheck(0, ns.T(ext.scopes[scope]), false, function(on) ns.Act("grant", scope, on) end)
+				PutCheck(0, ns.T(ext.scopes[scope]), false, Grant)
 			end
 		end
 	end

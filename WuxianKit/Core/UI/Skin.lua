@@ -29,6 +29,30 @@ ns.Kit.Skin = S                           -- the core's look for extensions that
 function S.Fill(t, c, a) t:SetColorTexture(c[1], c[2], c[3], a or c[4]) end
 function S.Ink(fs, c) fs:SetTextColor(c[1], c[2], c[3], c[4]) end
 
+-- the player's own hand. S.Pointed(b): the mouse is on control b now (the client's own say: it is over it, and b or a
+-- part of it is what the mouse is on), as a click with the mouse leaves it; a click from Lua (b:Click(), /click in a
+-- macro) leaves the mouse where it is. S.KeyDown(key): the key is held down now (IsKeyDown; a secret answer: no)
+local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+
+function S.Pointed(b)
+	if not (b and b.IsMouseOver and (GetMouseFoci or GetMouseFocus)) then return false end
+	local over = b:IsMouseOver()
+	if Secret(over) or not over then return false end
+	for _, r in ipairs(GetMouseFoci and GetMouseFoci() or { GetMouseFocus() }) do
+		while type(r) == "table" do
+			if r == b then return true end
+			r = r.GetParent and r:GetParent()
+		end
+	end
+	return false
+end
+
+function S.KeyDown(key)
+	if not IsKeyDown then return false end
+	local d = IsKeyDown(key)
+	return not Secret(d) and d and true or false
+end
+
 -- a capsule: a short label on a fill with round ends (the client's own circle mask rounds them: no file of ours), in a
 -- tone: "sys" grey, "custom" sky (as 无限工坊's App tags an extension). p.Set(text, tone) sizes it to its text
 local PILL = { sys = { fill = "panel2", ink = "muted" }, custom = { fill = "skySoft", ink = "sky" } }

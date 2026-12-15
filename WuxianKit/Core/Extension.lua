@@ -38,7 +38,11 @@
 --                                          trimmed, none empty or twice, at most 20 of at most 32 bytes); a change calls
 --                                          changed and emits kit.option { extension, name, value }. With get and set the
 --                                          value is kept by the extension itself (its own saved variables), not in the
---                                          core's storage: get() answers it (nil: the default), set(value) keeps it
+--                                          core's storage: get() answers it (nil: the default), set(value) keeps it.
+--                                          widens: a change that lets more go without the player (whose proposals Gate
+--                                          takes) counts only from their own hand (a click with the mouse, Enter in its
+--                                          box; Window.lua): true (a boolean turned on, any change of another kind) or
+--                                          widens(before, after) -> whether this change does
 --   ext:Local() -> { known, listed, on, running, version, options }   (Builtins.lua) its part on this computer, as
 --                                          无限工坊 lists it; the bus event kit.local { extension } says when it changed
 --   ext:OnReport(app, fn(report, replay))  (Apps/Report.lua) what the program of its local part reports for an app
@@ -575,7 +579,8 @@ end
 function Extension:Option(name, spec)
 	spec = spec or {}
 	local kind = KINDS[spec.kind] and spec.kind or "boolean"
-	local o = { name = name, title = spec.title or name, kind = kind, hint = spec.hint, changed = spec.changed }
+	local o = { name = name, title = spec.title or name, kind = kind, hint = spec.hint, changed = spec.changed,
+		widens = (spec.widens == true or type(spec.widens) == "function") and spec.widens or nil }
 	if spec.get ~= nil or spec.set ~= nil then              -- kept by the extension itself: both, or neither
 		if type(spec.get) ~= "function" or type(spec.set) ~= "function" then
 			error(("ext:Option(%s, spec): get and set are functions, given together"):format(ns.Text(name)), 2)

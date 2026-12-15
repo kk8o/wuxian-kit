@@ -470,6 +470,24 @@ class Lab(unittest.TestCase):
         self.assertNotIn("重载后关闭", text)
         self.assertEqual(self.get(s, "setups"), ["alpha", "beta"])
 
+    def test_on_by_the_players_hand_only(self):
+        """a module goes on only by the player's click (the mouse on its box); a click from Lua (/run ...:Click()) is
+        refused with a line and nothing starts; off needs no hand"""
+        s = self.start()
+        alpha = "Alpha  |cff9c9ea6Trial · v2|r"
+        _, checks = self.page(s, "lab")
+        n = len(s.chat())
+        checks[alpha].Click(checks[alpha])
+        self.assertIn("Not changed: more pre-approval, a higher limit, an extension or a lab module turned on", s.chat()[n:])
+        self.assertEqual((self.get(s, "setups") or [], self.info(s)["alpha"]["on"]), ([], False))
+        _, checks = self.page(s, "lab")
+        self.assertFalse(checks[alpha][b"checked"])
+        click(checks[alpha])
+        self.assertEqual((self.get(s, "setups"), self.info(s)["alpha"]["on"]), (["alpha"], True))
+        _, checks = self.page(s, "lab")
+        checks[alpha].Click(checks[alpha])                                           # off from Lua: taken
+        self.assertTrue(self.info(s)["alpha"]["pending_off"])
+
     def test_the_page_draws_what_runs(self):
         # a box is ticked by what the module does, not by its saved switch alone
         s = self.start(locale="zhCN", errors=1, more=GAMMA)

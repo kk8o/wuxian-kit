@@ -5,7 +5,9 @@
 -- following its spell); undo puts back the text, the icon the macro keeps (not the one it shows) and whose it was. A
 -- macro deleted from the action bars cannot be put back there (placing actions is protected): the preview says so. A
 -- macro that runs proposals (/wk yes, WuxianKit_Yes ...: ns.RunsProposals) is the player's own to write: no proposal
--- writes one, whoever made it.
+-- writes one, whoever made it. Another player's proposal (remote:) or a profile someone shared (import:) writes no macro
+-- with a line of the client's commands that run code (ns.MacroRunsCode: /run, /script, /dump, /tinspect, /console,
+-- /click, any name the client gives them); the agent's and the player's own profiles may.
 local _, ns = ...
 local Kit = WuxianKit
 
@@ -65,10 +67,59 @@ local function Placed(i)
 	return false
 end
 
+-- the client's commands that run code from a macro: Lua (SCRIPT: /run, /script; DUMP: /dump and TABLEINSPECT:
+-- /tinspect evaluate what follows), console commands (CONSOLE: /console), another frame's click handler (CLICK: /click).
+-- Each by every name the client gives it (SLASH_<KEY><n>, its own language's too), and any command that is the same
+-- function as one of them (an addon's alias). /cast, /use and the like run no code. An addon's own command that runs
+-- Lua by itself is not known here
+local CODE_KEYS = { "SCRIPT", "DUMP", "TABLEINSPECT", "CONSOLE", "CLICK" }
+local CODE_NAMES = { "/run", "/script", "/dump", "/tinspect", "/console", "/click" }
+
+local function CodeCommands()
+	local names, fns = {}, {}
+	for _, name in ipairs(CODE_NAMES) do names[name] = true end
+	local function Add(key)
+		for i = 1, 20 do
+			local name = rawget(_G, "SLASH_" .. key .. i)
+			if type(name) == "string" then names[name:lower()] = true end
+		end
+	end
+	local list = type(SlashCmdList) == "table" and SlashCmdList or {}
+	for _, key in ipairs(CODE_KEYS) do
+		Add(key)
+		if type(list[key]) == "function" then fns[list[key]] = true end
+	end
+	for key, fn in pairs(list) do
+		if type(key) == "string" and fns[fn] then Add(key) end
+	end
+	return names
+end
+
+-- the first of those commands macro text holds (anywhere, in any case: a line hidden behind a color code counts too),
+-- as written; nil when it holds none
+function ns.MacroRunsCode(text)
+	if type(text) ~= "string" or not text:find("/", 1, true) then return nil end
+	local t, at, found = text:lower(), nil, nil
+	for name in pairs(CodeCommands()) do
+		local init = 1
+		while true do
+			local i, j = t:find(name, init, true)
+			if not i then break end
+			if not t:sub(j + 1, j + 1):find("^[%w_]") then          -- (/runner is not /run)
+				if not at or i < at then at, found = i, text:sub(i, j) end
+				break
+			end
+			init = j + 1
+		end
+	end
+	return found
+end
+
 tune:Setting("macro", { title = L"MACRO", scope = "macros", settle = true,
 	doc = "a macro's text by its name (the account's or the character's)",
 	change = "a new one is the account's, with the question-mark icon; no text deletes it; at most 255 bytes; the client "
-		.. "makes it a moment later; a macro that runs proposals (/wk yes) is the player's to write",
+		.. "makes it a moment later; a macro that runs proposals (/wk yes) is the player's to write; from another player "
+		.. "(gate) or a shared profile, none of /run, /script, /dump, /tinspect, /console, /click anywhere in it",
 	key = { name = "string" }, value = "string?",
 	check = function(_, k)
 		if k.name == "" or #k.name > MAX_NAME then return ("a macro's name is 1 to %d bytes"):format(MAX_NAME) end
@@ -80,6 +131,13 @@ tune:Setting("macro", { title = L"MACRO", scope = "macros", settle = true,
 		if ns.RunsProposals(v) then return "only the player writes a macro that runs proposals (/wk yes)" end
 		if not Find(k.name) and GetNumMacros() >= (MAX_ACCOUNT_MACROS or MAX_ACCOUNT) then
 			return "no room for another account macro"
+		end
+	end,
+	foreign = function(_, _, v)                              -- another player's, a shared profile's: no code
+		local cmd = v ~= nil and ns.MacroRunsCode(v)
+		if cmd then
+			return ("a macro from another player or a shared profile cannot run code (%s): only the player writes one "
+				.. "that does, in the game"):format(cmd)
 		end
 	end,
 	get = function(_, k)

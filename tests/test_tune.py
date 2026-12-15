@@ -119,6 +119,48 @@ class Tune(unittest.TestCase):
                                                             "keys = { 'W' } })"))
         self.assertEqual(py(s.g("__bindings"))["W"], "WUXIANKIT_YES")
 
+    def test_a_macro_from_another_player_or_a_shared_profile_runs_no_code(self):
+        """another player's proposal (remote:) or a shared profile (import:) writes no macro holding a command that runs
+        code (/run, /script, /dump, /tinspect, /console, /click: by every name the client gives them, its own language's
+        too, an addon's alias of the same function, in any case, anywhere in the text); the refusal says why. The
+        agent's proposals and the player's own profiles may; deleting a macro, /cast and the like are no code"""
+        s = self.start()
+        s.lua.execute("SlashCmdList.SCRIPT = function() end SLASH_SCRIPT1, SLASH_SCRIPT2, SLASH_SCRIPT3 = "
+                      "'/script', '/run', '/脚本' SlashCmdList.LUA = SlashCmdList.SCRIPT SLASH_LUA1 = '/lua' "
+                      "table.insert(__macros.account, { name = 'old', icon = 134400, body = '/cast Heal' })".encode())
+        code = ("/run print(1)", "/SCRIPT x()", "#showtooltip\n  /dump GetTime()", "/tinspect _G",
+                "/console scriptErrors 1", "/click ActionButton1", "/cast Heal\n|cff000000/run X()|r", "/脚本 x()",
+                "/cast Heal\n/lua x()")
+        for body in code:
+            s.g("_G")[b"__body"] = body.encode("utf-8")
+            for source in ("remote:Bob Smith", "import:shared"):
+                why = self.fails(s, f"WuxianKit:Call('tune.macro.set', {{ name = 'm', value = __body }}, "
+                                    f"{{ source = '{source}' }})")
+                self.assertIn("a macro from another player or a shared profile cannot run code", why, (body, source))
+            self.assertEqual(self.call(s, "tune.macro.set", "{ name = 'm', value = __body }", "{ source = 'agent' }")
+                             ["state"], "pending", body)
+        why = self.fails(s, "WuxianKit:Call('tune.macro.set', { name = 'm', value = '/cast X\\n/RUN y()' }, "
+                            "{ source = 'remote:Bob Smith' })")
+        self.assertIn("cannot run code (/RUN)", why)                          # the command, as written
+        for body in ("/cast Flash Heal", "/use 13\\n/castsequence a, b", "/say /running late", "/cast [mod] Heal; Renew"):
+            p = self.call(s, "tune.macro.set", f"{{ name = 'm', value = '{body}' }}", "{ source = 'remote:Bob Smith' }")
+            self.assertEqual(p["state"], "pending", body)
+        p = self.call(s, "tune.macro.set", "{ name = 'old' }", "{ source = 'remote:Bob Smith' }")   # deleting one
+        self.assertEqual(p["state"], "pending")
+        # profiles: the player's own applies; the same shared is warned of at import and refused whole
+        self.call(s, "tune.profile.save", "{ name = 'mine', steps = { { cap = 'tune.macro.set', args = { name = 'm', "
+                                          "value = '/run print(1)' } }, { cap = 'tune.cvar.set', args = { "
+                                          "name = 'nameplateShowAll', value = 1 } } } }")
+        mine = self.call(s, "tune.profile.apply", "{ name = 'mine' }", "{ source = 'agent' }")
+        self.assertEqual((mine["state"], len(mine["steps"]), mine.get("left_out")), ("pending", 2, None))
+        s.lua.execute(b"__text = WuxianKit:Call('tune.profile.export', { name = 'mine' }).text")
+        kept = self.call(s, "tune.profile.import", "{ text = __text, name = 'shared' }")
+        self.assertEqual(len(kept["warnings"]), 1)
+        self.assertIn("step 1 (tune.macro.set): a macro from another player or a shared profile cannot run code (/run)",
+                      kept["warnings"][0])
+        why = self.fails(s, "WuxianKit:Call('tune.profile.apply', { name = 'shared' }, { source = 'agent' })")
+        self.assertIn("tune.macro.set: a macro from another player or a shared profile cannot run code (/run)", why)
+
     def test_macros_wait_for_the_client(self):
         s = self.start()
         p = self.call(s, "tune.macro.set", "{ name = 'Heal', value = '#showtooltip\\n/cast Flash Heal' }")

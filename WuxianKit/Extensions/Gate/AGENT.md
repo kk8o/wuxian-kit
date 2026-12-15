@@ -8,7 +8,9 @@ on the addon channel (a whisper to one player, or the group's or the guild's).
   {"key": "CTRL-M", "value": "TOGGLEWORLDMAP"}}]}`. Give either `to` (one player's whole name, as for a whisper: both
   parts where a name has two, `Name-Realm` from another realm) or `channel` (`party`, `raid` or `guild`), never both.
 - `steps`: 1–20 Change steps of the tune extension only (`tune.*` capability ids: settings, key bindings, macros,
-  layouts, talents, gear, bags, addons, profiles).
+  layouts, talents, gear, bags, addons, profiles). No macro that runs code (/run, /script, /dump, /tinspect,
+  /console, /click anywhere in its text): refused at once, here and by every receiver.
+- Whom a player takes proposals from is theirs to widen, by hand in the /wk window; never ask them to.
 - `ttl`: seconds each receiver's proposal waits for them. `_ttl`: how long your own player's confirmation waits.
 - Each receiver must click Run themselves; their pre-approvals never apply. A receiver takes proposals only from people
   they allow (guild, group, a list of names), one open proposal per sender, none within 30 s after the last one ended.
