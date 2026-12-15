@@ -146,7 +146,7 @@ demo:Scope("settings", L"SCOPE")
 | `WuxianKit:Wants(topic)` | 此刻有没有人要这个事件：总线上有点名这个主题或它前缀的监听者（`WuxianKit:On`、听它的应用；听全部的 `"*"` 不算），或它声明的 `forward()` 说要，或 WoWBridge 的 `Listening(topic)` 为真。没人要时扩展可以不做（不记）这一条；`forward()` 里不要问自己的主题 |
 | `WuxianKit:Carries()` | WoWBridge 能不能说出谁在听（句柄有 `Listening`，0.10.3 起）。能时外送由无限工坊自己的订阅决定，扩展的租约（如界面指引的读者租约）只管留记录；更旧的 WoWBridge 说不出，这样的租约还得让 `forward()` 说要。「有没有人要」问 `WuxianKit:Wants` |
 | `ext:Command(word, fn, help)` | 斜杠命令 `/wk <word>` |
-| `ext:Status(fn)`、`ext:Button(label, fn, { id, on, hint, note })`、`ext:Redraw()` | 窗口里这一页的一行状态和几个按钮（`id`：区分按钮的名字，热载时同 `id` 的替换；不给就按标签显示的文字）；`on` 给了就是开关按钮，为真时金色（临时打开的面板只用它，不再另设选项）；`hint` 悬停说明；`note` 按钮行下一行灰字（相同的只出一次）；别处（命令、面板自己的关闭键）改了开关调 `ext:Redraw()` 重画这一页 |
+| `ext:Status(fn)`、`ext:Button(label, fn, { id, on, hint, note })`、`ext:Redraw()` | 窗口里这一页的一行状态和几个按钮（`id`：区分按钮的名字，热载时同 `id` 的替换；不给就按标签显示的文字，同一次载入里文字相同的两个按钮仍是两个）；`on` 给了就是开关按钮，为真时金色（临时打开的面板只用它，不再另设选项）；`hint` 悬停说明；`note` 按钮行下一行灰字（相同的只出一次）；别处（命令、面板自己的关闭键）改了开关调 `ext:Redraw()` 重画这一页 |
 | `ext:Hook(target, method, fn)`、`ext:Hook(name, fn)` | 钩住函数（`hooksecurefunc` 的两种形式：表的方法，或全局函数名）：每个扩展、目标、方法只装一次，调用时转给最后一次登记的 `fn`，参数与原函数相同；扩展停用期间不调；`fn` 出错照核心的安全调用处理，不影响原函数；`fn` 为 nil 不再转（0.10.5 起） |
 | `ext:HookScript(frame, script, fn)` | 钩住框体脚本（`frame:HookScript`），规则同 `ext:Hook`（0.10.5 起） |
 | `ext.loads` | 这个扩展的文件跑过几次：第一次 1，每热载一次加 1（同一帧里不重复算）；文件顶层的 `On`、`Every` 按它分轮替换（0.10.5 起，见「热载」） |

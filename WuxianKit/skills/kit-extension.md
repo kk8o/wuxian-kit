@@ -119,7 +119,8 @@ Make the addon {{addon}} a WuxianKit extension. What it should offer: {{goal}}
      topic and by prefix. `WuxianKit:On` and `WuxianKit.Comm.Listen` belong to no extension: called at a file's top
      level they add one more at every load, so use the `ext:` ones (or call them in `setup`);
    - `ext:Button` replaces the one of the same `id` (`ext:Button(label, fn, { id = "open" })`), with no `id` the one
-     whose label reads the same (an `L"KEY"` label is a new function at every run: its text tells it),
+     whose label reads the same (an `L"KEY"` label is a new function at every run: its text tells it; two of the
+     same text in one load stay two),
      `ext:Command` the one of the same word. Capabilities, scopes,
      events, options, sources and facets are replaced by name; one deleted from the code stays until a UI reload.
      Load the whole addon (`{"target": "<Addon>"}`), not one of its files;

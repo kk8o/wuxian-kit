@@ -355,6 +355,26 @@ class Review(unittest.TestCase):
         s.run(0.1)
         self.assertEqual(self.get(s, "#WuxianKit:Extension('bt').buttons"), 3)
 
+    def test_two_buttons_of_the_same_text(self):
+        """without an id a button is known by its text from one load to the next; two of the same text in one load
+        are two buttons"""
+        s = self.start()
+        code = """
+            local x = WuxianKit:Extension('bt', { title = 'BT' })
+            x:Button('Open', function() __open = 'bags ' .. __n end)
+            x:Button('Open', function() __open = 'map ' .. __n end)
+            __n = (__n or 0) + 1
+        """
+        for _ in range(3):
+            self.do(s, code)
+            s.run(0.1)
+            self.assertEqual(self.get(s, "#WuxianKit:Extension('bt').buttons"), 2)
+        for i, opened in ((1, b"bags 3"), (2, b"map 3")):
+            s.ns[b"Act"](b"button", b"bt", i)
+            self.assertEqual(s.g("__open"), opened)
+        self.do(s, "WuxianKit:Extension('bt'):Button('Open', function() __open = 'later' end)")   # (not a load)
+        self.assertEqual(self.get(s, "#WuxianKit:Extension('bt').buttons"), 2)
+
     def test_a_builtin_page_through_hot_reloads(self):
         s = self.start()
         before = self.get(s, "#WuxianKit:Extension('codex').buttons")

@@ -509,17 +509,20 @@ local function SameButton(b, label, id)
 	return b.label == label or ns.T(b.label) == ns.T(label)
 end
 
+-- (a button without an id is known by its text from one load of the extension's files to the next; one its files
+-- made or took already in this frame, as they run, is not taken again: two of the same text in one load are two)
 function Extension:Button(label, fn, opts)
 	opts = type(opts) == "table" and opts or {}
 	self.buttons = self.buttons or {}
+	local at = self.window and GetTime() or nil           -- (its files run now)
 	for _, b in ipairs(self.buttons) do
-		if SameButton(b, label, opts.id) then
-			b.label, b.fn, b.on, b.hint, b.note = label, fn, opts.on, opts.hint, opts.note
+		if SameButton(b, label, opts.id) and (opts.id ~= nil or at == nil or b.at ~= at) then
+			b.label, b.fn, b.on, b.hint, b.note, b.at = label, fn, opts.on, opts.hint, opts.note, at
 			return
 		end
 	end
 	self.buttons[#self.buttons + 1] = { id = opts.id, label = label, fn = fn, on = opts.on, hint = opts.hint,
-		note = opts.note }
+		note = opts.note, at = at }
 end
 
 -- its page drawn again, if the window shows it (a switch of its buttons turned by a command or a panel's own close)
