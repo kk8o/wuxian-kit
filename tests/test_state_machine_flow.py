@@ -205,6 +205,44 @@ class Proposed(Machines):
         self.assertEqual(self.get(s, "state(pr.id)"), "failed")
         self.assertIn("demo.bad did not start: state a: when.x: demo.nope names no cell or signal", self.get(s, "WuxianKit:Proposal(pr.id).error"))
 
+    def test_a_start_that_failed_having_changed_nothing_is_put_back(self):
+        """a start that failed before its run began, replacing none (no run, or one that ended at its start): nothing to
+        put back, so the failure says no step stayed and the history keeps nothing; one that replaced a run under way
+        did change the game (that run is cancelled): told as left, kept in the history"""
+        s = self.start(errors=1)                                                    # (the hook's error, reported)
+        self.do(s, self.COLLECT + """
+            B = demo:Machine("bad", { confirm = true, initial = "a", states = {
+                a = { when = { x = { "demo.nope", eq = 1 } }, on = { x = "a" } } } })
+            pr = WuxianKit:Call("demo.bad.start", {})
+            NS.Act("run", pr.id)
+        """)
+        p = self.get(s, "WuxianKit:Proposal(pr.id)")
+        self.assertEqual((p["state"], p.get("left")), ("failed", None))
+        self.assertNotIn("not put back", p["error"])
+        self.assertNotIn("is over", s.chat())
+        self.assertEqual(self.get(s, "WuxianKit:Proposal(pr.id).undoable"), None)
+        self.assertFalse(any(h["id"] == p["id"] for h in self.get(s, "WuxianKitDB.history") or []))
+        # with steps before it: those are put back, the start has nothing to
+        self.do(s, """
+            pr = WuxianKit:Propose({ { "demo.collect.start", { sender = "bank" } }, { "demo.bad.start", {} } },
+                { source = "agent" })
+            NS.Act("run", pr.id)
+        """)
+        p = self.get(s, "WuxianKit:Proposal(pr.id)")
+        self.assertEqual((p["state"], p.get("left"), self.get(s, "cells('collect').phase")), ("failed", None, "cancelled"))
+        # a run under way replaced by a start that then failed: that run stays cancelled, and that is told
+        self.do(s, """
+            K = demo:Machine("flaky", { confirm = true, args = { bad = "boolean?" }, initial = "a", states = {
+                a = { enter = function(m) if m.args.bad then error("no way") end end } } })
+            K:Start({})
+            pr = WuxianKit:Call("demo.flaky.start", { bad = true, restart = true })
+            NS.Act("run", pr.id)
+        """)
+        p = self.get(s, "WuxianKit:Proposal(pr.id)")
+        self.assertEqual((p["state"], p.get("left")), ("failed", [1]), p.get("error"))
+        self.assertIn("not put back: step 1 (demo.flaky.start): That run of demo.flaky is over", p["error"])
+        self.assertTrue(any(h["id"] == p["id"] for h in self.get(s, "WuxianKitDB.history")))
+
     def test_undoing_the_proposal_cancels_that_run(self):
         s = self.start()
         self.do(s, self.COLLECT + "pr = call({ sender = 'bank' }) NS.Act('run', pr.id)")

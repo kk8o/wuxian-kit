@@ -906,7 +906,7 @@ end
 -- the run begins: its first states are entered (the hooks get the start event: { name = "start", data = args, by })
 function M.Begin(m, by, cause)
 	local def, e = m.def, m.start
-	m.phase = "running"
+	m.phase, m.begun = "running", true                  -- (begun: its hooks may have changed the game)
 	local top = def.initial
 	M.Enter(m, top, e)
 	local inner = top.initial
@@ -1616,7 +1616,8 @@ function M.StartCap(def)
 			.. "and the proposal done says no more than that it started (how the run goes: the state tree's "
 			.. "sm.%s.phase, .state and .end). restart = true replaces a run under way (it ends cancelled, reason "
 			.. "replaced); without it a machine that runs refuses. Undoing the proposal cancels that run (once the run "
-			.. "is over the undo fails)"):format(def.id,
+			.. "is over the undo fails; a start that failed before its run began, replacing none, has nothing to "
+			.. "undo)"):format(def.id,
 			spec.doc and spec.doc ~= "" and (": " .. spec.doc) or "", def.id),
 		check = function(_, a)
 			local m = def.cur
@@ -1624,22 +1625,36 @@ function M.StartCap(def)
 				return ("%s is running (run %d): restart = true replaces it"):format(def.id, (def.starting or m).run)
 			end
 		end,
-		snapshot = function() return { machine = def.id, run = def.runs + 1, epoch = S.epoch } end,
+		-- the snapshot (taken right before apply, which fills it in): the run, and none = true while the start has
+		-- changed nothing (no run; or one that failed at its start before it began, replacing none)
+		snapshot = function()
+			def.snap = { machine = def.id, run = def.runs + 1, epoch = S.epoch, none = true }
+			return def.snap
+		end,
 		apply = function(_, a)
-			local own, restart = Split(a)
+			local snap, own, restart = def.snap or {}, Split(a)
+			def.snap = nil
+			local old = def.cur
+			old = old and not old.final and old or nil
 			local run, why = M.Start(def, own, "proposal", restart, nil, 1)
 			if not run then error(("%s did not start: %s"):format(def.id, ns.Text(why)), 0) end
+			snap.run = run
 			local m = def.cur
 			if m and m.run == run and m.final and m.reason == "error" then
+				if m.begun or (old and old.final) then snap.none = nil end
 				error(("%s did not start: %s"):format(def.id, ns.Text(m.detail)), 0)
 			end
+			snap.none = nil
 			return { run = run }
 		end,
 		restore = function(_, snap)                         -- undone: that run is cancelled, if it is still the one
-			local m = def.cur
-			if type(snap) == "table" and snap.epoch == S.epoch and m and m.run == snap.run and not m.final then
-				M.Push({ def = def, run = m.run, name = "cancel", data = "undone" })
-				return
+			if type(snap) == "table" and snap.epoch == S.epoch then
+				if snap.none then return end                -- it never started, or changed nothing: nothing to undo
+				local m = def.cur
+				if m and m.run == snap.run and not m.final then
+					M.Push({ def = def, run = m.run, name = "cancel", data = "undone" })
+					return
+				end
 			end
 			-- over, replaced by a later run, or of a session before a reload: nothing was put back, and the undo says so
 			error(W.OVER:format(ns.T(def.spec.title) or def.id), 0)
