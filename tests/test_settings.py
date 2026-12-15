@@ -27,6 +27,8 @@ class Settings(unittest.TestCase):
         return err.decode()
 
     def run_it(self, s, seconds=0.5):
+        if s.ns[b"UI"].Settling():                       # another proposal just showed: the window waits a second
+            s.run(1.1)
         click(s.g("WuxianKitProposal")[b"run"])
         s.run(seconds)
 

@@ -1,19 +1,31 @@
 -- The proposal window: the oldest proposal waiting for the player, its steps as their extensions preview them, who made
 -- it, when it expires; Run, Decline, and Next when more wait. Run stays off before the proposal's `after` time and while a
--- step is not ready (chat lockdown...); in combat it says a Do waits for the end of it. When another proposal takes the
--- place of the one shown (it ran, was declined or expired), Run (and /wk yes) waits SETTLE seconds: a click meant for
--- the one before never runs one the player has not seen. A step whose preview has tokens (its spec's links = true: the
+-- step is not ready (chat lockdown...); in combat it says a Do waits for the end of it. Each time the window shows a
+-- proposal other than the one it showed last (in place of it, or popping up again after it hid), Run (and /wk yes)
+-- waits SETTLE seconds: a click meant for the one before never runs one the player has not seen; only the player's
+-- Next skips the wait. No step is left out: steps that need more room than the window has (about half the screen)
+-- scroll with the wheel, never past a line not drawn yet, and Run (and /wk yes) stays off until the last line has been
+-- in the window. A step whose preview has tokens (its spec's links = true: the
 -- lines it escaped, step.linked) shows the client's links for them, linkified when drawn (every second: an item loaded
 -- meanwhile becomes its link), and the player can hover them for their tooltip.
 local _, ns = ...
 local Kit, L, UI = ns.Kit, ns.L, ns.UI
 local S, C = UI.Skin, UI.Skin.C
 
-local W, MAX_LINES, SETTLE = 400, 16, 1
+local W, SETTLE, WHEEL = 400, 1, 3
 local f                                 -- the frame, made the first time it shows
 local shown                             -- the id it shows
-local shownAt = 0                       -- GetTime() when another took the place of the one shown
+local drawn                             -- the id drawn last, kept while the window hides
+local shownAt = 0                       -- GetTime() when it showed one other than the one drawn last
 local chosen                            -- the player picked it (Next): no wait
+local top = 1                           -- the first line of the steps drawn (the wheel moves it)
+local seen = {}                         -- [id] = true: every line of its steps has been in the window
+
+-- the room for the steps' lines: about half the screen
+local function Room()
+	local h = UIParent and UIParent:GetHeight() or 0
+	return math.floor((h >= 400 and h or 768) * 0.55)
+end
 
 local function Line(text, color, indent)
 	f.used = f.used + 1
@@ -49,6 +61,17 @@ local function Frame()
 		end
 		UI.Refresh()
 	end)
+	f:EnableMouseWheel(true)
+	f:SetScript("OnMouseWheel", function(_, delta)   -- down: never past the last line drawn, so none is skipped
+		if delta > 0 then
+			top = math.max(1, top - WHEEL)
+		elseif f.last and f.last < f.total then
+			top = math.min(top + WHEEL, f.last + 1)
+		else
+			return
+		end
+		UI.DrawProposal()
+	end)
 	f.run:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 12)
 	f.decline:SetPoint("RIGHT", f.run, "LEFT", -8, 0)
 	f.next:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 12)
@@ -64,16 +87,23 @@ function UI.DrawProposal()
 	local list = ns.Waiting()
 	if #list == 0 then
 		shown = nil
+		seen = {}
 		if f then f:Hide() end
 		return
 	end
-	local index, before = 1, shown
+	local index = 1
 	for i, id in ipairs(list) do
 		if id == shown then index = i end
 	end
 	shown = list[index]
 	Frame()
-	if f:IsShown() and before and before ~= shown and not chosen then shownAt = GetTime() end
+	if shown ~= drawn then                        -- another one, the window open or not: from its first line, and a wait
+		if drawn and not chosen then
+			shownAt = GetTime()
+			C_Timer.After(SETTLE + 0.05, UI.TickProposal)   -- Run on when the wait ends, not at the next second's tick
+		end
+		drawn, top = shown, 1
+	end
 	chosen = nil
 	local p = ns.Get(shown)
 	f.run.label:SetText(L.RUN)                    -- the words again: the language may have changed
@@ -84,20 +114,40 @@ function UI.DrawProposal()
 		C.gold)
 	f.expiry = Line(Expiry(p), C.muted)
 	if p.title then Line(p.title, C.fg) end
-	local lines, total = 0, 0
+	-- the steps' lines from `top` on, as many as the room takes (one at least)
+	local total, n, last, y0 = 0, 0, top - 1, f.y
 	for _, s in ipairs(p.steps) do total = total + 1 + #s.preview end
+	if top > total then top, last = math.max(1, total), math.max(0, total - 1) end
+	local room = Room()
 	for _, s in ipairs(p.steps) do
-		if lines >= MAX_LINES then break end
-		Line(("[%s] %s"):format(L.KIND[s.cap.kind] or s.cap.kind, ns.T(s.cap.title)), C.gold)
-		lines = lines + 1
-		for i, text in ipairs(s.preview) do
-			if lines >= MAX_LINES then break end
-			local raw = s.linked and s.linked[i]
-			Line(raw and (Kit:Linkify(raw)) or text, C.fg, 12)
-			lines = lines + 1
+		for i = 0, #s.preview do
+			n = n + 1
+			if n >= top then
+				if n > last + 1 then break end
+				local used, y = f.used, f.y
+				local fs
+				if i == 0 then
+					fs = Line(("[%s] %s"):format(L.KIND[s.cap.kind] or s.cap.kind, ns.T(s.cap.title)), C.gold)
+				else
+					local raw = s.linked and s.linked[i]
+					fs = Line(raw and (Kit:Linkify(raw)) or s.preview[i], C.fg, 12)
+				end
+				if f.y - y0 > room and n > top then     -- no room for it: the next page's
+					fs:Hide()
+					f.used, f.y = used, y
+					break
+				end
+				last = n
+			end
 		end
+		if n > last then break end
 	end
-	if total > lines then Line(L.STEP_MORE:format(total - lines), C.muted, 12) end
+	f.last, f.total = last, total
+	if last >= total then seen[shown] = true end
+	if top > 1 or last < total then                   -- more than the room: the same height on every page
+		f.y = math.max(f.y, y0 + room)
+		Line(L.STEP_PAGE:format(top, last, total) .. (seen[shown] and "" or (" · " .. L.STEP_UNSEEN)), C.muted, 12)
+	end
 	local why, status = ns.Blocked(p), nil
 	if why == "after" then
 		status = L.WAIT_AFTER:format(p.after - time())
@@ -108,7 +158,7 @@ function UI.DrawProposal()
 	end
 	f.status = status and Line(status, why and C.bad or C.sky) or nil
 	for i = f.used + 1, #f.pool do f.pool[i]:Hide() end
-	S.Enable(f.run, not why and GetTime() - shownAt >= SETTLE)   -- (UI.Settling, the frame shown)
+	S.Enable(f.run, not why and GetTime() - shownAt >= SETTLE and seen[shown])   -- (UI.Settling, the frame shown)
 	f.next:SetShown(#list > 1)
 	f:SetHeight(f.y + 48)
 	if not f:IsShown() then
@@ -135,7 +185,8 @@ function UI.Current()
 	return shown
 end
 
--- whether the wait after another proposal took the place of the one shown lasts (Run, /wk yes: not yet)
+-- whether Run and /wk yes wait: the window shows a proposal that came in the last SETTLE seconds, or one whose last
+-- lines the player has not had in the window yet
 function UI.Settling()
-	return f ~= nil and f:IsShown() and GetTime() - shownAt < SETTLE
+	return f ~= nil and f:IsShown() and (GetTime() - shownAt < SETTLE or not seen[shown])
 end

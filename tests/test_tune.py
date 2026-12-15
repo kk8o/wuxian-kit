@@ -32,6 +32,8 @@ class Tune(unittest.TestCase):
                 if e["topic"] == "kit.proposal" and (state is None or e["data"]["state"] == state)]
 
     def run_it(self, s):
+        if s.ns[b"UI"].Settling():                       # another proposal just showed: the window waits a second
+            s.run(1.1)
         click(s.g("WuxianKitProposal")[b"run"])
 
     def undo(self, s, pid):

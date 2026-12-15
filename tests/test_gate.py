@@ -60,6 +60,8 @@ class Gate(unittest.TestCase):
         return self.proposals(s)[-1]["steps"][0]["result"]["id"]
 
     def run_it(self, s):
+        if s.ns[b"UI"].Settling():                       # another proposal just showed: the window waits a second
+            s.run(1.1)
         click(s.g("WuxianKitProposal")[b"run"])
 
     def page(self, s, ext):

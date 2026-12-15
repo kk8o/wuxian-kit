@@ -45,6 +45,12 @@ class Core(unittest.TestCase):
     def run_button(self, s):
         return s.g("WuxianKitProposal")[b"run"]
 
+    def ready(self, s):
+        """the Run button, after the window's wait (a second) when it just showed another proposal"""
+        if s.ns[b"UI"].Settling():
+            s.run(1.1)
+        return self.run_button(s)
+
     def window(self, s, page=None):
         """the core's window, open, on an extension's page"""
         if not (s.g("WuxianKitWindow") and s.g("WuxianKitWindow")[b"shown"]):
@@ -202,7 +208,7 @@ class Core(unittest.TestCase):
         s = self.start()
         for v in range(12):
             self.call(s, "tune.cvar.set", f"{{ name = 'graphicsQuality', value = {v % 5 + 1} }}", "{ title = 'q' }")
-            click(self.run_button(s))
+            click(self.ready(s))
         w = self.window(s, "kit")
         body = texts(w[b"body"])
         self.assertNotIn("Capabilities", body)
@@ -363,7 +369,7 @@ class Core(unittest.TestCase):
         click(self.run_button(s))
         self.assertEqual(self.call(s, "demo.volume.get")["value"], 5)
         undo = self.call(s, "kit.undo", f"{{ id = {p['id']} }}")
-        click(self.run_button(s))
+        click(self.ready(s))
         self.assertEqual((self.proposals(s, "undone")[0]["id"], self.call(s, "demo.volume.get")["value"]), (p["id"], 3))
         s.g("SlashCmdList")[b"WUXIANKIT"](b"lang zh")
         self.assertEqual(next(e for e in py(s.lua.eval(b"WuxianKit:Manifest()"))["extensions"] if e["id"] == "demo")["title"], "示例")
@@ -492,7 +498,7 @@ class Core(unittest.TestCase):
         s2.lua.execute(SALON)
         self.assertFalse(self.call(s2, "kit.app.status", "{ app = 'salon' }")["on"])   # its app did not come back on
         self.call(s2, "kit.undo", f"{{ id = {p['id']} }}")
-        click(self.run_button(s2))
+        click(self.ready(s2))
         self.assertFalse(s2.lua.eval(b"WuxianKit:Capability('chat.send')"))
         self.sessions = [s, s2]
 
@@ -553,7 +559,7 @@ class Core(unittest.TestCase):
         self.assertEqual((self.proposals(s)[-1]["state"], self.cvar(s, "graphicsQuality")), ("done", "1"))
         s.lua.execute(b"WuxianKit:Propose({ { 'tune.macro.set', { name = 'Heal', value = '/cast Heal' } }, "
                       b"{ 'tune.cvar.set', { name = 'nameplateShowAll', value = 1 } } })")
-        click(self.run_button(s))
+        click(self.ready(s))
         s.g("__combat")(True)                                                  # before the macro shows
         s.run(0.5)
         self.assertEqual((self.proposals(s)[-1]["state"], self.cvar(s, "nameplateShowAll")), ("queued", "0"))
@@ -562,7 +568,7 @@ class Core(unittest.TestCase):
         self.assertEqual((self.proposals(s)[-1]["state"], self.cvar(s, "nameplateShowAll")), ("done", "1"))
         s.lua.execute(b"WuxianKit:Propose({ { 'tune.macro.set', { name = 'Shield', value = '/cast Shield' } }, "
                       b"{ 'tune.cvar.set', { name = 'graphicsQuality', value = 2 } } })")
-        click(self.run_button(s))
+        click(self.ready(s))
         s.g("__combat")(True)
         s.run(0.5)
         r = self.proposals(s)[-1]

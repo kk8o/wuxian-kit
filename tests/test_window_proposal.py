@@ -1,0 +1,216 @@
+"""The proposal window (Core/UI/Proposal.lua) under Lua 5.1 in the mock client: every line of every step can be seen
+before Run (steps that need more room than the window has scroll with the wheel, never past a line not drawn yet, and Run
+and /wk yes stay off until the last one has been in the window), for an agent's proposal and another player's (gate, 20
+steps at most); and the wait after another proposal shows (Run, /wk yes) holds also when the window hid in between."""
+import re
+import unittest
+
+from kitmock import Session, click, lupa, py, texts
+
+PAGE = re.compile(r"^Lines (\d+)-(\d+) of (\d+)")
+
+
+@unittest.skipIf(lupa is None, "lupa (Lua 5.1 for Python) is not installed")
+class ProposalWindow(unittest.TestCase):
+    def start(self):
+        s = Session(self)
+        s.login()
+        s.run(1)
+        self.addCleanup(lambda: self.assertEqual(s.errors(), []))
+        return s
+
+    def cvar(self, s, name):
+        return s.g("__cvars")[name.encode()][b"value"].decode()
+
+    def window(self, s):
+        return s.g("WuxianKitProposal")
+
+    def yes(self, s):
+        s.g("SlashCmdList")[b"WUXIANKIT"](b"yes")
+
+    def wheel(self, s, delta):
+        w = self.window(s)
+        w[b"scripts"][b"OnMouseWheel"](w, delta)
+
+    def lines(self, s, pid):
+        """the lines of a proposal's steps as the window draws them: each step's [kind] title, then its preview"""
+        p = py(s.lua.eval(f"WuxianKit:Proposal({pid})".encode()))
+        out = []
+        for step in p["steps"]:
+            out.append(None)                                               # its title line: "[...] ..."
+            out.extend(step["preview"])
+        return out
+
+    def page(self, s):
+        """(first, last, total, the steps' lines drawn, the line under them) of the window as it shows"""
+        t = texts(self.window(s))
+        hint = next(i for i, x in enumerate(t) if PAGE.match(x))
+        a, b, n = map(int, PAGE.match(t[hint]).groups())
+        return a, b, n, t[hint - (b - a + 1):hint], t[hint]
+
+    def twenty(self, last="{ 'tune.cvar.set', { name = 'graphicsQuality', value = 1 } }"):
+        steps = ["{ 'tune.cvar.set', { name = 'nameplateShowAll', value = %d } }" % (i % 2) for i in range(19)]
+        return "{ " + ", ".join(steps + [last]) + " }"
+
+    def read_through(self, s, pid):
+        """the wheel down page by page: each page's lines are the proposal's next ones, none skipped; Run off until the
+        last page; the lines seen in order"""
+        want = self.lines(s, pid)
+        seen, top = [], 1
+        for _ in range(len(want)):
+            a, b, n, drawn, hint = self.page(s)
+            self.assertEqual((a, n), (top, len(want)))
+            for line, exp in zip(drawn, want[a - 1:b]):
+                if exp is None:
+                    self.assertRegex(line, r"^\[.+\] ")
+                else:
+                    self.assertEqual(line, exp)
+            seen.extend(range(a, b + 1))
+            if b == n:
+                break
+            self.assertIn("Run after viewing every step", hint)
+            self.assertFalse(self.window(s)[b"run"][b"enabled"])
+            self.assertTrue(s.ns[b"UI"].Settling())
+            self.wheel(s, -1)
+            top = self.page(s)[0]
+            self.assertLessEqual(top, b + 1)                                # never past a line not drawn yet
+        self.assertEqual(sorted(set(seen)), list(range(1, len(want) + 1)))
+        return seen
+
+    def test_twenty_steps_all_seen_before_run(self):
+        """an agent's 20 steps (over 60 lines): the first page, then the wheel through all of them; Run and /wk yes take
+        it only once the last line was in the window, the 20th step included"""
+        s = self.start()
+        s.lua.execute(f"__p = WuxianKit:Propose({self.twenty()}, {{ source = 'agent', title = 'tidy' }})".encode())
+        pid = s.lua.eval(b"__p.id")
+        w = self.window(s)
+        a, b, n, _, hint = self.page(s)
+        self.assertEqual((a, n), (1, len(self.lines(s, pid))))
+        self.assertLess(b, n)
+        self.assertNotIn("graphicsQuality", "\n".join(texts(w)))
+        click(w[b"run"])                                                   # not all of it seen: nothing
+        self.yes(s)
+        s.run(1.1)
+        self.assertEqual((self.cvar(s, "graphicsQuality"), py(s.lua.eval(f"WuxianKit:Proposal({pid}).state".encode()))),
+                         ("3", "pending"))
+        self.read_through(s, pid)
+        last = texts(w)
+        self.assertIn("graphicsQuality: 3 → 1", last)
+        self.assertEqual(sum(1 for t in last if t.startswith("Lines ")), 1)
+        self.assertNotIn("Run after viewing every step", "\n".join(last))
+        s.run(1.1)
+        self.assertTrue(w[b"run"][b"enabled"])
+        for _ in range(30):
+            self.wheel(s, 1)                                               # back to the top: Run stays on
+        self.assertEqual(self.page(s)[0], 1)
+        self.assertTrue(w[b"run"][b"enabled"])
+        self.wheel(s, 1)                                                   # (at the top already: stays)
+        self.assertEqual(self.page(s)[0], 1)
+        self.yes(s)
+        self.assertEqual((self.cvar(s, "graphicsQuality"), self.cvar(s, "nameplateShowAll")), ("1", "0"))
+
+    def test_another_players_twenty_steps(self):
+        """a proposal from another player (gate, 20 steps at most), a macro rewrite last: every step's title and
+        preview shows before Run, the macro's text included"""
+        s = self.start()
+        last = "{ 'tune.macro.set', { name = 'Heal', value = '/cast Flash Heal' } }"
+        msg = b"\4" + s.lua.eval(f"WuxianKit.Comm.Serialize({{ k = 'p', id = 9, title = 'nameplates', "
+                                 f"steps = {self.twenty(last)} }})".encode())
+        s.g("__fire")(b"CHAT_MSG_ADDON", b"WKGATE", msg, b"WHISPER", b"Wuxian Forever")
+        p = py(s.lua.eval(b"WuxianKit:Proposals()"))[-1]
+        self.assertEqual((p["source"], p["state"], len(p["steps"])), ("remote:Wuxian Forever", "pending", 20))
+        w = self.window(s)
+        self.assertIn("From Wuxian Forever (remote)", "\n".join(texts(w)))
+        self.assertFalse(w[b"run"][b"enabled"])
+        self.read_through(s, p["id"])
+        shown = "\n".join(texts(w))
+        self.assertIn("Heal", shown)
+        self.assertIn("/cast Flash Heal", shown)
+        s.run(1.1)
+        self.assertTrue(w[b"run"][b"enabled"])
+
+    def test_what_fits_needs_no_wheel(self):
+        """a proposal that fits: every line, no line about more, Run at once (the first proposal shown)"""
+        s = self.start()
+        s.lua.execute(b"WuxianKit:Propose({ { 'tune.cvar.set', { name = 'graphicsQuality', value = 1 } }, "
+                      b"{ 'tune.cvar.set', { name = 'nameplateShowAll', value = 1 } } }, { source = 'agent' })")
+        w = self.window(s)
+        t = texts(w)
+        self.assertIn("graphicsQuality: 3 → 1", t)
+        self.assertIn("nameplateShowAll: 0 → 1", t)
+        self.assertFalse(any(PAGE.match(x) for x in t))
+        self.assertTrue(w[b"run"][b"enabled"])
+        self.wheel(s, -1)                                                  # nothing to scroll
+        self.assertEqual(texts(w), t)
+
+    def gap(self, s, end_a):
+        """A shows; end_a ends it so that the window hides; a frame later B comes"""
+        s.lua.execute(b"__a = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 1 }, "
+                      b"{ source = 'agent', ttl = 10 })")
+        w = self.window(s)
+        self.assertTrue(w[b"run"][b"enabled"])
+        end_a()
+        self.assertFalse(w[b"shown"])
+        s.run(0.05)
+        s.lua.execute(b"__b = WuxianKit:Call('tune.cvar.set', { name = 'graphicsQuality', value = 1 }, { source = 'agent' })")
+        self.assertTrue(w[b"shown"])
+        return w
+
+    def assert_waits(self, s, w):
+        """Run and /wk yes take B only after the wait"""
+        self.assertFalse(w[b"run"][b"enabled"])
+        self.assertTrue(s.ns[b"UI"].Settling())
+        click(w[b"run"])
+        self.yes(s)
+        self.assertEqual(self.cvar(s, "graphicsQuality"), "3")
+        s.run(1.1)
+        self.assertTrue(w[b"run"][b"enabled"])
+        self.yes(s)
+        self.assertEqual(self.cvar(s, "graphicsQuality"), "1")
+
+    def test_the_wait_after_the_window_hid_expired(self):
+        """A expires, the window hides, B comes a frame later and pops up in the same place: Run and /wk yes wait"""
+        s = self.start()
+
+        def expire():
+            while py(s.lua.eval(b"WuxianKit:Proposal(__a.id).state")) == "pending":
+                s.run(0.05)
+        w = self.gap(s, expire)
+        self.assertEqual(py(s.lua.eval(b"WuxianKit:Proposal(__a.id).state")), "expired")
+        self.assert_waits(s, w)
+
+    def test_the_wait_after_the_window_hid_declined(self):
+        """A declined another way than the window's button (/wk no from a macro), then B: the same wait"""
+        s = self.start()
+        w = self.gap(s, lambda: s.g("SlashCmdList")[b"WUXIANKIT"](b"no"))
+        self.assertEqual(py(s.lua.eval(b"WuxianKit:Proposal(__a.id).state")), "declined")
+        self.assert_waits(s, w)
+
+    def test_the_wait_after_run_and_a_later_one(self):
+        """A run from the window; B a while later: it waits too; the same one drawn again (the countdown) does not"""
+        s = self.start()
+        w = self.gap(s, lambda: click(self.window(s)[b"run"]))
+        self.assertEqual(self.cvar(s, "nameplateShowAll"), "1")
+        self.assert_waits(s, w)
+        s.lua.execute(b"__c = WuxianKit:Call('tune.cvar.set', { name = 'nameplateShowAll', value = 0 }, { source = 'agent' })")
+        s.run(1.1)
+        self.assertTrue(w[b"run"][b"enabled"])
+        s.run(3)                                                           # drawn again every second: still on
+        self.assertTrue(w[b"run"][b"enabled"])
+
+    def test_next_needs_no_wait(self):
+        """the player's own Next: no wait for the one it shows"""
+        s = self.start()
+        for v in (1, 2):
+            s.lua.execute(f"WuxianKit:Call('tune.cvar.set', {{ name = 'graphicsQuality', value = {v} }}, "
+                          f"{{ source = 'agent' }})".encode())
+        w = self.window(s)
+        self.assertTrue(w[b"run"][b"enabled"])
+        click(w[b"next"])
+        self.assertIn("graphicsQuality: 3 → 2", texts(w))
+        self.assertTrue(w[b"run"][b"enabled"])
+        self.assertFalse(s.ns[b"UI"].Settling())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -286,6 +286,8 @@ class WindowApps(unittest.TestCase):
         for i in range(12):
             s.lua.execute(f"WuxianKit:Call('tune.cvar.set', {{ name = 'graphicsQuality', value = {i % 5 + 1} }}, "
                           f"{{ title = 'q' }})".encode())
+            if s.ns[b"UI"].Settling():                   # another proposal just showed: the window waits a second
+                s.run(1.1)
             click(s.g("WuxianKitProposal")[b"run"])
         w = self.window(s, "kit")
         body = texts(w[b"body"])
