@@ -112,7 +112,8 @@ function UI.DrawProposal()
 	shown = list[index]
 	Frame()
 	f:Raise()                                     -- above whatever came in its strata meanwhile, its link's tooltip aside
-	if GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner() == f then GameTooltip:Raise() end
+	local tip = GameTooltip
+	if tip and tip.GetOwner and tip.Raise and tip:IsShown() and tip:GetOwner() == f then tip:Raise() end
 	if shown ~= drawn then                        -- another one, the window open or not: from its first line, and a wait
 		if drawn and not chosen then
 			shownAt = GetTime()
